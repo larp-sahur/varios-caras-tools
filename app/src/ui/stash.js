@@ -44,7 +44,7 @@ function stSide() {
       d.note ? h('p', { class: 'err sm', style: 'padding:6px 8px' }, d.note) : null, d.unknown.length ? h('p', { class: 'dim sm', style: 'padding:6px 8px;line-height:1.4' }, tr('{0} slots not recognized (dashed red in the picture).', d.unknown.length)) : null)); $('.scroll', e).scrollTop = top;
 }
 const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
-async function stFile(f) { if (f && /^image\//.test(f.type)) { go('stash'); stOpen('data', await f.arrayBuffer()); } }
+async function stFile(f) { if (f && /^image\//.test(f.type) && cur === 'tela' && SH) return shOpen(SH.kind, await f.arrayBuffer()); if (f && /^image\//.test(f.type)) { go('stash'); stOpen('data', await f.arrayBuffer()); } }
 addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])][0]; if (f && (cur === 'stash' || !typing())) { e.preventDefault(); stFile(f); } });
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); stFile(e.dataTransfer.files[0]); });
 api.on('stashShot', r => { if (cur !== 'stash') go('stash'); stShot(r); }); api.on('stashRows', d => { if (!ST.shot) return; const a = document.activeElement; if (a && $('#sts')?.contains(a) && /INPUT|SELECT/.test(a.tagName) && a.type !== 'checkbox') { ST.d = d; clearTimeout(ST.late); a.addEventListener('blur', () => { ST.late = setTimeout(stSide, 50); }, { once: true }); return; } ST.d = d; stSide(); });
