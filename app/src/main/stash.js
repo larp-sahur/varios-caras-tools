@@ -35,7 +35,7 @@ class Stash {
     if (type === 'special') { const ids = [...Scan.iconItems()].filter(([, v]) => v.some(i => i.t || i.x)).map(([k]) => k); r = await this.#call('free', { data: p.data, W, H, area: a, cell: slot || H * CELL, ids }); } else { r = await this.#call('read', { data: p.data, W, H, g: { ...a, cols, rows }, auto: !moved }); const g = r.grid; unitW = g.w / cols; unitH = g.h / rows; for (const f of r.found) { f.x = g.x + f.c * unitW; f.y = g.y + f.r * unitH; f.px = unitW; } r.unknown = r.unknown.map(u => ({ x: (g.x + u.c * unitW) / W, y: (g.y + u.r * unitH) / H, w: unitW / W, h: unitH / H })); rect = { x: g.x / W, y: g.y / H, w: g.w / W, h: g.h / H }; }
     const icons = Scan.iconItems(); let id = 0;
     this.rows = r.found.map(f => { const o = this.#options(f, icons); const it = o.list[0]; return { id: ++id, box: { x: f.x / W, y: f.y / H, w: f.px * f.w / W, h: f.px * f.h / H }, options: o.list.map(i => G.items.indexOf(i)), key: G.items.indexOf(it), sure: f.sure && !o.shared, shared: o.shared, score: f.s, qty: 1, qtySure: true, on: true, f }; });
-    await this.#counts(p, this.rows.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows.forEach(x => delete x.f); this.unknown = r.unknown;
+    this.note = null; await this.#counts(p, this.rows.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows.forEach(x => delete x.f); this.unknown = r.unknown;
     const s = this.settings().stash; this.save({ type, cols, rows, rects: moved || r.found.length > 2 ? { ...s.rects, [`${type}:${cols}x${rows}:${W}x${H}`]: rect } : s.rects }); this.diag('stash', type, this.rows.length, 'itens', this.unknown.length, 'desconhecidos');
     if (this.rows.length) this.market(true); return { ...this.view(), rect };
   }
@@ -48,7 +48,7 @@ class Stash {
 
   // ---------- quantidades: dígitos brancos no canto superior esquerdo
   async #counts(p, rows) {
-    if (!rows.length) return; const read = await Scan.digits();
+    if (!rows.length) return; let read; try { read = await Scan.digits(); } catch (e) { this.diag('stash', e.message); this.note = tr('Stack sizes could not be read. Check the quantities.'); for (const r of rows) r.qtySure = false; return; }
     for (const r of rows) { const c = r.f.px, at = [r.f.x + c * 0.03, r.f.y + c * 0.02, c * 0.62, c * 0.33]; const a = digitImage(p, at, 150), b = digitImage(p, at, 195); if (!a && !b) continue; const x = a ? await read(a) : '', y = b ? await read(b) : ''; const v = +(x.length && y.length ? (x === y ? x : x.length > y.length ? x : y) : x || y); if (v > 0 && v < 100000) { r.qty = v; r.qtySure = x === y; } else r.qtySure = false; }
   }
 
@@ -57,7 +57,7 @@ class Stash {
   view() {
     const rate = this.exchange.rates(), rows = this.rows.map(r => { const it = G.items[r.key], p = this.#price(r), kind = this.#kind(r), unit = p.ex ?? p.market?.ex ?? null; return { ...r, kind, n: it.n, p: it.p, base: it.s === 'U' ? it.b : null, icon: G.iconUrl(it), options: r.options.map(k => ({ k, n: G.items[k].n, p: G.items[k].p })), ex: p.ex, market: p.market?.ex ?? null, checked: !!p.market, marketable: kind !== 'gear' && (kind === 'unique' || !!it.t), listings: p.market?.total, value: unit === null ? null : unit * r.qty }; });
     const sum = f => rows.filter(r => r.on).reduce((a, r) => a + (f(r) ?? 0) * r.qty, 0); const todo = this.#todo();
-    return { rows, unknown: this.unknown, rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, left: todo.length, wait: this.wait || 0 };
+    return { rows, note: this.note || null, unknown: this.unknown, rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, left: todo.length, wait: this.wait || 0 };
   }
   #todo() { const m = new Map(); for (const r of this.rows) { const it = G.items[r.key], k = this.#kind(r); if (!r.on || k === 'gear' || (k === 'currency' && !it.t)) continue; const p = this.#price(r); if (!p.market) { const v = (p.ex ?? 1e9) * r.qty; m.set(r.key, Math.max(m.get(r.key) || 0, v)); } } return [...m].sort((a, b) => b[1] - a[1]).map(x => x[0]); }
   /** Consulta o site item a item, sempre deixando vaga para as buscas do usuário. */

@@ -1,6 +1,6 @@
 {
   "name": "varios-caras-tools",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "Overlay for Path of Exile 2",
   "main": "src/main/main.js",
   "scripts": {
@@ -39,7 +39,8 @@
       "LICENCAS.md",
       "package.json",
       "!node_modules/tesseract.js/{examples,docs}/**",
-      "!node_modules/tesseract.js-core/tesseract-core{,-simd,-relaxedsimd}.{js,wasm,wasm.js}"
+      "!node_modules/tesseract.js-core/*.wasm.js",
+      "!node_modules/tesseract.js-core/*-lstm.*"
     ],
     "win": {
       "icon": "src/data/icon.ico",

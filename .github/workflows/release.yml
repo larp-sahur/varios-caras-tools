@@ -31,6 +31,10 @@ jobs:
           if gh release view "v$V" --json assets --jq '.assets[].name' 2>/dev/null | grep -q '^latest.yml$'; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
       - if: steps.v.outputs.new == 'true'
         run: npm run dist -- --publish never
+      # Roda o proprio executavel empacotado: pega arquivos que ficaram de fora do instalador.
+      - if: steps.v.outputs.new == 'true'
+        shell: bash
+        run: ELECTRON_RUN_AS_NODE=1 ./dist/win-unpacked/VariosCarasTools.exe tools/check-package.js dist/win-unpacked/resources/app test/fixtures/ocr.png
       # latest.yml vai por ultimo: o app so enxerga a versao quando o instalador ja esta la.
       - if: steps.v.outputs.new == 'true'
         shell: bash

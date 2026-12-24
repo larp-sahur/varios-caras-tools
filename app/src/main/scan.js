@@ -26,16 +26,21 @@ function prepare(img) {
   for (let i = 0; i < b.length; i += 4) { const v = Math.max(b[i], b[i + 1], b[i + 2]), o = 255 - Math.max(0, Math.min(255, (v - lo) * 255 / (hi - lo))); b[i] = b[i + 1] = b[i + 2] = o; b[i + 3] = 255; }
   return { png: nativeImage.createFromBitmap(b, { width, height }).toPNG(), k: width / s0.width };
 }
+/** Leitor de texto. O tesseract.js rejeita com texto solto e ainda lança a falha fora da promessa: aqui vira um Error normal. */
+async function reader(langs, params) {
+  const { createWorker } = require('tesseract.js'); const fix = e => (e instanceof Error ? e : new Error(tr('The text reader failed: {0}', String(e || '?').split('\n')[0].slice(0, 160))));
+  try { const w = await createWorker(langs, 1, { langPath: path.join(__dirname, '..', 'data', 'tess'), gzip: true, cacheMethod: 'none', errorHandler: () => {} }); await w.setParameters(params); return { recognize: (...a) => w.recognize(...a).catch(e => { throw fix(e); }), terminate: () => w.terminate() }; } catch (e) { throw fix(e); }
+}
 let worker = null;
 async function ocr(img) {
-  if (!worker) worker = (async () => { const { createWorker } = require('tesseract.js'); const w = await createWorker(['eng', 'por'], 1, { langPath: path.join(__dirname, '..', 'data', 'tess'), gzip: true, cacheMethod: 'none' }); await w.setParameters({ tessedit_pageseg_mode: '6' }); return w; })().catch(e => { worker = null; throw e; });
+  if (!worker) worker = reader(['eng', 'por'], { tessedit_pageseg_mode: '6' }).catch(e => { worker = null; throw e; });
   const w = await worker, { png, k } = prepare(img); const { data } = await w.recognize(png, {}, { blocks: true, text: true });
   const lines = []; for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) lines.push({ text: l.text.trim(), conf: l.confidence, x: l.bbox.x0 / k, y: l.bbox.y0 / k, w: (l.bbox.x1 - l.bbox.x0) / k, h: (l.bbox.y1 - l.bbox.y0) / k });
   return lines.filter(l => l.text.length > 3);
 }
 let digitW = null;
 /** Leitor de números curtos (quantidade da pilha). */
-async function digits() { digitW ??= (async () => { const { createWorker } = require('tesseract.js'); const w = await createWorker('eng', 1, { langPath: path.join(__dirname, '..', 'data', 'tess'), gzip: true, cacheMethod: 'none' }); await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }); return w; })().catch(e => { digitW = null; throw e; }); const w = await digitW; return async png => (await w.recognize(png)).data.text.replace(/\D/g, ''); }
+async function digits() { digitW ??= reader('eng', { tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }).catch(e => { digitW = null; throw e; }); const w = await digitW; return async png => (await w.recognize(png)).data.text.replace(/\D/g, ''); }
 async function readRewards(img) { const { width, height } = img.getSize(); return (await ocr(img)).map(l => ({ l, m: matchItem(l.text) })).filter(x => x.m).map(({ l, m }) => ({ item: m.item, qty: m.qty, score: m.score, text: l.text, box: { x: l.x / width, y: l.y / height, w: l.w / width, h: l.h / height } })); }
 async function readMods(img) {
   const { width, height } = img.getSize(), lines = await ocr(img), out = [];
