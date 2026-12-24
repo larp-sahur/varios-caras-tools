@@ -82,6 +82,11 @@ class Stash {
     })().catch(e => this.diag('stash', e.stack)); return this.view();
   }
   set(id, p) { const r = this.rows.find(x => x.id === id); if (r) { if (p.remove) this.rows.splice(this.rows.indexOf(r), 1); if (p.key !== undefined && G.items[p.key]) { r.key = p.key; if (!r.options.includes(p.key)) r.options.unshift(p.key); r.sure = true; r.shared = false; } if (p.qty !== undefined) { r.qty = Math.max(0, Math.min(1e6, Math.floor(+p.qty) || 0)); r.qtySure = true; } if (p.on !== undefined) r.on = !!p.on; } return this.view(); }
+  #id(it) { return this.settings().league + '|' + it.n + '|' + (it.b || ''); }
+  /** Preço de mercado já consultado há menos de 30 min; não faz busca. */
+  known(it) { const m = this.prices.get(this.#id(it)); return m && Date.now() - m.at < 30 * 60e3 ? m : null; }
+  /** Consulta um item no site (gasta uma busca) ou devolve o que já se sabe. */
+  async ask(it) { const k = this.known(it); if (k) return k; const id = this.#id(it), m = { ...(await this.marketFn(it)), at: Date.now() }; this.prices.set(id, m); return m; }
   reprice(stop) { if (stop) this.market(false); if (this.rows.length) this.update(this.view()); }
   clear() { this.market(false); this.rows = []; this.unknown = []; this.img = this.px = null; return true; }
 }

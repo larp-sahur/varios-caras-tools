@@ -172,7 +172,6 @@
  "Nothing with that name. Use the English names.": "Nada com esse nome. Use os nomes em inglês.",
  "Only the boss's or mechanic's own loot, checked for 1.0 on 24 Dec 2026. The core drop pool also applies on nearly every node.": "Só o loot próprio do boss ou da mecânica, conferido para a 1.0 em 24/12/2026. A lista geral de drops também vale em quase todas as nodes.",
  "Reads the reward list and shows the price next to each line.": "Lê a lista de recompensas e mostra o preço ao lado de cada linha.",
- "Recognizes currency in the reward grid by icon. Orbs that share an icon show a price range and “?”.": "Reconhece as moedas na grade de recompensas pelo ícone. Orbes que dividem o mesmo ícone aparecem com faixa de preço e “?”.",
  "Reads the revealed options and looks up what the last checked item would be worth with each.": "Lê as opções reveladas e busca quanto valeria o último item avaliado com cada uma.",
  "Mark where each panel is once. The capture is read only on your computer and isn't saved.": "Marque uma vez onde fica cada painel. A captura é lida só no seu computador e não é salva.",
  "Hotkey: {0}. {1}": "Atalho: {0}. {1}",
@@ -1225,5 +1224,10 @@
  "{0} always finds the cheapest of the same item, ignoring stats (uses one search)": "{0} sempre acha o mais barato do mesmo item, sem olhar atributos (gasta uma busca)",
  "Remember my search options": "Lembrar minhas opções de busca",
  "Forgotten": "Esquecido",
- "Forget saved options": "Esquecer opções salvas"
+ "Forget saved options": "Esquecer opções salvas",
+ "Recognizes currency in the reward grid by icon. Orbs that share an icon show a price range and “?”. Uniques are priced on the trade site when you press the hotkey a second time.": "Reconhece as moedas na grade de recompensas pelo ícone. Orbes que dividem o mesmo ícone aparecem com faixa de preço e “?”. Os únicos são consultados no site de trade quando você aperta o atalho pela segunda vez.",
+ "none listed": "nenhum à venda",
+ "Press {0} again to look up the uniques. Uses {1} searches.": "Aperte {0} de novo para consultar os únicos. Gasta {1} buscas.",
+ "Look up the uniques ({0} searches)": "Consultar os únicos ({0} buscas)",
+ "Look up uniques on the first press (one search per unique)": "Consultar os únicos já no primeiro toque (uma busca por único)"
 }
