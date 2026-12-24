@@ -34,6 +34,8 @@ class Profit {
     const val = o => (o.profit > 0 ? 1e6 + o.profit * (o.build ? 1 + o.uses / (n || 1) : 1) : o.ev ? 1e3 + Math.max(-900, o.profit / div) : o.uses); crafts.sort((a, b) => val(b) - val(a));
     return { ...base, crafts, scanned: list.filter(t => fresh[t.id]).length, oldest: Math.min(now, ...list.map(t => fresh[t.id]?.at || now)) };
   }
+  /** Builds coladas nesta liga, para a análise de botas. */
+  stored() { this.#load(); return this.builds; }
   #who() { const m = {}; for (const b of this.builds) m[b.cls] = (m[b.cls] || 0) + 1; return { n: this.builds.length, by: Object.entries(m).sort((a, b) => b[1] - a[1]) }; }
   #todo(list) { const old = Date.now() - 45 * 60e3; return list.filter(t => { const s = this.results[t.id]; return !(s?.at > old) || (s.n && !s.top); }); }
   stop() { this.run++; this.running = false; this.wait = 0; }

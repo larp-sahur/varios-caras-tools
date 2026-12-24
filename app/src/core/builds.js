@@ -14,12 +14,12 @@ const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33
 /** Um item no formato do Path of Building. Só os modificadores do próprio item; runas, encantos e implícitos ficam de fora. */
 function readItem(raw) {
   const l = unx(raw.replace(/<[^>]*>/g, '')).split('\n').map(x => x.trim()).filter(Boolean), r = (l[0] || '').match(/^Rarity: (\w+)/); if (!r) return null; const rarity = r[1].toLowerCase(), at = l.findIndex(x => /^Implicits: \d+/.test(x)); if (!['rare', 'unique'].includes(rarity) || at < 0) return null;
-  const base = (l[2] || '').replace(/^Superior /, ''), info = G.find(base, 'I'), skip = +l[at].slice(11), feats = {}; if (rarity === 'unique') { const u = (G.byName.en.get(l[1]) || []).find(i => i.s === 'U'); return u ? { rarity, name: u.n, base: u.b } : null; } if (!info?.c || !CATEGORY[info.c]) return null;
+  const base = (l[2] || '').replace(/^Superior /, ''), info = G.find(base, 'I'), skip = +l[at].slice(11), feats = {}, mods = []; if (rarity === 'unique') { const u = (G.byName.en.get(l[1]) || []).find(i => i.s === 'U'); return u ? { rarity, name: u.n, base: u.b } : null; } if (!info?.c || !CATEGORY[info.c]) return null;
   for (const x of l.slice(at + 1 + skip)) {
-    const tag = (x.match(/^(\{[^}]*\})+/) || [''])[0]; if (/\{(rune|enchant|implicit)\}/.test(tag)) continue; const f = +(tag.match(/\{range:([\d.]+)/) || [0, 0.5])[1]; const text = x.slice(tag.length).replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (_, a, b) => String(Math.round((+a + (b - a) * f) * 100) / 100)); const m = matchStat(text); if (!m || m.negate || !m.rolls.length || m.option !== undefined) continue; const v = m.rolls.reduce((a, q) => a + q.v, 0) / m.rolls.length, k = m.st.r; const add = (key, n) => { feats[key] = (feats[key] || 0) + n; };
+    const tag = (x.match(/^(\{[^}]*\})+/) || [''])[0]; if (/\{(rune|enchant|implicit)\}/.test(tag)) continue; const f = +(tag.match(/\{range:([\d.]+)/) || [0, 0.5])[1]; const text = x.slice(tag.length).replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (_, a, b) => String(Math.round((+a + (b - a) * f) * 100) / 100)); mods.push(text.replace(/[+-]?\d+(?:\.\d+)?/g, '#').trim()); const m = matchStat(text); if (!m || m.negate || !m.rolls.length || m.option !== undefined) continue; const v = m.rolls.reduce((a, q) => a + q.v, 0) / m.rolls.length, k = m.st.r; const add = (key, n) => { feats[key] = (feats[key] || 0) + n; };
     if (k === '# to maximum Life') add(LIFE, v); else if (/^#% to (Fire|Cold|Lightning) Resistance$/.test(k)) add(RES, v); else if (k === '#% to all Elemental Resistances') add(RES, v * 3); else if (m.st.t.explicit && v > 0) add(k, v);
   }
-  return { rarity, base: info.n, cls: info.c, feats };
+  return { rarity, base: info.n, cls: info.c, feats, ...(info.c === 'Boots' ? { mods } : {}) };
 }
 /** Uma build a partir do XML. Não guarda nome de conta nem de personagem. */
 function readBuild(xml) {
@@ -57,7 +57,7 @@ function checker(goal) {
 }
 /** Simula em partes pequenas para não travar o app. Devolve { base: [[roteiro, chance, gastos]] } como em odds.json. */
 async function simulate(t, N = 2000, pause = () => new Promise(r => setTimeout(r, 0)), R = Math.random) {
-  const ok = checker(t.goal), out = {}; for (const b of t.bases) { if (!C.BASE.has(b)) continue; let start = C.make(b, 82); const boots = t.cls === 'Boots'; if (boots) { const m = C.M.find(x => x.key === 'P:MovementVelocity' && /35%/.test(x.text)); if (m) start = { ...start, rarity: 'magic', mods: [C.roll(m, () => 0.99)] }; }
+  const ok = checker(t.goal), out = {}; for (const b of t.bases) { if (!C.BASE.has(b)) continue; let start = t.start || C.make(b, 82); const boots = t.cls === 'Boots'; if (boots && !t.start) { const m = C.M.find(x => x.key === 'P:MovementVelocity' && /35%/.test(x.text)); if (m) start = { ...start, rarity: 'magic', mods: [C.roll(m, () => 0.99)] }; }
     const rs = []; for (const [r, steps] of Object.entries(boots ? SPEED : WHITE)) { let hit = 0; const use = {}; for (let n = 0; n < N; n++) { if (n % 200 === 0) await pause(); let it = start; for (const s of steps) { const x = C.apply(it, s, {}, R); if (!x) continue; it = x; const nm = C.BY.get(s).name; use[nm] = (use[nm] || 0) + 1; if (it.rarity === 'rare' && ok(C.view(it).mods.map(m => m.text).join('\n'))) { hit++; break; } } } if (hit >= 5) rs.push([r, hit / N, Object.fromEntries(Object.entries(use).map(([k, v]) => [k, v / N]))]); } if (rs.length) out[b] = rs; } return out;
 }
-module.exports = { codes, readItem, readBuild, readAll, targets, simulate, checker, WHITE, SPEED };
+module.exports = { phrase, codes, readItem, readBuild, readAll, targets, simulate, checker, WHITE, SPEED };
