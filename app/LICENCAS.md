@@ -64,4 +64,6 @@ Projeto pessoal, sem vínculo com a Grinding Gear Games, com o PoE Overlay ou co
 
 ## Fonte
 
-**Jersey 10**, The Soft Type Project Authors, SIL Open Font License 1.1 (texto completo em `src/data/jersey10-OFL.txt`).
+**Fontin** e **Fontin SmallCaps**, de Jos Buivenga (exljbris), https://www.exljbris.com. Embutidas em `src/ui/fonts.css` conforme a licença de fontes gratuitas do autor, que permite embutir em programas e páginas com este crédito. A fonte não pode ser vendida nem distribuída em separado: para usá-la em outro projeto, baixe do site do autor.
+
+**Cinzel**, The Cinzel Project Authors, SIL Open Font License 1.1 (texto completo em `src/data/cinzel-OFL.txt`).

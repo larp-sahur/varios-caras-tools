@@ -1,0 +1,10 @@
+'use strict';
+// Categorias do câmbio, as mesmas do site oficial (lidas em 24/12/2026), decididas pelo nome do item.
+const LIST = [['Currency', 'Currency'], ['Fragments', 'Fragments'], ['Forgemarks', 'Forgemarks & Bloodmarks'], ['Verisium', 'Verisium'], ['Runes', 'Runes'], ['Legacies', 'Legacies'], ['Expedition', 'Expedition'], ['Vaal', 'Vaal'], ['Delirium', 'Delirium'], ['Breach', 'Breach'], ['Ritual', 'Ritual'], ['Abyss', 'Abyssal Bones'], ['Essences', 'Essences'], ['UncutGems', 'Uncut Gems'], ['Lineage', 'Lineage Support Gems']];
+// Waystones existem na lista do site, mas não são negociadas no câmbio: ficam de fora.
+const RULES = [
+  [/^Idol of Estazunti$/, 'Fragments'], [/Essence( of|$)/, 'Essences'], [/^Waystone/, 'Waystones'], [/^Omen of|Idol$|^Idol of|^An Audience with the King$|^Call of the Shadows$|^Head of the King$|^Sacred Bloom$|^Petition Splinter$|^Raven-Touched/, 'Ritual'], [/Catalyst$|Wombgift$|^Breach(stone| Splinter)$/, 'Breach'], [/Liquid (?!Verisium)|^Simulacrum/, 'Delirium'], [/Jawbone$|Rib$|Collarbone$|Cranium$|Vertebrae$|'s? Gaze$/, 'Abyss'],
+  [/Soul Core|Thesis$|^Vaal .*(Infuser|Siphoner|Orb)$|Orb of Sacrifice$|^Architect's Orb$|^Crystallised Corruption$|^Core Destabiliser$|^Ancient Infuser$|^Orb of Extraction$/, 'Vaal'], [/Verisium|Crest of the|Alloy$|Starlit Ore$/, 'Verisium'], [/(Crimson|Sanguine|Sovereign) Iron$|(Scarlet|Incurable|Undying) Hide$|^Sanguar |(Vermilion|Auric|Eternal) Gold$|Bloodstone|^Bloodvial/, 'Forgemarks'], [/Saga$|Flux( \(.*\))?$|^Emergent |^Carved |^Expedition Logbook$/, 'Expedition'], [/^Legacy of /, 'Legacies'],
+];
+function catOf(it) { if (/Support Skill Gem/.test(it.c)) return 'Lineage'; if (it.c === 'UncutSkillGem') return 'UncutGems'; for (const [re, c] of RULES) if (re.test(it.n) && !(it.n === 'Vaal Orb')) return c; if (/^(MapFragment|PinnacleKey|VaultKey|QuestItem)$/.test(it.c) || / Splinter$| Fragment$|Triskelion/.test(it.n)) return 'Fragments'; return it.c === 'SoulCore' ? 'Runes' : 'Currency'; }
+module.exports = { LIST, catOf };

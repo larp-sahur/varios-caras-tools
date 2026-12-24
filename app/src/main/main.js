@@ -36,7 +36,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 
 const DEFAULTS = {
   language: 'en', autoUpdate: true, uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
-  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: true, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, regions: {}, thanks: 'Thanks, good luck!',
+  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: false, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
 let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin, regionWin;
@@ -70,6 +70,7 @@ function makeWin(file, o = {}) {
 function createWindows() {
   const wa = screen.getPrimaryDisplay().workArea; homeWin = makeWin('home.html', { width: Math.min(wa.width - 40, Math.round(1180 * zoom())), height: Math.min(wa.height - 40, Math.round(760 * zoom())), minWidth: 900, minHeight: 560, transparent: false, backgroundColor: '#0b0f10', resizable: true, maximizable: true, minimizable: true, skipTaskbar: false, alwaysOnTop: false, hasShadow: true, title: 'Vários Caras Tools', icon: path.join(__dirname, '..', 'data', 'icon.png') });
   homeWin.on('close', e => { if (!quitting) { e.preventDefault(); homeWin.hide(); } });
+  homeWin.on('hide', () => { if (profit?.running) { profit.stop(); send(homeWin, 'profit', profit.view()); } });
   popup = makeWin('popup.html', { width: 460, height: 720 });
   scanWin = makeWin('scan.html', { focusable: false }); scanWin.setIgnoreMouseEvents(true);
   tradeWin = makeWin('trades.html', { width: 340, height: 200 });
@@ -164,10 +165,11 @@ async function fetchMore(key, from, own) {
 function addEval(e) { const same = evals.findIndex(x => x.text === e.text && x.league === S.league); if (same >= 0) evals.splice(same, 1); evals.unshift({ ...e, at: Date.now(), league: S.league, rate: exchange.rates()?.divine || null }); evals.length = Math.min(evals.length, 300); store.later('avaliacoes', () => evals); send(homeWin, 'evals', evals); }
 
 // ---------- mercado
+const { catOf } = require('../core/marketcat');
 function marketList() {
   const seen = new Set(), out = [];
   for (const it of G.items) { if (!it.x || seen.has(it.x[0])) continue; seen.add(it.x[0]); const p = exchange.price(it.x); if (!p) continue; const s = exchange.series(it.x); const last = s.at(-1); const ref = h => { const target = p.newest - h * 3600; const c = s.filter(z => Math.abs(z.h - target) <= 5 * 3600).sort((a, b) => Math.abs(a.h - target) - Math.abs(b.h - target))[0]; return c && c.ex ? p.ex / c.ex - 1 : null; };
-    out.push({ ...itemView(it), id: it.x[0], cat: it.c || tr('Other'), ex: p.ex, traded: p.traded, d1: last ? ref(23) : null, d7: ref(24 * 6.8), spark: spark(s) }); }
+    out.push({ ...itemView(it), id: it.x[0], cat: catOf(it), ex: p.ex, traded: p.traded, d1: last ? ref(23) : null, d7: ref(24 * 6.8), spark: spark(s) }); }
   return { rows: out.sort((a, b) => b.ex - a.ex), rates: exchange.rates(), newest: Math.max(0, ...Object.keys(exchange.hours).map(Number)), hours: Object.keys(exchange.hours).length, want: exchange.wanted(S.historyDays).length, busy: !!exchange.busy, error: exchange.error, league: S.league };
 }
 const spark = s => { const n = 24, step = Math.max(1, s.length / n); return Array.from({ length: Math.min(n, s.length) }, (_, i) => s[Math.floor(i * step)].ex); };
@@ -299,7 +301,7 @@ function ipc() {
   h('clearEvals', () => { evals = []; store.write('avaliacoes', evals); return evals; });
   h('forget', () => { learner = new Learner(); store.write('aprendizado', learner.dump()); return 0; });
   h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
-  h('update', () => updater.view()); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', on => stash.market(on)); h('stashClear', () => stash.clear());
+  h('update', () => updater.view()); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitFind', () => profit.find()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', on => stash.market(on)); h('stashClear', () => stash.clear());
   h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
   h('scan', kind => scan(kind)); h('pickRegion', kind => { homeWin.hide(); pickRegion(kind); return true; });
   h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } focusGame() || showHome(); return true; });
@@ -319,6 +321,7 @@ app.on('window-all-closed', () => {});
 app.on('before-quit', () => { quitting = true; store?.flush(); globalShortcut.unregisterAll(); log?.stop(); });
 app.whenReady().then(async () => {
   store = new Store(app.getPath('userData')); const saved = store.read('ajustes', {}); S = { ...DEFAULTS, ...saved, keys: { ...DEFAULTS.keys, ...(saved.keys || {}) } };
+  if (!saved.v12) { S.autoSearch = false; S.v12 = true; store.write('ajustes', S); } // 1.2: a busca ao abrir passou a vir desligada
   leagues = store.read('ligas', []); evals = store.read('avaliacoes', []); bookmarks = store.read('favoritos', []);
   learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch });
   exchange = new Exchange({ fetch: httpFetch, load: l => store.read('cambio-' + l), save: (l, d) => store.write('cambio-' + l, d), onChange: exchangeChanged }); if (S.league) exchange.setLeague(S.league);

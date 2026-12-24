@@ -1,6 +1,6 @@
 'use strict';
 let kind = '', a = null; const box = h('div', { class: 'frame', style: 'display:none;border:2px solid var(--amber);background:#f2b63222' });
 const HELP = { expedition: tr('the Expedition reward list'), ritual: tr('the whole Ritual window grid, without its border'), well: tr('the options revealed at the Well of Souls') };
-api.on('kind', k => { kind = k; fill($('#r'), h('div', { class: 'lab', style: 'left:50%;top:40px;transform:translateX(-50%);font-size:20px;padding:10px 16px' }, tr('Draw a rectangle around {0}. Esc cancels.', HELP[k])), box); });
+api.on('kind', k => { kind = k; fill($('#r'), h('div', { class: 'lab', style: 'left:50%;top:40px;transform:translateX(-50%);font-size:17px;padding:10px 16px' }, tr('Draw a rectangle around {0}. Esc cancels.', HELP[k])), box); });
 const set = e => { const x = Math.min(a.x, e.clientX), y = Math.min(a.y, e.clientY), w = Math.abs(e.clientX - a.x), hh = Math.abs(e.clientY - a.y); box.style.cssText += `;display:block;left:${x}px;top:${y}px;width:${w}px;height:${hh}px`; return { x: x / innerWidth, y: y / innerHeight, w: w / innerWidth, h: hh / innerHeight }; };
 addEventListener('mousedown', e => { a = { x: e.clientX, y: e.clientY }; }); addEventListener('mousemove', e => a && set(e)); addEventListener('mouseup', e => { if (!a) return; const r = set(e); a = null; if (r.w * innerWidth > 60 && r.h * innerHeight > 30) api.call('region', kind, r); }); addEventListener('keydown', e => e.key === 'Escape' && api.call('region', kind, null));

@@ -40,7 +40,7 @@ function chart(series, rates, { height = 190, useDiv } = {}) {
   const box = h('div', { style: 'position:relative' }); if (series.length < 2) return fill(box, h('p', { class: 'dim sm' }, tr('Not much history yet. It grows every hour.')));
   const key = useDiv ? 'div' : 'ex', W = 420, H = height, L = 46, R = 8, T = 10, B = 22; const s = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': tr('Price history'), style: 'display:block' });
   const v = series.map(p => p[key]); let a = Math.min(...v), b = Math.max(...v); if (a === b) { a *= 0.95; b *= 1.05; } const pad = (b - a) * 0.08; a = Math.max(0, a - pad); b += pad; const t0 = series[0].h, t1 = series.at(-1).h; const X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = y => T + (b - y) / (b - a) * (H - T - B);
-  const txt = (x, y, t, an) => { const e = svgEl('text', { x, y, fill: '#9aa3a8', 'font-size': 14, 'text-anchor': an }); e.textContent = t; return e; };
+  const txt = (x, y, t, an) => { const e = svgEl('text', { x, y, fill: '#9aa3a8', 'font-size': 12, 'text-anchor': an }); e.textContent = t; return e; };
   for (let i = 0; i < 4; i++) { const y = a + (b - a) * (i + 0.5) / 4; s.append(svgEl('line', { x1: L, x2: W - R, y1: Y(y), y2: Y(y), stroke: '#2b3533' }), txt(L - 6, Y(y) + 4, nf(y), 'end')); }
   const day = t => new Date(t * 1000).toLocaleDateString(LOC, { day: '2-digit', month: '2-digit' }), hr = t => new Date(t * 1000).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }), long = t1 - t0 > 40 * 3600;
   for (let i = 0; i < 4; i++) { const t = t0 + (t1 - t0) * i / 3; s.append(txt(X(t), H - 6, long ? day(t) : hr(t), i === 0 ? 'start' : i === 3 ? 'end' : 'middle')); }
