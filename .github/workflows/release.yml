@@ -15,8 +15,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -27,7 +27,16 @@ jobs:
         id: v
         shell: bash
         run: |
-          V=$(node -p "require('./package.json').version")
-          if gh release view "v$V" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+          V=$(node -p "require('./package.json').version"); echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" --json assets --jq '.assets[].name' 2>/dev/null | grep -q '^latest.yml$'; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
       - if: steps.v.outputs.new == 'true'
-        run: npm run release
+        run: npm run dist -- --publish never
+      # latest.yml vai por ultimo: o app so enxerga a versao quando o instalador ja esta la.
+      - if: steps.v.outputs.new == 'true'
+        shell: bash
+        run: |
+          T="${{ steps.v.outputs.tag }}"
+          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --draft --title "$T" --target "$GITHUB_SHA" --notes "Windows installer: download Varios-Caras-Tools-Setup-${T#v}.exe below."
+          gh release upload "$T" dist/*.exe dist/*.exe.blockmap --clobber
+          gh release upload "$T" dist/latest.yml --clobber
+          gh release edit "$T" --draft=false --latest --title "$T" --notes "Windows installer: download Varios-Caras-Tools-Setup-${T#v}.exe below."

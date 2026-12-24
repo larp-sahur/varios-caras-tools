@@ -7,8 +7,7 @@
     "test": "node --test test/core.test.js",
     "start": "electron .",
     "dist": "electron-builder --win nsis --x64",
-    "build:native": "x86_64-w64-mingw32-gcc -O2 -s -shared -static-libgcc native/janela.c -o src/main/janela.node -luser32",
-    "release": "electron-builder --win nsis --x64 --publish always"
+    "build:native": "x86_64-w64-mingw32-gcc -O2 -s -shared -static-libgcc native/janela.c -o src/main/janela.node -luser32"
   },
   "keywords": [],
   "author": "Projeto pessoal",
