@@ -1,0 +1,33 @@
+Item Class: Two Hand Maces
+Rarity: Unique
+Hrimnor's Hymn
+Runemastered Oak Greathammer
+--------
+Quality: +20% (augmented)
+Physical Damage: 251-463 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.05
+--------
+Requires: Level 55, 97 Str
+--------
+Sockets: S S
+--------
+Item Level: 7
+--------
+36% increased Physical Damage (rune)
+--------
+{ Implicit Modifier }
+Causes 25(20-40)% increased Stun Buildup
+--------
+{ Unique Modifier — Damage, Physical, Attack }
+82(80-120)% increased Physical Damage
+{ Unique Modifier — Attribute }
++14(10-15) to Strength
+{ Unique Modifier — Life }
+Gain 10(10-20) Life per enemy killed
+{ Unique Modifier }
+Slam Skills you use yourself cause an additional Aftershock — Unscalable Value
+--------
+"The crack of bone, the spray of blood.
+Is there sweeter music?"
+- Hrimnor of the Ezomytes.

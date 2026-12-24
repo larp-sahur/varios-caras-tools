@@ -1,0 +1,70 @@
+'use strict';
+const { tr } = require('../core/i18n');
+// Captura de uma região da tela, OCR e reconhecimento de ícones. As imagens ficam só na memória.
+const { desktopCapturer, nativeImage } = require('electron');
+const fs = require('fs'), path = require('path');
+const { matchItem, matchMod } = require('../core/rewards');
+const Icons = require('../core/icons');
+const G = require('../core/gamedata');
+
+async function capture(display, region) {
+  const W = Math.round(display.size.width * display.scaleFactor), H = Math.round(display.size.height * display.scaleFactor);
+  const src = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: W, height: H } });
+  const s = src.find(x => x.display_id === String(display.id)) || src[0]; if (!s) throw new Error(tr('Couldn\'t capture the screen.'));
+  const sz = s.thumbnail.getSize();
+  const c = s.thumbnail.crop({ x: Math.round(region.x * sz.width), y: Math.round(region.y * sz.height), width: Math.max(8, Math.round(region.w * sz.width)), height: Math.max(8, Math.round(region.h * sz.height)) });
+  return c;
+}
+function rgba(img) { const { width, height } = img.getSize(); const b = Buffer.from(img.toBitmap()); for (let i = 0; i < b.length; i += 4) { const t = b[i]; b[i] = b[i + 2]; b[i + 2] = t; } return { data: b, width, height }; }
+
+/** Texto claro em fundo escuro -> preto no branco, ampliado. */
+function prepare(img) {
+  const s0 = img.getSize(), k = s0.width < 900 ? 2.5 : 1.6;
+  const big = img.resize({ width: Math.round(s0.width * k), quality: 'best' }); const { width, height } = big.getSize(); const b = Buffer.from(big.toBitmap());
+  const hist = new Uint32Array(256); for (let i = 0; i < b.length; i += 4) hist[Math.max(b[i], b[i + 1], b[i + 2])]++;
+  const n = width * height; let lo = 0, hi = 255, a = 0; for (; lo < 255 && (a += hist[lo]) < n * 0.5; lo++); a = 0; for (; hi > lo + 20 && (a += hist[hi]) < n * 0.01; hi--);
+  for (let i = 0; i < b.length; i += 4) { const v = Math.max(b[i], b[i + 1], b[i + 2]), o = 255 - Math.max(0, Math.min(255, (v - lo) * 255 / (hi - lo))); b[i] = b[i + 1] = b[i + 2] = o; b[i + 3] = 255; }
+  return { png: nativeImage.createFromBitmap(b, { width, height }).toPNG(), k: width / s0.width };
+}
+let worker = null;
+async function ocr(img) {
+  if (!worker) worker = (async () => { const { createWorker } = require('tesseract.js'); const w = await createWorker(['eng', 'por'], 1, { langPath: path.join(__dirname, '..', 'data', 'tess'), gzip: true, cacheMethod: 'none' }); await w.setParameters({ tessedit_pageseg_mode: '6' }); return w; })().catch(e => { worker = null; throw e; });
+  const w = await worker, { png, k } = prepare(img); const { data } = await w.recognize(png, {}, { blocks: true, text: true });
+  const lines = []; for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) lines.push({ text: l.text.trim(), conf: l.confidence, x: l.bbox.x0 / k, y: l.bbox.y0 / k, w: (l.bbox.x1 - l.bbox.x0) / k, h: (l.bbox.y1 - l.bbox.y0) / k });
+  return lines.filter(l => l.text.length > 3);
+}
+let digitW = null;
+/** Leitor de números curtos (quantidade da pilha). */
+async function digits() { digitW ??= (async () => { const { createWorker } = require('tesseract.js'); const w = await createWorker('eng', 1, { langPath: path.join(__dirname, '..', 'data', 'tess'), gzip: true, cacheMethod: 'none' }); await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }); return w; })().catch(e => { digitW = null; throw e; }); const w = await digitW; return async png => (await w.recognize(png)).data.text.replace(/\D/g, ''); }
+async function readRewards(img) { const { width, height } = img.getSize(); return (await ocr(img)).map(l => ({ l, m: matchItem(l.text) })).filter(x => x.m).map(({ l, m }) => ({ item: m.item, qty: m.qty, score: m.score, text: l.text, box: { x: l.x / width, y: l.y / height, w: l.w / width, h: l.h / height } })); }
+async function readMods(img) {
+  const { width, height } = img.getSize(), lines = await ocr(img), out = [];
+  for (let i = 0; i < lines.length; i++) { // uma opção pode ocupar duas linhas
+    const two = lines[i + 1] && Math.abs(lines[i + 1].y - lines[i].y) < lines[i].h * 2.4 ? matchMod(lines[i].text + ' ' + lines[i + 1].text) : null, one = matchMod(lines[i].text); const m = one && (!two || one.score >= two.score) ? one : two; if (!m) continue;
+    out.push({ mod: m, text: m === two ? lines[i].text + ' ' + lines[i + 1].text : lines[i].text, box: { x: lines[i].x / width, y: lines[i].y / height, w: lines[i].w / width, h: lines[i].h / height } }); if (m === two) i++;
+  }
+  return out;
+}
+
+// --- ícones do Ritual
+let templates = null;
+const iconItems = () => { const m = new Map(); for (const it of G.items) if (it.i && (it.s !== 'G' || it.t || it.x) && !/^(Skill|Quest)/.test(it.c || '')) { if (!m.has(it.i)) m.set(it.i, []); m.get(it.i).push(it); } return m; };
+const iconFile = (dir, key) => path.join(dir, key.split('/').slice(-2).join('_').replace(/[^\w.-]/g, '_'));
+function iconState(dir) { const all = [...iconItems().keys()]; let have = 0; try { const s = new Set(fs.readdirSync(dir)); have = all.filter(k => s.has(path.basename(iconFile(dir, k)))).length; } catch { /* ainda não baixados */ } return { have, total: all.length }; }
+async function downloadIcons(dir, fetch, progress) {
+  fs.mkdirSync(dir, { recursive: true }); const todo = [...iconItems().keys()].filter(k => !fs.existsSync(iconFile(dir, k))); let fail = 0, row = 0;
+  for (let i = 0; i < todo.length; i += 4) { await Promise.all(todo.slice(i, i + 4).map(async k => { try { const r = await fetch('https://web.poecdn.com/gen/image/' + k); if (!r.ok) throw 0; fs.writeFileSync(iconFile(dir, k), Buffer.from(await r.arrayBuffer())); row = 0; } catch { fail++; row++; } })); progress?.(iconState(dir)); if (row > 16) break; /* sem rede */ }
+  templates = null; return iconState(dir);
+}
+function loadTemplates(dir) {
+  if (templates) return templates; const list = [];
+  for (const [k, all] of iconItems()) { const items = all.filter(i => i.t); if (items.length) try { const img = nativeImage.createFromPath(iconFile(dir, k)); if (img.isEmpty()) continue; const { data, width, height } = rgba(img); const t = Icons.template(data, width, height, k); if (t) { t.items = items; list.push(t); } } catch { /* ícone ilegível */ } }
+  return (templates = list);
+}
+function readGrid(img, cols, rows, dir) {
+  const t = loadTemplates(dir); if (t.length < 50) throw new Error(tr('Download the icons first, in Screen reading.')); const by = new Map(t.map(x => [x.id, x.items]));
+  return Icons.scanGrid(rgba(img), cols, rows, t).map(c => ({ items: by.get(c.id), sure: c.sure, score: c.score, box: { x: c.col / cols, y: c.row / rows, w: 1 / cols, h: 1 / rows } }));
+}
+/** Texto em volta do cursor (dica da node no Atlas). `far` = distância ao cursor, de 0 a 1. */
+async function readAround(img) { const { width, height } = img.getSize(); return (await ocr(img)).map(l => ({ ...l, far: Math.min(1, Math.hypot((l.x + l.w / 2) / width - 0.5, (l.y + l.h / 2) / height - 0.5) * 2) })); }
+module.exports = { digits, rgba, iconItems, iconFile, capture, readAround, readRewards, readMods, readGrid, iconState, downloadIcons, ocr };

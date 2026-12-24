@@ -1,0 +1,11 @@
+Item Class: Gloves
+Rarity: Unique
+Moulded Mitts
+--------
+Armour: 89
+--------
+Requires: 42 (unmet) Strength
+--------
+Item Level: 82
+--------
+Unidentified

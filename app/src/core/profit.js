@@ -1,0 +1,74 @@
+'use strict';
+// Procura oportunidades de lucro: câmbio (preços negociados) e site de trade (preços anunciados).
+const G = require('./gamedata'); const { EX, DIV, CHAOS } = require('./exchange'); const { toEx } = require('./estimate'); const { tr } = require('./i18n');
+
+// ---------- mercados vigiados
+const st = ref => G.statByRef.get(ref); const stat = (ref, type, min) => ({ on: true, ref, types: st(ref).t, type, min: String(min) });
+const LIFE = v => stat('+# total maximum Life', 'pseudo', v), RES = v => stat('#% total Elemental Resistance', 'pseudo', v), MS = v => stat('#% increased Movement Speed', 'explicit', v);
+const model = o => ({ v: 2, mode: 'manual', name: null, baseRef: o.base || '', listing: 'securable', raw: { type_filters: { ...(o.cat ? { category: { option: o.cat } } : {}), rarity: { option: o.rarity || 'normal' }, ...(o.ilvl ? { ilvl: { min: String(o.ilvl) } } : {}) }, misc_filters: { corrupted: { option: 'false' }, mirrored: { option: 'false' } }, trade_filters: { collapse: { option: 'true' } }, ...(o.eq ? { equipment_filters: o.eq } : {}) }, groups: [{ type: 'and', stats: o.stats || [] }], sort: { price: 'asc' }, stats: [], props: [], misc: {} });
+const BASES = {
+  helmets: ['Ancestral Tiara', 'Freebooter Cap', 'Imperial Greathelm', 'Grinning Mask', 'Gladiatorial Helm', 'Cryptic Crown'], chests: ['Vile Robe', 'Slipstrike Vest', 'Soldier Cuirass', 'Sleek Jacket', 'Death Mail', 'Zenith Vestments', 'Corsair Coat', 'Warlord Cuirass'],
+  gloves: ['Sirenscale Gloves', 'Polished Bracers', 'Massive Mitts', 'Secured Wraps', 'Blacksteel Gauntlets', 'Adherent Cuffs'], boots: ['Sekhema Sandals', 'Drakeskin Boots', 'Tasalian Greaves', 'Daggerfoot Shoes', 'Blacksteel Sabatons', 'Cryptic Leggings'],
+  rings: ['Prismatic Ring', 'Breach Ring', 'Amethyst Ring', 'Gold Ring'], amulets: ['Gold Amulet', 'Solar Amulet', 'Stellar Amulet', 'Bloodstone Amulet'], belts: ['Heavy Belt', 'Utility Belt', 'Ornate Belt'], bows: ['Obliterator Bow', 'Gemini Bow', 'Warmonger Bow', 'Guardian Bow'], quivers: ['Visceral Quiver', 'Broadhead Quiver', 'Primed Quiver', 'Volant Quiver'],
+};
+const MARKETS = [['helmets', 'Helmets'], ['chests', 'Body armours'], ['gloves', 'Gloves'], ['boots', 'Boots'], ['rings', 'Rings'], ['amulets', 'Amulets'], ['belts', 'Belts'], ['bows', 'Bows'], ['quivers', 'Quivers'], ['swords', 'Swords']];
+const dps = v => ({ pdps: { min: String(v) } });
+const DONE = [
+  ['helmets', 'Helmet: life 100+, resistances 60+', { cat: 'armour.helmet', stats: [LIFE(100), RES(60)] }], ['chests', 'Body armour: life 130+, resistances 60+', { cat: 'armour.chest', stats: [LIFE(130), RES(60)] }], ['chests', 'Body armour: energy shield 700+', { cat: 'armour.chest', eq: { es: { min: '700' } } }],
+  ['gloves', 'Gloves: life 90+, resistances 60+', { cat: 'armour.gloves', stats: [LIFE(90), RES(60)] }], ['boots', 'Boots: 35% speed, life 80+, resistances 60+', { cat: 'armour.boots', stats: [MS(35), LIFE(80), RES(60)] }], ['rings', 'Ring: life 70+, resistances 80+', { cat: 'accessory.ring', stats: [LIFE(70), RES(80)] }],
+  ['amulets', 'Amulet: +3 all spell skills', { cat: 'accessory.amulet', stats: [stat('# to Level of all Spell Skills', 'explicit', 3)] }], ['amulets', 'Amulet: +3 all projectile skills', { cat: 'accessory.amulet', stats: [stat('# to Level of all Projectile Skills', 'explicit', 3)] }], ['belts', 'Belt: life 140+, resistances 70+', { cat: 'accessory.belt', stats: [LIFE(140), RES(70)] }],
+  ['bows', 'Bow: 450+ physical DPS', { cat: 'weapon.bow', eq: dps(450) }], ['quivers', 'Quiver: bow damage 40+, attack speed 10+', { cat: 'armour.quiver', stats: [stat('#% increased Damage with Bow Skills', 'explicit', 40), stat('#% increased Attack Speed', 'explicit', 10)] }], ['swords', 'One-hand sword: 400+ physical DPS', { cat: 'weapon.onesword', eq: dps(400) }], ['swords', 'Two-hand sword: 700+ physical DPS', { cat: 'weapon.twosword', eq: dps(700) }],
+];
+function targets(groups) {
+  const out = []; for (const [g] of MARKETS) { if (!groups.includes(g)) continue; for (const b of BASES[g] || []) { const boots = g === 'boots'; out.push({ id: 'base:' + b, kind: 'base', group: g, name: b, label: b, sub: boots ? 'ilvl 82+, 35% speed' : 'ilvl 82+', model: model({ base: b, ilvl: 82, ...(boots ? { rarity: 'nonunique', stats: [MS(35)] } : {}) }) }); } for (const [gg, l, o] of DONE) if (gg === g) out.push({ id: 'done:' + l, kind: 'done', group: g, name: l, label: l, sub: '', model: model({ rarity: 'nonunique', ...o }) }); } return out;
+}
+
+// ---------- anúncios
+const med = v => { v = [...v].sort((a, b) => a - b); const n = v.length; return n ? (n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2) : null; };
+/** Resume os anúncios mais baratos. Compra imediata tem preço real; anúncio por sussurro barato demais costuma ser isca. */
+function summarize(rows, total, rateOf, prev, now = Date.now()) {
+  const seen = new Set(), v = []; for (const l of rows) { const ex = toEx(l.price, rateOf); if (!ex || l.gone || seen.has(l.seller)) continue; seen.add(l.seller); v.push({ id: l.id, ex, instant: l.instant, at: l.at, seller: l.seller }); } v.sort((a, b) => a.ex - b.ex);
+  while (v.length >= 4 && !v[0].instant && v[0].ex < med(v.slice(1, 6).map(x => x.ex)) * 0.4) v.shift(); if (!v.length) return { at: now, n: 0, total, ids: [] };
+  const rest = v.slice(1), out = { at: now, n: v.length, total, low: v[0].ex, lowId: v[0].id, instant: v[0].instant, quick: rest.length ? rest[0].ex * 0.98 : null, likely: rest.length ? med(rest.slice(0, 5).map(x => x.ex)) : null, spread: rest.length > 1 ? rest[Math.min(4, rest.length - 1)].ex / rest[0].ex : null, fresh: v.filter(x => now - x.at < 864e5).length, ids: v.map(x => x.id) };
+  // giro: anúncios da leitura anterior que sumiram (vendidos ou retirados)
+  if (prev?.ids?.length && now - prev.at > 10 * 60e3) { const h = (now - prev.at) / 36e5, gone = prev.ids.filter(i => !out.ids.includes(i)).length; out.turn = { gone, of: prev.ids.length, hours: h }; } else if (prev?.turn) out.turn = prev.turn; return out;
+}
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+function confidence(s) { let c = clamp(s.n, 0, 8) / 8 * 40 + (s.spread ? (s.spread < 1.4 ? 30 : s.spread < 2 ? 18 : 6) : 0) + clamp(s.total, 0, 60) / 60 * 15 + (s.turn ? clamp(s.turn.gone / s.turn.of, 0, 0.5) * 30 : 0); if (s.n < 4) c = Math.min(c, 30); return { score: Math.round(c), level: c >= 65 ? 'high' : c >= 40 ? 'medium' : 'low' }; }
+const liquidity = s => { if (s.turn && s.turn.hours > 0.15) { const d = s.turn.gone / s.turn.of / s.turn.hours * 24; return { level: d > 1 ? 'high' : d > 0.3 ? 'medium' : 'low', hours: s.turn.gone ? s.turn.hours * s.turn.of / s.turn.gone : null }; } return { level: s.fresh >= 6 ? 'medium' : 'low', hours: null }; };
+
+function listingOps(results, list, cfg) {
+  const ops = [], byG = {}; for (const t of list) { const s = results[t.id]; if (s?.n) (byG[t.group] ??= []).push([t, s]); }
+  for (const arr of Object.values(byG)) for (const [t, s] of arr) {
+    if (s.quick && s.instant) { const p = s.quick - s.low, roi = p / s.low; if (roi >= cfg.minRoi && p >= cfg.minEx) ops.push({ id: 'flip:' + t.id, type: t.kind === 'base' ? 'base' : 'item', group: t.group, title: t.label, sub: t.sub, buy: s.low, quick: s.quick, likely: s.likely, profit: p, best: s.likely - s.low, roi, units: 1, conf: confidence(s), liq: liquidity(s), s, target: t.id, why: 'listed' }); }
+    if (t.kind === 'done' && s.quick) { const bases = arr.filter(x => x[0].kind === 'base').map(x => x).sort((a, b) => a[1].low - b[1].low), b = bases[Math.floor(bases.length / 2)] || null, room = s.quick - (b ? b[1].low : 0); if (room >= cfg.minEx) ops.push({ id: 'craft:' + t.id, type: 'craft', group: t.group, title: t.label, base: b ? b[0].label : null, baseEx: b ? b[1].low : null, buy: b ? b[1].low : null, quick: s.quick, likely: s.likely, room, profit: null, conf: confidence(s), liq: liquidity(s), s, target: t.id, why: 'listed' }); }
+  }
+  return ops;
+}
+
+// ---------- câmbio: preços realmente negociados
+function weighted(v) { v = [...v].sort((a, b) => a[0] - b[0]); const at = f => { const T = v.reduce((s, x) => s + x[1], 0) * f; let s = 0; for (const [x, w] of v) { s += w; if (s >= T) return x; } return null; }; return { q25: at(0.25), mid: at(0.5), q75: at(0.75) }; }
+function exchangeOps(exchange, cfg) {
+  const ops = [], hours = exchange.hours, keys = Object.keys(hours).map(Number).sort((a, b) => b - a); if (keys.length < 6) return ops; const top = keys[0], seen = new Set(), rate = exchange.rates(); if (!rate) return ops;
+  for (const it of G.items) {
+    if (!it.x || seen.has(it.x[0]) || it.x.some(x => [EX, DIV, CHAOS].includes(x))) continue; seen.add(it.x[0]); const s = exchange.series(it.x); if (s.length < 6) continue; const recent = s.filter(p => p.h > top - 4 * 3600), day = s.filter(p => p.h > top - 24 * 3600); if (!recent.length || !day.length) continue;
+    const now = weighted(recent.map(p => [p.ex, p.q])).mid, all = weighted(s.map(p => [p.ex, Math.min(p.q, 5000)])), vol = day.reduce((a, p) => a + p.q, 0), value = vol * now; if (value < cfg.minVolEx) continue;
+    const old = s.filter(p => p.h <= top - 4 * 3600 && p.h > top - 12 * 3600), slope = old.length ? now / weighted(old.map(p => [p.ex, p.q])).mid - 1 : 0, dip = all.mid / now - 1, liq = { level: value > 40 * cfg.minVolEx ? 'high' : value > 8 * cfg.minVolEx ? 'medium' : 'low', hours: null }, cap = Math.max(1, Math.floor(vol * 0.03));
+    if (dip >= cfg.minRoi && now <= all.q25 * 1.03) { const sell = all.q25 > now * 1.02 ? all.q25 : (now + all.mid) / 2, c = clamp(45 + s.length / 2 - Math.max(0, -slope) * 400 - (all.q75 / all.q25 - 1) * 25, 5, 90); ops.push({ id: 'dip:' + it.x[0], type: 'dip', group: 'exchange', item: it, title: it.n, buy: now, quick: sell, likely: all.mid, profit: sell - now, best: all.mid - now, roi: sell / now - 1, units: cap, vol, slope, falling: slope < -0.03, conf: { score: Math.round(c), level: c >= 65 ? 'high' : c >= 40 ? 'medium' : 'low' }, liq, why: 'traded' }); }
+    // mesma hora, moedas diferentes: compra numa, vende na outra
+    const by = [[], [], []]; for (const h of keys) { if (h <= top - 24 * 3600) break; const r = exchange.ratesAt(h) || rate; for (const id of it.x) for (const [q, m, p] of hours[h][id] || []) { if (p / q < 3 && q / p < 3 && p !== q) { /* frações pequenas arredondam demais */ if (Math.min(p, q) < 20) continue; } if (p === q) continue; const w = m === 0 ? r.divine : m === 1 ? r.chaos : 1; if (w) by[m].push([p / q * w, q]); } }
+    const px = by.map((v, m) => { const q = v.reduce((a, x) => a + x[1], 0); return q * now >= cfg.minVolEx && v.length >= 5 ? { m, ex: weighted(v).mid, q, n: v.length } : null; }).filter(Boolean); if (px.length > 1) { px.sort((a, b) => a.ex - b.ex); const a = px[0], b = px.at(-1), roi = b.ex / a.ex - 1; if (roi >= Math.max(0.04, cfg.minRoi / 2) && roi < 0.6) { const cur = ['divine', 'chaos', 'exalted'], c = clamp(30 + Math.min(a.n, b.n) * 1.5, 10, 70); ops.push({ id: 'spread:' + it.x[0], type: 'spread', group: 'exchange', item: it, title: it.n, from: cur[a.m], to: cur[b.m], buy: a.ex, quick: b.ex, likely: b.ex, profit: b.ex - a.ex, best: b.ex - a.ex, roi, units: Math.max(1, Math.floor(Math.min(a.q, b.q) * 0.03)), vol, conf: { score: Math.round(c), level: c >= 65 ? 'high' : c >= 40 ? 'medium' : 'low' }, liq, why: 'traded' }); } }
+  }
+  return ops;
+}
+
+// ---------- alocação do capital
+const W = { high: 1, medium: 0.65, low: 0.3 };
+const score = o => (o.profit ?? 0) * Math.min(o.units || 1, 20) ** 0.5 * W[o.conf.level] * (0.5 + W[o.liq.level] / 2) * (o.falling ? 0.4 : 1) * (0.6 + Math.min(o.roi, 1));
+/** Divide o capital: reserva, teto por operação e teto por tipo de mercado. */
+function plan(ops, cfg, divine) {
+  const cap = cfg.capital * divine, free = cap * (1 - cfg.reserve / 100), per = cap * cfg.perOp / 100, group = free * 0.45; let left = free; const used = {}, out = [];
+  for (const o of ops.filter(o => o.profit > 0 && (cfg.risk === 'high' || o.conf.level !== 'low') && !(cfg.risk !== 'high' && o.falling)).sort((a, b) => score(b) - score(a))) { if (out.length >= 10) break; if (out.some(x => x.o.item && x.o.item === o.item)) continue; const max = Math.min(per, left, group - (used[o.type] || 0)), n = Math.min(o.units, Math.floor(max / o.buy + 1e-9)); if (n < 1) continue; const cost = n * o.buy; if (n * o.profit < cfg.minEx) continue; out.push({ o, n, cost, profit: n * o.profit, best: n * o.best }); left -= cost; used[o.type] = (used[o.type] || 0) + cost; }
+  return { rows: out, reserve: cap - free, invested: free - left, idle: left, profit: out.reduce((a, r) => a + r.profit, 0), best: out.reduce((a, r) => a + r.best, 0) };
+}
+module.exports = { targets, summarize, listingOps, exchangeOps, plan, confidence, liquidity, score, MARKETS, BASES, med };

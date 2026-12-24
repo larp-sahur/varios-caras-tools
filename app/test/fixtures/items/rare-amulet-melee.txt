@@ -1,0 +1,27 @@
+Item Class: Amulets
+Rarity: Rare
+Apocalypse Braid
+Lapis Amulet
+--------
+Requires: Level 65
+--------
+Item Level: 82
+--------
+{ Enhancement }
+Allocates Honed Blade
+--------
+{ Implicit Modifier — Attribute }
++13(10-15) to Intelligence
+--------
+{ Prefix Modifier "Athlete's" (Tier: 1) — Life }
++158(140-159) to maximum Life
+{ Prefix Modifier "Wraith's" (Tier: 4) — Evasion }
+30(27-32)% increased Evasion Rating
+{ Desecrated Prefix Modifier "Amanamu's" (Tier: 1) — Armour }
+37(35-50)% increased Armour from Equipped Body Armour
+{ Suffix Modifier "of Dueling" (Tier: 2) — Attack }
++2 to Level of all Melee Skills
+{ Suffix Modifier "of Haast" (Tier: 1) — Elemental, Cold, Resistance }
++42(41-45)% to Cold Resistance
+{ Suffix Modifier "of Havoc" (Tier: 5) — Critical }
+18(15-19)% increased Critical Hit Chance

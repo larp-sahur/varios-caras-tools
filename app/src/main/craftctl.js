@@ -1,0 +1,41 @@
+'use strict';
+// Liga a oficina (core/craft) aos preços do câmbio, à leitura de itens e ao inventário salvo.
+const C = require('../core/craft'), G = require('../core/gamedata'), { tr } = require('../core/i18n');
+const PRICE = new Map(); for (const i of G.items) if (i.x && !PRICE.has(i.n)) PRICE.set(i.n, i.x);
+const tick = () => new Promise(r => setTimeout(r, 0));
+class Craft {
+  constructor(o) { Object.assign(this, o); this.run = 0; this.db = null; }
+  #db() { if (!this.db) { this.db = { inv: [], weights: {}, ...(this.read() || {}) }; C.setWeights(this.db.weights); } return this.db; }
+  price(n) { if (this.db?.prices?.[n] !== undefined) return this.db.prices[n]; const x = PRICE.get(n); return x ? this.exchange.price(x)?.ex ?? null : null; }
+  init() { const d = this.#db(); return { bases: [...C.BASE.values()].map(b => [b.n, b.type, b.sub, b.req.level || 0]), inv: d.inv.map(x => ({ id: x.id, at: x.at, name: x.name, v: C.view(x.item) })) }; }
+  /** Tudo que a tela precisa para o item atual. */
+  state(it, omens = [], marks = []) {
+    this.#db(); const price = C.METHODS.filter(m => !m.kinds || m.kinds.includes(C.kindOf(C.BASE.get(it.base)))).map(m => ({ id: m.id, op: m.op, n: m.name, tab: m.tab, min: m.min, why: C.why(it, m, C.flags(m, omens), marks), ex: this.price(m.name), omens: C.omensFor(m) })); const useful = price.filter(m => m.op !== 'ess' || m.why !== tr('This essence does nothing on this item class.'));
+    return { item: it, v: C.view(it), table: C.table(it), methods: useful, omens: C.OMENS.map(o => ({ n: o.n, ex: this.price(o.n) })), rates: this.exchange.rates() };
+  }
+  make(b, l) { return C.make(b, l); }
+  apply(it, id, o) { const r = C.apply(it, id, { ...o }, Math.random, C.BY.get(id)?.op === 'bone' ? 'ask' : undefined); if (r?.ask) return { ask: r.ask.opts.map(m => ({ i: m.i, text: m.text, affix: m.affix, tags: m.tags })), item: r.item }; return { item: r }; }
+  reveal(it, i) { const n = C.clone(it), m = C.M[i]; n.mods.push(C.roll(m, Math.random, { des: true })); return n; }
+  toggle(it, i) { const r = C.toggle(it, i); if (!r) throw new Error(tr('No room for another modifier.')); return r; }
+  edit(it, p) { const n = C.clone(it); if (p.frac !== undefined) n.mods[p.frac].fr = !n.mods[p.frac].fr; if (p.cut !== undefined) n.mods.splice(p.cut, 1); if (p.ilvl) n.ilvl = Math.max(1, Math.min(100, p.ilvl)); if (p.rarity) { n.rarity = p.rarity; const c = { normal: 0, magic: 1, rare: 3 }[p.rarity]; for (const s of ['P', 'S']) { let k = 0; n.mods = n.mods.filter(x => x.side !== s || ++k <= c); } } if (p.clean) { n.corrupted = false; n.ench = null; n.reforged = false; } return n; }
+  weight(key, v) { const d = this.#db(); if (v === 1 || !(v >= 0)) delete d.weights[key]; else d.weights[key] = v; C.setWeights(d.weights); this.write(d); return true; }
+  text(it) { return C.text(it); }
+  load(t) { const p = this.parse(t); if (!p) throw new Error(tr('This isn’t an item. Copy it in game with Ctrl+C.')); return C.fromParsed(p); }
+  save(name, item) { const d = this.#db(); d.inv.unshift({ id: Date.now() + '', at: Date.now(), name, item }); d.inv = d.inv.slice(0, 200); this.write(d); return this.init().inv; }
+  open(id) { return this.#db().inv.find(x => x.id === id)?.item; }
+  drop(id) { const d = this.#db(); d.inv = d.inv.filter(x => x.id !== id); this.write(d); return this.init().inv; }
+  /** Chance de um uso. Exata quando dá; senão, sorteia 20 mil vezes. */
+  async calc(it, id, o, goals) {
+    this.#db(); goals = goals.filter(g => g.reqs.length); const m = C.BY.get(id), run = ++this.run, cost = (this.price(m.name) ?? NaN) * (m.op === 'forge' ? Math.max(1, (o.marks || []).length) : 1) + (o.omens || []).filter(n => C.omensFor(m).includes(n)).reduce((a, n) => a + (this.price(n) ?? NaN), 0), w = C.why(it, m, C.flags(m, o.omens), o.marks || []); const r = { cost: Number.isFinite(cost) ? cost : null, rates: this.exchange.rates() }; if (w) return { ...r, why: w }; if (!goals.length) return r;
+    const e = C.exact(it, id, o, goals); if (e !== null) return { ...r, p: e, exact: true }; let ok = 0, n = 0; const best = C.chooser(goals), end = Date.now() + 2500; while (n < 20000 && Date.now() < end) { for (let k = 0; k < 400; k++, n++) { const t = C.apply(it, id, o, Math.random, best); if (t && C.met(t, goals)) ok++; } await tick(); if (run !== this.run) return { ...r, stale: true }; } return { ...r, p: ok / n, n, err: 1.96 * Math.sqrt(ok / n * (1 - ok / n) / n) };
+  }
+  stop() { this.run++; return true; }
+  /** Simula o roteiro inteiro muitas vezes. */
+  async sim(it, steps, goals, o = {}) {
+    this.#db(); goals = goals.filter(g => g.reqs.length); if (!goals.length) throw new Error(tr('Add at least one requirement.')); if (!steps.length) throw new Error(tr('Add at least one step.')); const run = ++this.run, want = Math.max(50, Math.min(20000, o.n || 1000)), used = {}, costs = [], base = +o.base || 0; let ok = 0, n = 0, lost = 0; const names = new Set(steps.flatMap(s => [C.BY.get(s.id)?.name, ...(s.omens || [])])), px = { '@base': base }, no = []; for (const x of names) { if (!x || x === 'New white base') { px[x] = 0; continue; } const p = this.price(x); if (p === null) no.push(x); px[x] = p ?? 0; } const end = Date.now() + 30000; let last = 0;
+    while (n < want && Date.now() < end) { const t0 = Date.now(); while (n < want && Date.now() - t0 < 40) { const u = {}; const r = C.trial(it, steps, goals, Math.random, u); n++; if (r) ok++; else if (r === null) lost++; let c = base; for (const k in u) { used[k] = (used[k] || 0) + u[k]; c += u[k] * (px[k] || 0); } costs.push(c); } await tick(); if (run !== this.run) return { stopped: true }; if (Date.now() - last > 250) { last = Date.now(); this.update({ sim: n / want }); } }
+    costs.sort((a, b) => a - b); const total = costs.reduce((a, c) => a + c, 0); return { n, ok, lost, p: ok / n, avg: total / n, per: ok ? total / ok : null, median: costs[Math.floor(n / 2)], p90: costs[Math.floor(n * 0.9)], used: Object.entries(used).map(([k, v]) => ({ n: k, each: v / n, ex: px[k] ?? 0 })).sort((a, b) => b.each * b.ex - a.each * a.ex || b.each - a.each), noPrice: no, sale: +o.sale || 0, rates: this.exchange.rates() };
+  }
+}
+const FN = ['init', 'state', 'make', 'apply', 'reveal', 'toggle', 'edit', 'weight', 'text', 'load', 'save', 'open', 'drop', 'calc', 'stop', 'sim'];
+module.exports = { Craft, dispatch: (c, f, ...a) => { if (!FN.includes(f)) throw new Error('craft'); return c[f](...a); } };

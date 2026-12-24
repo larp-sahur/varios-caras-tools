@@ -1,0 +1,27 @@
+# Vários Caras Tools
+
+Overlay para Path of Exile 2 no Windows: preço pelo atalho, inspeção de itens, mercado, busca, valor do stash por imagem, trocas, Atlas e leitura de tela. Em inglês, com opção em português.
+
+- `npm install` e `npm start` para rodar
+- `npm test` para os testes
+- `npm run dist` para gerar o instalador (Windows, ou Linux com Wine)
+- Para atualizar os dados depois de um patch: clone Exiled-Exchange-2 e price-of-exile e rode `node tools/build-data.mjs <pasta-ee2> <pasta-price-of-exile>`
+
+Onde fica cada coisa: `src/core` tem a lógica (sem Electron, testável), `src/main` as janelas, atalhos e captura, `src/ui` as telas.
+
+## Novidades da 1.3
+
+- **Profit Finder**: procura quedas no câmbio, diferença entre moedas, bases e itens prontos abaixo do preço, e a margem de craft. Divide o capital respeitando reserva e teto por operação.
+- **Craft**: emulador de moedas, essências, ossos e reforja; chance por uso; simulador com etapas e rotas; inventário. Os pesos dos modificadores não são públicos: todo tier vale o mesmo, e cada peso pode ser mudado na tabela.
+- **Busca**: a lista de atributos e os filtros são os do site de trade, baixados dele uma vez por dia.
+- **Ctrl+Shift+W** abre na wiki o item sob o mouse.
+
+## De onde vêm os preços
+
+- Moedas: Currency Exchange do jogo, resumos por hora publicados pela GGG em `web.poecdn.com/api/currency-exchange/poe2`.
+- Demais itens: anúncios do `pathofexile.com/trade2`, respeitando os limites que o site informa em cada resposta.
+- Estimativa instantânea: modelo local que aprende com os anúncios das suas próprias buscas. São preços pedidos, não vendas confirmadas.
+
+## Regras
+
+O app não lê a memória do jogo nem altera arquivos. Cada atalho ou botão envia no máximo uma ação ao jogo. Ainda assim, a GGG não garante que ferramentas externas sejam permitidas.

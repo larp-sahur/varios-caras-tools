@@ -1,0 +1,202 @@
+'use strict';
+const { tr } = require('./i18n');
+// Transforma um item lido em um modelo de busca editável, com escolhas automáticas.
+const G = require('./gamedata');
+
+const CATEGORY = { 'Amulet': 'accessory.amulet', 'Ring': 'accessory.ring', 'Belt': 'accessory.belt', 'Body Armour': 'armour.chest', 'Boots': 'armour.boots', 'Gloves': 'armour.gloves', 'Helmet': 'armour.helmet',
+  'Shield': 'armour.shield', 'Buckler': 'armour.buckler', 'Focus': 'armour.focus', 'Quiver': 'armour.quiver', 'Bow': 'weapon.bow', 'Crossbow': 'weapon.crossbow', 'Claw': 'weapon.claw', 'Dagger': 'weapon.dagger',
+  'One Hand Axe': 'weapon.oneaxe', 'One Hand Mace': 'weapon.onemace', 'One Hand Sword': 'weapon.onesword', 'Two Hand Axe': 'weapon.twoaxe', 'Two Hand Mace': 'weapon.twomace', 'Two Hand Sword': 'weapon.twosword',
+  'Sceptre': 'weapon.sceptre', 'Staff': 'weapon.staff', 'Wand': 'weapon.wand', 'Warstaff': 'weapon.warstaff', 'Spear': 'weapon.spear', 'Flail': 'weapon.flail', 'Talisman': 'weapon.talisman', 'TrapTool': 'weapon.trap',
+  'Jewel': 'jewel', 'Charm': 'flask.charm', 'Flask': 'flask', 'Relic': 'sanctum.relic', 'Map': 'map.waystone', 'TowerAugment': 'map.tablet', 'Active Skill Gem': 'gem.activegem', 'Support Skill Gem': 'gem.supportgem', 'MetaSkillGem': 'gem.metagem' };
+const WEAPON = /^weapon\.(?!sceptre|wand|staff)/;
+const ARMOUR = /^armour\.(?!quiver)/;
+
+const EL = { fire: 1, cold: 1, lightning: 1 };
+const RES = [['#% to all Elemental Resistances', 3, 0], ['#% to Fire Resistance', 1, 0], ['#% to Cold Resistance', 1, 0], ['#% to Lightning Resistance', 1, 0],
+  ['#% to Fire and Lightning Resistances', 2, 0], ['#% to Fire and Cold Resistances', 2, 0], ['#% to Cold and Lightning Resistances', 2, 0],
+  ['#% to Chaos Resistance', 0, 1], ['#% to Fire and Chaos Resistances', 1, 1], ['#% to Cold and Chaos Resistances', 1, 1], ['#% to Lightning and Chaos Resistances', 1, 1], ['#% to All Resistances', 3, 1]];
+const STR = { '# to Strength': 1, '# to all Attributes': 1, '# to Strength and Intelligence': 1, '# to Strength and Dexterity': 1 };
+const ATTR = { '# to Strength': 1, '# to Dexterity': 1, '# to Intelligence': 1, '# to all Attributes': 3, '# to Strength and Intelligence': 2, '# to Strength and Dexterity': 2, '# to Dexterity and Intelligence': 2 };
+const LOCAL_DEF = /^(#% increased (Armour|Evasion|Energy Shield|Runic Ward)(, | and |\b)|# to (Armour|Evasion Rating|maximum Energy Shield|maximum Runic Ward)$)/;
+const LOCAL_WEAPON = /^(#% increased Physical Damage$|Adds # to # (Physical|Fire|Cold|Lightning|Chaos) Damage$|#% increased Attack Speed$)/;
+
+/** Peso manual de cada atributo na escolha automática. */
+const WEIGHTS = [[/Movement Speed/, 10], [/to Level of all/, 10], [/maximum Life$/, 7], [/to Spirit|increased Spirit/, 8], [/additional (Arrow|Projectile)/, 9], [/Critical (Hit Chance|Damage)/, 7], [/increased (Attack|Cast) Speed/, 7],
+  [/(Spell|Elemental|Physical|Chaos|Fire|Cold|Lightning) Damage/, 6], [/Rarity of Items/, 7], [/maximum (Mana|Energy Shield)/, 5], [/Gain .* Damage as/, 8], [/Leech/, 2.5], [/to (Strength|Dexterity|Intelligence)/, 2], [/per enemy killed/, 1.5], [/Accuracy/, 3], [/Regenerat/, 3], [/(Stun|Ailment) Threshold/, 1.5], [/requirements?$/i, 0.5], [/Light Radius/, 0], [/Thorns/, 1]];
+const weight = ref => { for (const [re, w] of WEIGHTS) if (re.test(ref)) return w; return 3; };
+
+const floor = (v, dp) => (dp ? Math.floor(v * 100) / 100 : Math.floor(v));
+
+function rollFilter(mod, pct) {
+  const st = G.statByRef.get(mod.ref);
+  const v = mod.value;
+  const f = { kind: 'stat', id: mod.ids, ref: mod.ref, text: mod.text, type: mod.type, tier: mod.tier, affix: mod.affix, value: v, lo: mod.lo, hi: mod.hi, on: false, option: mod.option, inv: mod.negate !== !!(st && st.inv) };
+  if (v === null || v === undefined) return f;
+  const dp = !Number.isInteger(v) || st?.dp;
+  const dir = (st?.b ?? 1) * (mod.negate ? -1 : 1);
+  const d = Number.isInteger(v) && Math.abs(v) <= 5 ? 0 : Math.abs(v) * pct / 100;
+  if (dir > 0) f.min = v > 0 ? Math.max(floor(v - d, dp), 0) : floor(v - d, dp);
+  else if (dir < 0) f.max = dp ? Math.ceil((v + d) * 100) / 100 : Math.ceil(v + d);
+  else f.min = f.max = v;
+  if (mod.hi !== undefined && mod.hi !== mod.lo) f.roll = Math.round((mod.negate ? mod.hi - v : v - mod.lo) / (mod.hi - mod.lo) * 100);
+  return f;
+}
+
+/**
+ * mode 'quick': base e valores próximos do item (10%). 'broad': só a categoria e folga de 25%.
+ */
+function buildFilters(it, opt = {}) {
+  const mode = opt.mode || 'quick';
+  const pct = mode === 'broad' ? (opt.broadPct ?? 25) : (opt.quickPct ?? 10);
+  const cat = CATEGORY[it.category] || (/Tablet|Tabuleta/.test(it.itemClass) ? 'map.tablet' : '');
+  const m = { mode, lang: it.lang, category: cat, rarity: it.rarity, baseRef: it.baseRef, name: null, useBase: true, stats: [], props: [], misc: {}, listing: opt.listing || 'available', currency: null, tag: null };
+  const info = it.info;
+  const p = it.props;
+  if (info?.t) { m.tag = info.t; m.bulk = true; }
+  if (info?.x) { m.exchangeIds = info.x; }
+  if (it.uniq) { m.name = it.uniq.n; m.baseRef = it.uniq.b || it.baseRef; }
+  if (m.bulk) return m;
+  const prop = (key, group, label, v, on, dp) => { if (v) m.props.push({ kind: 'prop', key, group, label, value: Math.round(v * 100) / 100, min: floor(v * (1 - pct / 100), dp), on: !!on }); };
+
+  if (it.flags.unidentified) m.misc.identified = false;
+  m.misc.corrupted = it.flags.corrupted ? true : (it.rarity === 'unique' || it.rarity === 'rare' ? false : null);
+  if (it.flags.mirrored) m.misc.mirrored = true;
+  if (it.flags.sanctified) m.misc.sanctified = true;
+
+  if (it.rarity === 'gem') {
+    m.misc.gemLevel = p.gemLevel ? { min: p.gemLevel, on: p.gemLevel >= 18 } : null;
+    m.misc.quality = p.quality ? { min: p.quality, on: p.quality >= 20 } : null;
+    m.misc.gemSockets = it.sockets ? { min: it.sockets, on: it.sockets >= 4 } : null;
+    return m;
+  }
+  if (p.ilvl) m.misc.ilvl = { min: p.ilvl, on: it.rarity === 'normal' && p.ilvl >= 75 };
+  if (p.quality > 20) m.misc.quality = { min: p.quality, on: true };
+  if (it.sockets) m.misc.sockets = { min: it.sockets, on: it.rarity === 'normal' && it.sockets >= 2 };
+
+  const gear = !['map.waystone', 'map.tablet', 'jewel', 'sanctum.relic', 'flask', 'flask.charm'].includes(cat);
+  const weapon = WEAPON.test(cat), armour = ARMOUR.test(cat);
+  if (it.rarity !== 'unique' && it.rarity !== 'normal' && !it.flags.unidentified && gear) m.useBase = false;
+  if (weapon && p.aps) {
+    const phys = p.pdps20 || p.pdps, mainPhys = phys >= p.edps;
+    const total = phys + p.edps + p.cdps, rare = it.rarity !== 'unique';
+    prop('dps', 'equipment_filters', tr('Total DPS'), total, rare && p.edps > 0.15 * total && phys > 0.15 * total);
+    prop('pdps', 'equipment_filters', tr('Physical DPS'), phys, rare && phys > 0.85 * total);
+    prop('edps', 'equipment_filters', tr('Elemental DPS'), p.edps, rare && !mainPhys && p.edps > 0.85 * total);
+    prop('crit', 'equipment_filters', tr('Critical chance'), p.crit, false, true);
+    prop('aps', 'equipment_filters', tr('Attacks/s'), p.aps, false, true);
+    prop('reload_time', 'equipment_filters', tr('Reload'), 0);
+  }
+  if (armour) {
+    const n = it.rarity !== 'unique';
+    const top = Math.max(p.ar || 0, p.ev || 0, p.es || 0);
+    for (const [k, l] of [['ar', tr('Armour')], ['ev', tr('Evasion')], ['es', tr('Energy shield')], ['ward', tr('Runic ward')]]) prop(k, 'equipment_filters', l, p[k], n && it.rarity !== 'normal' && p[k] >= top * 0.5 && top > (k === 'es' ? 60 : 150));
+    prop('block', 'equipment_filters', tr('Block'), p.block, false);
+  }
+  if (p.spirit) prop('spirit', 'equipment_filters', tr('Spirit'), p.spirit, it.rarity !== 'unique' && p.spirit > 100);
+  if (cat === 'map.waystone') {
+    m.useBase = true;
+    if (p.nameLevel) m.misc.mapTier = { min: p.nameLevel, max: p.nameLevel, on: true };
+    m.useBase = !p.nameLevel; // o tier já identifica
+    for (const [k, l, v, on] of [['map_revives', tr('Revives'), p.revives], ['map_packsize', tr('Pack size'), p.packSize], ['map_magic_monsters', tr('Magic monsters'), p.magicMonsters], ['map_rare_monsters', tr('Rare monsters'), p.rareMonsters], ['map_bonus', tr('Waystone chance'), p.dropChance], ['map_iir', tr('Item rarity'), p.itemRarity]]) prop(k, 'map_filters', l, v, false);
+  }
+
+  // pseudos
+  const pseudo = (ref, label, v, on) => { const st = G.statByRef.get(ref); if (st && v) m.stats.push({ kind: 'stat', pseudo: true, id: st.t.pseudo, ref, text: label.replace('#', Math.round(v)), type: 'pseudo', value: v, min: floor(v * (1 - pct / 100)), on: !!on }); };
+  const covered = new Set();
+  if (gear && it.rarity !== 'unique' && !it.flags.unidentified) {
+    let ele = 0, chaos = 0, life = 0, attr = 0, nEle = 0, str = 0;
+    for (const mod of it.mods) {
+      const r = RES.find(x => x[0] === mod.ref); const v = (mod.negate ? -1 : 1) * (mod.value || 0);
+      if (r) { ele += v * r[1]; chaos += v * r[2]; if (r[1]) nEle++; covered.add(mod); }
+      if (mod.ref === '# to maximum Life') life += v;
+      if (STR[mod.ref]) str += v;
+      if (ATTR[mod.ref]) attr += v * ATTR[mod.ref];
+    }
+    if (ele > 0) pseudo('#% total Elemental Resistance', tr('+#% total elemental resistance'), ele, ele >= 40);
+    if (chaos > 0) pseudo('#% total to Chaos Resistance', tr('+#% total chaos resistance'), chaos, chaos >= 15);
+    if (life > 0) { pseudo('+# total maximum Life', tr('+# total maximum life'), life + str * 2, life >= 60); covered.add(it.mods.find(x => x.ref === '# to maximum Life')); }
+    if (attr > 0) pseudo('+# total to Attributes', tr('+# total attributes'), attr, false);
+  }
+
+  // mods
+  for (const mod of it.mods) {
+    if (!mod.ids.length) continue;
+    const f = rollFilter(mod, it.rarity === 'unique' ? Math.min(pct, 10) : pct);
+    if (covered.has(mod)) f.covered = true;
+    if ((weapon && LOCAL_WEAPON.test(mod.ref)) || (armour && LOCAL_DEF.test(mod.ref))) f.covered = true;
+    f.weight = weight(mod.ref);
+    m.stats.push(f);
+  }
+  const mods = m.stats.filter(f => !f.pseudo);
+  if (it.rarity === 'unique') {
+    // versão exata do único: só rolagens variáveis relevantes e mods extras (corrupção, profanado)
+    const vary = mods.filter(f => f.roll !== undefined && Math.abs(f.hi - f.lo) / (Math.abs(f.hi) || 1) > 0.08);
+    vary.sort((a, b) => b.weight - a.weight);
+    if (mode === 'quick') vary.slice(0, 3).forEach(f => { if (f.roll >= 50) f.on = true; });
+    mods.forEach(f => { if (f.type === 'enchant' || f.option !== undefined) f.on = true; });
+  } else if (it.rarity !== 'normal') {
+    const already = m.stats.filter(f => f.on).length + m.props.filter(f => f.on).length;
+    const cand = mods.filter(f => !f.covered && !['rune', 'implicit'].includes(f.type));
+    const score = f => f.weight * (f.tier ? Math.max(0.3, 1.35 - f.tier * 0.17) : 0.8) * (0.8 + (f.roll ?? 50) / 250);
+    cand.sort((a, b) => score(b) - score(a));
+    const max = cat === 'map.waystone' ? 0 : cat === 'map.tablet' ? 3 : Math.max(1, (mode === 'broad' ? 3 : 5) - already);
+    const thr = cat.startsWith('jewel') || !gear ? 1 : 3.2;
+    cand.slice(0, max).forEach(f => { if (score(f) >= thr) f.on = true; });
+        if (mods.some(f => f.type === 'implicit' && /to Level of all/.test(f.ref))) mods.filter(f => f.type === 'implicit' && /to Level of all/.test(f.ref)).forEach(f => { f.on = true; });
+  }
+  return m;
+}
+
+const MODEL_VERSION = 1;
+function emptyModel(over = {}) {
+  return { v: MODEL_VERSION, mode: 'manual', category: '', rarity: 'any', baseRef: '', name: null, useBase: true, stats: [], props: [], misc: {}, listing: 'available', currency: null, ...over };
+}
+
+/** Modelo -> corpo do POST /api/trade2/search */
+function toQuery(m) {
+  if (m.groups) return groupQuery(m);
+  const q = { status: { option: m.listing || 'available' }, stats: [{ type: 'and', filters: [] }], filters: {} };
+  const set = (g, k, v) => { ((q.filters[g] ??= { filters: {} }).filters[k] = v); };
+  if (m.name) q.name = m.name;
+  if ((m.useBase || m.name) && m.baseRef) q.type = m.baseRef;
+  else if (m.category) set('type_filters', 'category', { option: m.category });
+  if (m.rarity === 'unique') set('type_filters', 'rarity', { option: 'unique' });
+  else if (m.rarity === 'normal' || m.rarity === 'magic') set('type_filters', 'rarity', { option: m.rarity });
+  else if (m.rarity === 'rare') set('type_filters', 'rarity', { option: 'nonunique' });
+  const x = m.misc || {};
+  const rng = f => { const o = {}; if (num(f.min)) o.min = +f.min; if (num(f.max)) o.max = +f.max; return o; };
+  if (x.ilvl?.on) set('type_filters', 'ilvl', rng(x.ilvl));
+  if (x.quality?.on) set('type_filters', 'quality', rng(x.quality));
+  if (x.sockets?.on) set('equipment_filters', 'rune_sockets', rng(x.sockets));
+  if (x.mapTier?.on) set('map_filters', 'map_tier', rng(x.mapTier));
+  if (x.gemLevel?.on) set('misc_filters', 'gem_level', rng(x.gemLevel));
+  if (x.gemSockets?.on) set('misc_filters', 'gem_sockets', rng(x.gemSockets));
+  for (const k of ['corrupted', 'mirrored', 'identified', 'sanctified']) if (x[k] === true || x[k] === false) set('misc_filters', k, { option: String(x[k]) });
+  for (const p of m.props || []) if (p.on) set(p.group, p.key, rng(p));
+  for (const s of m.stats || []) {
+    if (!s.on || !s.id?.length) continue;
+    let r = rng(s);
+    if (s.inv) { const o = {}; if (r.max !== undefined) o.min = -r.max; if (r.min !== undefined) o.max = -r.min; r = o; }
+    const mk = id => ({ id: s.option !== undefined ? `${id}|${s.option}` : id, ...(Object.keys(r).length && s.option === undefined ? { value: r } : {}), disabled: false });
+    if (s.id.length === 1) q.stats[0].filters.push(mk(s.id[0]));
+    else q.stats.push({ type: 'count', value: { min: 1 }, filters: s.id.map(mk) });
+  }
+  if (m.currency) set('trade_filters', 'price', { option: m.currency });
+  if (num(m.priceMax) || num(m.priceMin)) set('trade_filters', 'price', { ...(m.currency ? { option: m.currency } : {}), ...(num(m.priceMin) ? { min: +m.priceMin } : {}), ...(num(m.priceMax) ? { max: +m.priceMax } : {}) });
+  if (m.collapse !== false) set('trade_filters', 'collapse', { option: 'true' });
+  return { query: q, sort: { price: 'asc' } };
+}
+/** Busca manual: filtros no formato do site (`raw`) e grupos de atributos (and, not, if, count, weight). */
+function groupQuery(m) {
+  const q = { status: { option: m.listing || 'available' }, stats: [], filters: {} }; if (m.name) q.name = m.name; if (m.baseRef) q.type = m.baseRef;
+  for (const [g, fs] of Object.entries(m.raw || {})) for (const [k, v] of Object.entries(fs)) { const o = {}; if (num(v.min)) o.min = +v.min; if (num(v.max)) o.max = +v.max; if (v.option) o.option = String(v.option); if (v.input) o.input = v.input; if (Object.keys(o).length) ((q.filters[g] ??= { filters: {} }).filters[k] = o); }
+  for (const g of m.groups) {
+    const main = { type: g.type, filters: [] }; if (g.type === 'count' || g.type === 'weight') { main.value = {}; if (num(g.min)) main.value.min = +g.min; if (num(g.max)) main.value.max = +g.max; if (g.type === 'count' && main.value.min === undefined && main.value.max === undefined) main.value.min = 1; }
+    for (const s of g.stats) { if (!s.on) continue; const ids = s.id ? [s.id] : s.types[s.type] || [], v = {}; let a = num(s.min) ? +s.min : undefined, b = num(s.max) ? +s.max : undefined; if (s.inv) [a, b] = [b === undefined ? undefined : -b, a === undefined ? undefined : -a]; if (a !== undefined) v.min = a; if (b !== undefined) v.max = b; if (g.type === 'weight') v.weight = num(s.weight) ? +s.weight : 1; const mk = id => ({ id: s.option !== undefined && s.option !== null ? `${id}|${s.option}` : id, ...(Object.keys(v).length ? { value: v } : {}), disabled: false }); if (ids.length > 1 && (g.type === 'and' || g.type === 'if')) q.stats.push({ type: 'count', value: { min: 1 }, filters: ids.map(mk) }); else main.filters.push(...ids.map(mk)); }
+    if (main.filters.length) q.stats.push(main);
+  }
+  if (!q.stats.length) q.stats.push({ type: 'and', filters: [] }); return { query: q, sort: m.sort || { price: 'asc' } };
+}
+const num = v => v !== '' && v !== null && v !== undefined && Number.isFinite(+v);
+
+module.exports = { buildFilters, toQuery, emptyModel, CATEGORY, rollFilter };

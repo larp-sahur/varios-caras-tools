@@ -1,0 +1,57 @@
+{
+  "name": "varios-caras-tools",
+  "version": "1.3.0",
+  "description": "Overlay for Path of Exile 2",
+  "main": "src/main/main.js",
+  "scripts": {
+    "test": "node --test test/core.test.js",
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64",
+    "build:native": "x86_64-w64-mingw32-gcc -O2 -s -shared -static-libgcc native/janela.c -o src/main/janela.node -luser32"
+  },
+  "keywords": [],
+  "author": "Projeto pessoal",
+  "license": "MIT",
+  "devDependencies": {
+    "acorn": "^8.19.2",
+    "acorn-walk": "^8.3.5",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "tesseract.js": "^7.0.0"
+  },
+  "productName": "Vários Caras Tools",
+  "type": "commonjs",
+  "build": {
+    "appId": "br.varioscaras.tools",
+    "productName": "Vários Caras Tools",
+    "asar": false,
+    "npmRebuild": false,
+    "compression": "normal",
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
+    "files": [
+      "src/**/*",
+      "LICENCAS.md",
+      "package.json",
+      "!node_modules/tesseract.js/{examples,docs}/**",
+      "!node_modules/tesseract.js-core/tesseract-core{,-simd,-relaxedsimd}.{js,wasm,wasm.js}"
+    ],
+    "win": {
+      "icon": "src/data/icon.ico",
+      "target": "nsis",
+      "executableName": "VariosCarasTools"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Varios-Caras-Tools-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "Vários Caras Tools"
+    },
+    "copyright": "Personal project"
+  }
+}

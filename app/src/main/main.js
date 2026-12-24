@@ -1,0 +1,327 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, screen, shell, Tray, Menu, nativeImage, net, dialog } = require('electron');
+const path = require('path'), fs = require('fs');
+const G = require('../core/gamedata');
+const { tr, setLang } = require('../core/i18n');
+const { parseItem } = require('../core/parser');
+const F = require('../core/filters');
+const { Trade, BASE } = require('../core/trade');
+const { Exchange } = require('../core/exchange');
+const { estimate, features, Learner, toEx, similarity } = require('../core/estimate');
+const { links, wiki } = require('../core/links');
+const Atlas = require('../core/atlas');
+const win32 = require('./win32');
+const { Store } = require('./store');
+const { LogTail, guess } = require('./logtail');
+const Scan = require('./scan');
+const { Stash } = require('./stash');
+const { Profit } = require('./profit');
+const { Craft, dispatch } = require('./craftctl');
+
+const DEV = !app.isPackaged;
+// Pasta e identificação sem acento: cabeçalhos HTTP e alguns caminhos do Windows só aceitam ASCII.
+const DATA = DEV && process.env.VC_DATA ? process.env.VC_DATA : path.join(app.getPath('appData'), 'Varios Caras Tools');
+if (!fs.existsSync(DATA)) for (const old of ['Leonh Tools', 'leonh-tools']) { const o = path.join(app.getPath('appData'), old); if (fs.existsSync(path.join(o, 'ajustes.json'))) { try { fs.mkdirSync(DATA, { recursive: true }); for (const f of fs.readdirSync(o)) if (f.endsWith('.json')) fs.copyFileSync(path.join(o, f), path.join(DATA, f)); } catch { /* começa do zero */ } break; } }
+app.setPath('userData', DATA);
+app.setName('Varios Caras Tools'); app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) VariosCarasTools/${app.getVersion()} Chrome/${process.versions.chrome} Electron/${process.versions.electron}`; app.setAppUserModelId('br.varioscaras.tools');
+if (!app.requestSingleInstanceLock()) { app.quit(); return; }
+const GAME = 'Path of Exile 2';
+const UI = path.join(__dirname, '..', 'ui');
+
+// Diagnóstico local (sem dados de itens): ajuda a achar problemas de atalho e janela.
+const logFile = path.join(app.getPath('userData'), 'diagnostico.log');
+function diag(...a) { try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); if (fs.existsSync(logFile) && fs.statSync(logFile).size > 3e5) fs.unlinkSync(logFile); fs.appendFileSync(logFile, `${new Date().toISOString()} ${a.join(' ')}\n`); } catch { /* sem permissão de escrita */ } }
+process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandledRejection', e => diag('promessa', e?.stack || e));
+
+const DEFAULTS = {
+  language: 'en', profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
+  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: true, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, regions: {}, thanks: 'Thanks, good luck!',
+  keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
+};
+let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin, regionWin;
+let leagues = [], state = { item: null, model: null, at: 0 }, evals = [], bookmarks = [], trades = [];
+const searches = new Map();
+let gameActive = false, pinned = false, keyErrors = {}, busyCopy = false, quitting = false, popupSince = 0;
+
+let httpFetch = (url, o = {}) => net.fetch(url, { ...o, credentials: 'include', signal: AbortSignal.timeout(25000) });
+if (DEV && process.env.VC_MOCK) httpFetch = require(path.resolve(process.env.VC_MOCK)).fetch;
+
+const rateOf = tag => { const it = G.byTag.get(tag); return it?.x ? exchange.price(it.x)?.ex ?? null : null; };
+const send = (w, ch, d) => { if (w && !w.isDestroyed()) w.webContents.send(ch, d); };
+const all = (ch, d) => [homeWin, popup, scanWin, tradeWin].forEach(w => send(w, ch, d));
+const itemView = it => it && ({ n: it.n, p: it.p, t: it.t, icon: G.iconUrl(it), x: !!it.x });
+const saveSettings = () => store.write('ajustes', S);
+
+// ---------- janelas
+function makeWin(file, o = {}) {
+  const w = new BrowserWindow({ show: false, frame: false, backgroundColor: '#00000000', transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, ...o,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false } });
+  if (o.alwaysOnTop !== false) w.setAlwaysOnTop(true, 'screen-saver');
+  w.loadFile(path.join(UI, file), { query: { lang: S.language } }); w.setMenu(null);
+  w.webContents.on('render-process-gone', (_e, d) => { diag('tela fechou', file, d.reason, d.exitCode); if (d.reason !== 'clean-exit' && !quitting) setTimeout(() => { if (!w.isDestroyed()) w.reload(); }, 2000); });
+  w.webContents.on('did-fail-load', (_e, c, m) => diag('falha ao carregar', file, c, m));
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault());
+  return w;
+}
+function createWindows() {
+  homeWin = makeWin('home.html', { width: 1120, height: 740, minWidth: 880, minHeight: 560, transparent: false, backgroundColor: '#0b0f10', resizable: true, maximizable: true, minimizable: true, skipTaskbar: false, alwaysOnTop: false, hasShadow: true, title: 'Vários Caras Tools', icon: path.join(__dirname, '..', 'data', 'icon.png') });
+  homeWin.on('close', e => { if (!quitting) { e.preventDefault(); homeWin.hide(); } });
+  popup = makeWin('popup.html', { width: 460, height: 720 });
+  scanWin = makeWin('scan.html', { focusable: false }); scanWin.setIgnoreMouseEvents(true);
+  tradeWin = makeWin('trades.html', { width: 340, height: 200 });
+}
+function showHome(tab) { homeWin.show(); homeWin.focus(); if (tab) send(homeWin, 'tab', tab); }
+function placePopup() {
+  const c = screen.getCursorScreenPoint(), a = screen.getDisplayNearestPoint(c).workArea, w = 460, h = Math.min(760, a.height - 24);
+  let x = S.popup === 'center' ? a.x + (a.width - w) / 2 : S.popup === 'right' ? a.x + a.width - w - 12 : S.popup === 'left' ? a.x + 12 : c.x > a.x + a.width / 2 ? c.x - w - 30 : c.x + 30;
+  let y = S.popup === 'cursor' ? c.y - 180 : a.y + (a.height - h) / 2;
+  x = Math.max(a.x + 8, Math.min(x, a.x + a.width - w - 8)); y = Math.max(a.y + 8, Math.min(y, a.y + a.height - h - 8));
+  popup.setBounds({ x: Math.round(x), y: Math.round(y), width: w, height: Math.round(h) });
+}
+function showPopup() { if (!pinned || !popup.isVisible()) placePopup(); popup.showInactive(); popupSince = Date.now(); syncEsc(); }
+function hidePopup() { if (!popup.isVisible()) return; const had = popup.isFocused(); pinned = false; popup.hide(); syncEsc(); if (had) focusGame(); }
+function hideScan() { if (scanWin.isVisible()) scanWin.hide(); syncEsc(); }
+function syncEsc() { const need = (popup.isVisible() || scanWin.isVisible()) && (gameActive || popup.isFocused()); const has = globalShortcut.isRegistered('Escape'); if (need && !has) globalShortcut.register('Escape', () => { hidePopup(); hideScan(); }); else if (!need && has) globalShortcut.unregister('Escape'); }
+function focusGame() { return win32 ? win32.focus(GAME) : false; }
+
+// ---------- atalhos: só valem com o jogo em foco
+const ACTIONS = { quick: () => check('quick'), broad: () => check('broad'), inspect: () => check('inspect'), wiki: () => openWiki(), expedition: () => scan('expedition'), ritual: () => scan('ritual'), well: () => scan('well'), atlas: () => scanNode(), stash: () => captureStash(), home: () => (homeWin.isVisible() && homeWin.isFocused() ? homeWin.hide() : showHome()) };
+let keysOn = false;
+function setKeys(on) {
+  if (on === keysOn) return; keysOn = on;
+  for (const k of Object.values(S.keys)) if (k) try { globalShortcut.unregister(k); } catch { /* combinação inválida */ }
+  if (!on) return; keyErrors = {};
+  for (const [a, k] of Object.entries(S.keys)) if (k) { let ok = false; try { ok = globalShortcut.register(k, ACTIONS[a]); } catch { ok = false; } if (!ok) keyErrors[a] = true; }
+  if (Object.keys(keyErrors).length) diag('atalhos recusados', Object.keys(keyErrors).join()); send(homeWin, 'keyErrors', keyErrors);
+}
+function pollGame() {
+  if (!win32) return;
+  const t = win32.foregroundTitle(), was = gameActive; gameActive = t === GAME; if (gameActive !== was) diag(gameActive ? 'jogo em foco' : 'jogo sem foco');
+  setKeys(gameActive || popup.isFocused());
+  if (popup.isVisible() && !pinned && Date.now() - popupSince > 350 && win32.mouseDown()) { const c = screen.getCursorScreenPoint(), b = popup.getBounds(); if (c.x < b.x || c.y < b.y || c.x > b.x + b.width || c.y > b.y + b.height) hidePopup(); }
+  if (scanWin.isVisible() && Date.now() - scanSince > 600 && win32.mouseDown()) hideScan();
+  syncEsc(); syncTrades();
+}
+
+// ---------- avaliação
+const isItem = t => /^(Item Class: |Classe do Item: |Rarity: |Raridade: )/.test(t);
+const readClip = async () => { try { return (await clipboard.readText()) || ''; } catch { return ''; } };
+const writeClip = async t => { try { await clipboard.writeText(t); } catch (e) { diag('área de transferência', e.message); } };
+async function copyItem() {
+  if (!win32) return readClip();
+  let old = await readClip(); if (isItem(old)) old = '';
+  clipboard.clear(); let t = '';
+  for (let go = 0; go < 2 && !isItem(t) && win32.foregroundTitle() === GAME; go++) { await win32.copy(); for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 40)); t = await readClip(); if (isItem(t)) break; } }
+  if (old) await writeClip(old); else if (isItem(t)) clipboard.clear();
+  return isItem(t) ? t : '';
+}
+async function check(mode) {
+  if (busyCopy) return; busyCopy = true;
+  try { const text = await copyItem(); diag('atalho', mode, text ? 'item lido' : 'nenhum item'); if (!text) { showPopup(); send(popup, 'empty', {}); return; } openItem(text, mode); showPopup(); } finally { busyCopy = false; }
+}
+async function openWiki() {
+  if (busyCopy) return; busyCopy = true;
+  try { const text = await copyItem(), it = text && parseItem(text), url = it && wiki(it); diag('atalho wiki', url || 'nenhum item'); if (url) return shell.openExternal(url); showPopup(); send(popup, 'empty', text ? { reason: tr('I couldn\'t find this item\'s name.') } : {}); } finally { busyCopy = false; }
+}
+function openItem(text, mode = 'quick') {
+  const it = parseItem(text); if (!it) { send(popup, 'empty', { reason: tr('That text isn\'t an item I recognize (English and Portuguese clients).') }); return false; }
+  const model = F.buildFilters(it, { mode: mode === 'broad' ? 'broad' : 'quick', quickPct: S.quickPct, broadPct: S.broadPct, listing: S.listing });
+  state = { item: it, model, at: Date.now() };
+  send(popup, 'item', { ...payload(), view: mode === 'inspect' ? 'inspect' : 'price', auto: S.autoSearch && mode !== 'inspect' });
+  return true;
+}
+const learnKey = it => it.uniq?.n || it.category || it.baseRef;
+function payload() {
+  const it = state.item, m = state.model, p = it.props;
+  const o = { item: { name: it.name, base: it.base, baseRef: it.baseRef, uniq: it.uniq?.n, rarity: it.rarity, itemClass: it.itemClass, category: it.category, icon: G.iconUrl(it.uniq || it.info), props: p, flags: it.flags, sockets: it.sockets, note: it.note, unknown: it.unknown,
+    mods: it.mods.map(x => ({ text: x.text, type: x.type, tier: x.tier, affix: x.affix, value: x.value, lo: x.lo, hi: x.hi, negate: x.negate })) }, model: m, links: links(it), rates: exchange.rates(), league: S.league, lang: it.lang };
+  if (m.exchangeIds) { const pr = exchange.price(m.exchangeIds); o.market = pr && { ...pr, stack: p.stack || 1, series: exchange.series(m.exchangeIds) }; o.marketBusy = !!exchange.busy; }
+  else if (['rare', 'magic', 'unique'].includes(it.rarity) && !it.flags.unidentified) o.instant = learner.predict({ league: S.league, key: learnKey(it), f: features(it.mods, p, G.idToStat) });
+  if (it.flags.unidentified && it.rarity === 'unique' && !it.uniq) o.candidates = G.items.filter(x => x.s === 'U' && x.b === it.baseRef).map(itemView);
+  return o;
+}
+async function doSearch(model, own = true) {
+  if (!S.league) throw new Error(tr('Choose a league at the top of the main window.'));
+  const s = await trade.search(model, S.league); const key = s.id + S.league; searches.set(key, { s, model, rows: [] }); if (searches.size > 30) searches.delete(searches.keys().next().value);
+  return fetchMore(key, 0, own);
+}
+async function fetchMore(key, from, own) {
+  const q = searches.get(key); if (!q) throw new Error(tr('Search expired. Search again.'));
+  const rows = await trade.listings(q.s, from, 10); q.rows.push(...rows.filter(r => !q.rows.some(x => x.id === r.id)));
+  if (q.model.groups) q.model.stats = q.model.groups.filter(g => ['and', 'count', 'if'].includes(g.type)).flatMap(g => g.stats.filter(s => s.on && s.min).map(s => ({ on: true, value: +s.min, id: s.types[s.type] || [], option: s.option })));
+  const it = own ? state.item : null;
+  if (rows.length) { for (const l of rows) { const ex = toEx(l.price, rateOf); const k = it ? learnKey(it) : null; if (ex && k && !l.gone && ['rare', 'magic', 'unique'].includes(it.rarity)) learner.add({ i: l.id, l: S.league, k, p: ex, t: Date.now(), f: features(l.mods, l.ext, G.idToStat) }); } store.later('aprendizado', () => learner.dump()); }
+  const est = estimate(q.rows, q.model, rateOf);
+  if (it && from === 0 && est) addEval({ name: it.uniq?.n || it.name || it.baseRef, base: it.baseRef, rarity: it.rarity, icon: G.iconUrl(it.uniq || it.info), ex: est.mid, low: est.low, high: est.high, level: est.level, text: it.raw });
+  return { key, total: q.s.total, url: q.s.url, shown: from + rows.length, max: q.s.ids.length, rows: q.rows.map(l => ({ ...l, ex: toEx(l.price, rateOf), sim: similarity(l, q.model), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n })), estimate: est, rates: exchange.rates() };
+}
+function addEval(e) { const same = evals.findIndex(x => x.text === e.text && x.league === S.league); if (same >= 0) evals.splice(same, 1); evals.unshift({ ...e, at: Date.now(), league: S.league, rate: exchange.rates()?.divine || null }); evals.length = Math.min(evals.length, 300); store.later('avaliacoes', () => evals); send(homeWin, 'evals', evals); }
+
+// ---------- mercado
+function marketList() {
+  const seen = new Set(), out = [];
+  for (const it of G.items) { if (!it.x || seen.has(it.x[0])) continue; seen.add(it.x[0]); const p = exchange.price(it.x); if (!p) continue; const s = exchange.series(it.x); const last = s.at(-1); const ref = h => { const target = p.newest - h * 3600; const c = s.filter(z => Math.abs(z.h - target) <= 5 * 3600).sort((a, b) => Math.abs(a.h - target) - Math.abs(b.h - target))[0]; return c && c.ex ? p.ex / c.ex - 1 : null; };
+    out.push({ ...itemView(it), id: it.x[0], cat: it.c || tr('Other'), ex: p.ex, traded: p.traded, d1: last ? ref(23) : null, d7: ref(24 * 6.8), spark: spark(s) }); }
+  return { rows: out.sort((a, b) => b.ex - a.ex), rates: exchange.rates(), newest: Math.max(0, ...Object.keys(exchange.hours).map(Number)), hours: Object.keys(exchange.hours).length, want: exchange.wanted(S.historyDays).length, busy: !!exchange.busy, error: exchange.error, league: S.league };
+}
+const spark = s => { const n = 24, step = Math.max(1, s.length / n); return Array.from({ length: Math.min(n, s.length) }, (_, i) => s[Math.floor(i * step)].ex); };
+let exTimer = null;
+function exchangeChanged() { clearTimeout(exTimer); exTimer = setTimeout(() => { stash?.reprice(); all('market', {}); if (popup.isVisible() && state.model?.exchangeIds) send(popup, 'refresh', payload()); }, 400); }
+const syncMarket = () => { if (S.league) return exchange.sync(S.historyDays).catch(() => {}).then(exchangeChanged); };
+
+// ---------- leitura de tela
+let scanBusy = false, scanSince = 0;
+const gameDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+async function scan(kind) {
+  if (scanBusy) return; const region = S.regions[kind]; if (!region) return pickRegion(kind);
+  scanBusy = true; const d = gameDisplay();
+  try {
+    hidePopup(); if (scanWin.isVisible()) { scanWin.hide(); await new Promise(r => setTimeout(r, 60)); }
+    const img = await Scan.capture(d, region); showScan(d, { kind, region, busy: true, labels: [] });
+    const labels = []; let title = '';
+    if (kind === 'expedition') {
+      const rows = await Scan.readRewards(img); for (const r of rows) { const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.length ? '' : tr('No rewards recognized in that area.');
+    } else if (kind === 'ritual') {
+      const cellH = img.getSize().width / S.ritualCols, rows = Math.max(1, Math.round(img.getSize().height / cellH));
+      for (const c of Scan.readGrid(img, S.ritualCols, rows, path.join(store.dir, 'icones'))) { const ps = c.items.map(i => i.x && exchange.price(i.x)?.ex).filter(Boolean); if (!ps.length) continue; labels.push({ box: c.box, text: c.items[0].n, ex: Math.min(...ps), exMax: Math.max(...ps), unsure: !c.sure || ps.length > 1, cell: true }); } title = labels.length ? '' : tr('No currency recognized in that area.');
+    } else {
+      const mods = (await Scan.readMods(img)).slice(0, 4); if (!mods.length) title = tr('No modifiers recognized in that area.');
+      const fresh = state.item && Date.now() - state.at < 10 * 60e3 && ['rare', 'magic'].includes(state.item.rarity) ? state : null;
+      if (mods.length && !fresh) title = tr('Price check the item first (Ctrl+D) to see its price with each option.');
+      for (const o of mods) {
+        const lab = { box: o.box, text: o.text, ex: null }; labels.push(lab); if (!fresh) continue;
+        const st = o.mod.st, ids = [...new Set([...(st.t.desecrated || []), ...(st.t.explicit || [])])], f = F.rollFilter({ ref: st.r, ids, value: o.mod.value, negate: o.mod.negate, option: o.mod.option, type: 'desecrated', text: o.text }, 20); f.on = true;
+        try { const r = await trade.search({ ...fresh.model, useBase: false, stats: [...fresh.model.stats, f] }, S.league); const rows = await trade.listings(r, 0, 10); const e = estimate(rows, fresh.model, rateOf); lab.ex = e?.mid ?? null; lab.note = e ? tr('{0} listings', r.total) : tr('no similar listings'); } catch (e) { lab.note = e.message; if (e.code === 'RATE') { title = e.message; break; } }
+        send(scanWin, 'scan', { kind, region, busy: true, labels, rates: exchange.rates() });
+      }
+    }
+    const best = Math.max(...labels.map(l => l.ex || 0)); labels.forEach(l => { l.best = best > 0 && l.ex === best; });
+    showScan(d, { kind, region, labels, title, rates: exchange.rates() }); scanSince = Date.now();
+  } catch (e) { showScan(d, { kind, region, labels: [], title: e.message }); scanSince = Date.now(); } finally { scanBusy = false; }
+}
+function showScan(d, data) { scanWin.setBounds(d.bounds); send(scanWin, 'scan', data); if (!scanWin.isVisible()) scanWin.showInactive(); scanSince = Date.now(); syncEsc(); }
+function pickRegion(kind) {
+  if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); const d = gameDisplay();
+  regionWin = makeWin('region.html', { ...d.bounds, enableLargerThanScreen: true }); regionWin.setBounds(d.bounds);
+  regionWin.webContents.once('did-finish-load', () => { regionWin.webContents.send('kind', kind); regionWin.show(); regionWin.focus(); });
+}
+
+// ---------- trades
+function onLog(e) { if (e.type !== 'trade') return; trades.unshift({ id: Date.now() + '' + Math.random(), ...e, ts: Date.now() }); trades.length = Math.min(trades.length, 100); all('trades', trades); syncTrades(true); }
+const openTrades = () => trades.filter(t => !t.out && !t.done && Date.now() - t.ts < 15 * 60e3).slice(0, 3);
+function syncTrades(fresh) {
+  const o = openTrades(), want = S.tradeCards && o.length && (gameActive || tradeWin.isFocused());
+  if (want) { if (fresh || !tradeWin.isVisible()) { const b = gameDisplay().workArea; tradeWin.setBounds({ x: b.x + 16, y: Math.round(b.y + b.height * 0.32), width: 340, height: 24 + o.length * 132 }); send(tradeWin, 'cards', o); if (!tradeWin.isVisible()) tradeWin.showInactive(); } } else if (tradeWin.isVisible()) tradeWin.hide();
+}
+/** Um clique = uma mensagem ou comando no chat. */
+let lastCmd = 0;
+async function chat(text) {
+  if (!win32) return false; if (Date.now() - lastCmd < 400) return false; lastCmd = Date.now(); if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.'));
+  const old = await readClip(); await new Promise(r => setTimeout(r, 90)); if (win32.foregroundTitle() !== GAME) throw new Error(tr('Couldn\'t focus the game.'));
+  await writeClip(text.replace(/[\r\n]+/g, ' ')); await win32.enter(); await new Promise(r => setTimeout(r, 40)); await win32.paste(); await new Promise(r => setTimeout(r, 40)); await win32.enter(); setTimeout(() => (old ? writeClip(old) : clipboard.clear()), 250); return true;
+}
+
+// ---------- idioma
+function applyLang() { setLang(S.language); for (const [w, f] of [[homeWin, 'home.html'], [popup, 'popup.html'], [scanWin, 'scan.html'], [tradeWin, 'trades.html']]) if (w && !w.isDestroyed()) w.loadFile(path.join(UI, f), { query: { lang: S.language, tab: f === 'home.html' ? 'ajustes' : '' } }); makeTray(); }
+function makeTray() { if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'data', 'tray.png')).resize({ width: 16, height: 16 })); tray.setToolTip('Vários Caras Tools'); tray.on('click', () => showHome()); } tray.setContextMenu(Menu.buildFromTemplate([{ label: tr('Open Vários Caras Tools'), click: () => showHome() }, { label: tr('Settings'), click: () => showHome('ajustes') }, { type: 'separator' }, { label: tr('Quit'), click: () => app.quit() }])); }
+
+// ---------- stash por imagem
+let stash, profit, craft;
+async function captureStash() {
+  try { hidePopup(); hideScan(); await new Promise(r => setTimeout(r, 40)); const d = gameDisplay(); const img = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); showHome('stash'); send(homeWin, 'stashShot', { busy: true }); send(homeWin, 'stashShot', await stash.load(img, true)); } catch (e) { diag('stash', e.message); showHome('stash'); send(homeWin, 'stashShot', { error: e.message }); }
+}
+async function openStash(kind, data) {
+  if (kind === 'screen') { homeWin.hide(); await new Promise(r => setTimeout(r, 350)); try { return await stash.load(await Scan.capture(gameDisplay(), { x: 0, y: 0, w: 1, h: 1 }), true); } finally { showHome('stash'); } }
+  let img; if (kind === 'file') { const r = await dialog.showOpenDialog(homeWin, { filters: [{ name: 'PNG, JPG', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'] }); if (!r.filePaths[0]) return null; img = nativeImage.createFromPath(r.filePaths[0]); } else img = nativeImage.createFromBuffer(Buffer.from(data));
+  if (img.isEmpty()) throw new Error(tr("Couldn't open that image. Use PNG or JPG.")); return stash.load(img, false);
+}
+/** Preço de mercado de um item: anúncios (únicos) ou ofertas de jogadores (itens empilháveis). */
+async function marketPrice(it) {
+  if (it.s !== 'U' && it.t) { const r = await trade.bulk(it.t, it.t === 'exalted' ? ['divine', 'chaos'] : it.t === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league); const v = r.rows.map(x => toEx({ amount: x.unit, currency: x.currency }, rateOf)).filter(Boolean).sort((a, b) => a - b); while (v.length > 4 && v[0] < v[2] * 0.4) v.shift(); return { ex: v.length ? v[Math.min(2, v.length - 1)] : null, total: r.total }; }
+  const m = F.emptyModel({ rarity: it.s === 'U' ? 'unique' : 'any', name: it.s === 'U' ? it.n : null, baseRef: it.s === 'U' ? it.b : it.n, listing: S.listing }); const s = await trade.search(m, S.league), e = estimate(await trade.listings(s, 0, 10), m, rateOf); return { ex: e?.mid ?? null, total: s.total };
+}
+
+// ---------- atlas
+const dropPrices = new Map();
+function nodeView(n) {
+  return { id: n.id, name: n.name, group: n.group, boss: n.boss, how: n.how, note: n.note || '', common: !!n.common, rates: exchange.rates(), drops: Atlas.loot(n).map(d => { const c = dropPrices.get(S.league + d.name), live = c && Date.now() - c.at < 30 * 60e3 ? c : null; return { name: d.name, pt: d.item?.p, sure: d.sure, always: d.always, icon: G.iconUrl(d.item), unique: d.item?.s === 'U', base: d.item?.b, ex: d.item?.x ? exchange.price(d.item.x)?.ex ?? null : live?.ex ?? null, checked: !!live || !!d.item?.x, total: live?.total, canSearch: !!d.item && !d.item.x }; }) };
+}
+async function priceDrop(id, name) {
+  const d = Atlas.loot(Atlas.byId.get(id)).find(x => x.name === name); if (!d?.item) throw new Error(tr('No search data for this item.'));
+  const m = F.emptyModel({ rarity: d.item.s === 'U' ? 'unique' : 'any', name: d.item.s === 'U' ? d.item.n : null, baseRef: d.item.s === 'U' ? d.item.b : d.item.n, listing: S.listing });
+  const s = await trade.search(m, S.league), e = estimate(await trade.listings(s, 0, 10), m, rateOf); dropPrices.set(S.league + name, { at: Date.now(), ex: e?.mid ?? null, total: s.total }); return nodeView(Atlas.byId.get(id));
+}
+let nodeBusy = false;
+async function scanNode() {
+  if (nodeBusy) return; nodeBusy = true;
+  try {
+    hidePopup(); hideScan(); const c = screen.getCursorScreenPoint(), d = screen.getDisplayNearestPoint(c), w = 0.46, hh = 0.62; const x = Math.max(0, Math.min(1 - w, (c.x - d.bounds.x) / d.bounds.width - w / 2)), y = Math.max(0, Math.min(1 - hh, (c.y - d.bounds.y) / d.bounds.height - hh / 2));
+    const img = await Scan.capture(d, { x, y, w, h: hh }); showPopup(); send(popup, 'node', { busy: true }); const n = Atlas.matchNode(await Scan.readAround(img)); diag('atlas', n ? n.name : 'node não reconhecida'); send(popup, 'node', { node: n && nodeView(n) });
+  } catch (e) { showPopup(); send(popup, 'node', { error: e.message }); } finally { nodeBusy = false; }
+}
+
+// ---------- IPC
+const h = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { return { err: e?.name === 'TimeoutError' ? tr('The site took too long to answer.') : /net::ERR|fetch failed/i.test(e?.message) ? tr('Can\'t reach the site.') : e?.message || tr('Unexpected error'), code: e?.code }; } });
+const OPEN = ['https://www.pathofexile.com/', 'https://poe2db.tw/', 'https://www.poe2wiki.net/', 'https://beta.craftofexile.com/'];
+function ipc() {
+  h('init', () => ({ settings: S, leagues, evals, bookmarks, trades, keyErrors, version: app.getVersion(), windows: !!win32, icons: Scan.iconState(path.join(store.dir, 'icones')), learned: learner.rows.length, logGuess: log.path, logOk: !!log.timer }));
+  h('settings', async patch => {
+    const before = S; S = { ...S }; for (const k of Object.keys(patch)) if (k in DEFAULTS) S[k] = patch[k]; saveSettings();
+    if (patch.language && patch.language !== before.language) setTimeout(applyLang, 50);
+    if (patch.keys) { const o = { ...before.keys }; for (const k of Object.values(o)) try { globalShortcut.unregister(k); } catch { /* inválido */ } keysOn = false; setKeys(gameActive); }
+    if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); exchange.setLeague(S.league); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket();
+    if ('startup' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!S.startup, args: ['--hidden'], path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });
+    if ('logPath' in patch || 'logOn' in patch) { if (S.logOn) log.start(S.logPath); else log.stop(); } all('settings', S); return { settings: S, logOk: !!log.timer };
+  });
+  h('leagues', loadLeagues);
+  h('testKeys', keys => { const bad = {}; const used = {}; for (const [a, k] of Object.entries(keys)) { if (!k) continue; if (used[k]) { bad[a] = tr('already used'); continue; } used[k] = 1; if (Object.values(S.keys).includes(k) && keysOn) continue; try { if (globalShortcut.register(k, () => {})) globalShortcut.unregister(k); else bad[a] = tr('in use by another program'); } catch { bad[a] = tr('invalid'); } } return bad; });
+  h('paste', (text, mode) => { const ok = openItem(text, mode); if (!ok) throw new Error(tr('Paste the text of an item copied in game with Ctrl+C.')); pinned = true; showPopup(); send(popup, 'pinned', true); return true; });
+  h('remodel', mode => { if (!state.item) return null; state.model = F.buildFilters(state.item, { mode, quickPct: S.quickPct, broadPct: S.broadPct, listing: state.model?.listing || S.listing }); state.at = Date.now(); return payload(); });
+  h('search', (model, own) => { if (own && state.item) { state.model = model; state.at = Date.now(); } return doSearch(model, own); });
+  h('more', (key, from, own) => fetchMore(key, from, own));
+  h('bulk', async tag => { const r = await trade.bulk(tag, tag === 'exalted' ? ['divine', 'chaos'] : tag === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league); return { ...r, rows: r.rows.map(x => ({ ...x, ex: toEx({ amount: x.unit, currency: x.currency }, rateOf), icon: G.iconUrl(G.byTag.get(x.currency)) })).sort((a, b) => (a.ex ?? 1e9) - (b.ex ?? 1e9)).slice(0, 20) }; });
+  h('market', marketList); h('syncMarket', () => { syncMarket(); return true; });
+  h('series', id => { const it = G.byExchange.get(id); return { item: itemView(it), price: exchange.price(it.x), series: exchange.series(it.x), rates: exchange.rates() }; });
+  h('seriesOf', k => { const it = G.items[k]; return it?.x ? { price: exchange.price(it.x) } : null; });
+  h('findItems', q => { q = q.toLowerCase().trim(); if (q.length < 2) return []; const r = []; for (const it of G.items) { if (it.s === 'G' && !it.t) { /* gemas entram */ } const a = it.n.toLowerCase(), b = (it.p || '').toLowerCase(); const s = a.startsWith(q) || b.startsWith(q) ? 0 : a.includes(q) || b.includes(q) ? 1 : -1; if (s >= 0) r.push([s, it.n.length, it]); } return r.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 12).map(x => ({ ...itemView(x[2]), k: G.items.indexOf(x[2]), kind: x[2].s, base: x[2].b, cat: x[2].c })); });
+  h('findStats', q => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); if (q.length < 3) return []; const r = []; for (const st of G.stats) { const t = [st.r, st.p?.[0]?.s || ''].map(x => x.toLowerCase()); if (t.some(x => w.every(y => x.includes(y)))) r.push(st); } return r.sort((a, b) => (b.t.pseudo ? 1 : 0) - (a.t.pseudo ? 1 : 0) || a.r.length - b.r.length).slice(0, 14).map(st => ({ ref: st.r, pt: st.p?.[0]?.s, opts: st.opt ? st.m.slice(0, 400).map(m => ({ s: m.s, v: m.v })) : null, types: Object.fromEntries(Object.entries(st.t)), inv: !!st.inv })); });
+  h('statList', async () => { const T = require('../core/tradestats'), c = store.read('atributos'); let l = c?.list; if (!c || Date.now() - c.at > 864e5) try { l = await trade.stats(); store.write('atributos', { at: Date.now(), list: l }); } catch (e) { diag('atributos', e.message); } return T.pack(l || T.fallback()); });
+  h('filters', async () => { const c = store.read('filtros'); if (c && Date.now() - c.at < 864e5) return c.list; try { const list = await trade.filters(); store.write('filtros', { at: Date.now(), list }); return list; } catch { return c?.list || require('../core/tradefilters'); } });
+  h('categories', () => F.CATEGORY);
+  h('bookmark', (op, x) => { if (op === 'add') bookmarks.unshift({ id: Date.now() + '', ...x, league: S.league }); else if (op === 'del') bookmarks = bookmarks.filter(b => b.id !== x); store.write('favoritos', bookmarks); return bookmarks; });
+  h('clearEvals', () => { evals = []; store.write('avaliacoes', evals); return evals; });
+  h('forget', () => { learner = new Learner(); store.write('aprendizado', learner.dump()); return 0; });
+  h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
+  h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', on => stash.market(on)); h('stashClear', () => stash.clear());
+  h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
+  h('scan', kind => scan(kind)); h('pickRegion', kind => { homeWin.hide(); pickRegion(kind); return true; });
+  h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } focusGame() || showHome(); return true; });
+  h('icons', () => Scan.downloadIcons(path.join(store.dir, 'icones'), httpFetch, s => send(homeWin, 'icons', s)));
+  h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
+  h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
+  h('pin', v => { pinned = !!v; return pinned; }); h('hide', () => hidePopup()); h('home', tab => { hidePopup(); showHome(tab); }); h('win', op => { if (op === 'min') homeWin.minimize(); else if (op === 'max') homeWin.isMaximized() ? homeWin.unmaximize() : homeWin.maximize(); else homeWin.hide(); });
+}
+async function loadLeagues() {
+  leagues = await trade.leagues(); store.write('ligas', leagues);
+  if (!S.league || !leagues.includes(S.league)) { const cur = leagues.find(l => !/^(Standard|Hardcore)$|^HC |SSF|Ruthless/.test(l)); S.league = cur || 'Standard'; saveSettings(); exchange.setLeague(S.league); syncMarket(); }
+  all('leagues', { leagues, league: S.league }); return leagues;
+}
+
+app.on('second-instance', () => showHome());
+app.on('window-all-closed', () => {});
+app.on('before-quit', () => { quitting = true; store?.flush(); globalShortcut.unregisterAll(); log?.stop(); });
+app.whenReady().then(async () => {
+  store = new Store(app.getPath('userData')); const saved = store.read('ajustes', {}); S = { ...DEFAULTS, ...saved, keys: { ...DEFAULTS.keys, ...(saved.keys || {}) } };
+  leagues = store.read('ligas', []); evals = store.read('avaliacoes', []); bookmarks = store.read('favoritos', []);
+  learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch });
+  exchange = new Exchange({ fetch: httpFetch, load: l => store.read('cambio-' + l), save: (l, d) => store.write('cambio-' + l, d), onChange: exchangeChanged }); if (S.league) exchange.setLeague(S.league);
+  setLang(S.language); stash = new Stash({ dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
+  profit = new Profit({ settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
+  craft = new Craft({ read: () => store.read('oficina'), write: d => store.write('oficina', d), exchange, parse: parseItem, update: d => send(homeWin, 'craft', d) });
+  log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess(); if (S.logOn) log.start(S.logPath);
+  makeTray();
+  if (!process.argv.includes('--hidden')) { homeWin.once('ready-to-show', () => showHome()); setTimeout(() => { if (!homeWin.isVisible()) showHome(); }, 5000).unref?.(); }
+  loadLeagues().catch(e => send(homeWin, 'netError', e.message)); syncMarket(); setInterval(syncMarket, 10 * 60e3); setInterval(() => loadLeagues().catch(() => {}), 3 * 3600e3);
+  diag('início', app.getVersion(), process.platform, win32 ? 'win32 ok' : 'sem win32'); if (win32) setInterval(pollGame, 120);
+  if (DEV && process.env.VC_MOCK) require(path.resolve(process.env.VC_MOCK)).run?.({ app, openItem, showPopup, showHome, onLog, scan, popup, homeWin, scanWin, tradeWin, send, S, exchange, openTrades, Scan, stash, applyLang, showScan, screen, Atlas, nodeView });
+});

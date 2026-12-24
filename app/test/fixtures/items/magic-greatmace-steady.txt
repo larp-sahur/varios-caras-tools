@@ -1,0 +1,16 @@
+Item Class: Two Hand Maces
+Rarity: Magic
+Steady Greatmace of Infusion
+--------
+Physical Damage: 70-117
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.10
+--------
+Requires: Level 54, 96 Str
+--------
+Item Level: 65
+--------
+{ Prefix Modifier "Steady" (Tier: 4) — Attack }
++183(168-236) to Accuracy Rating
+{ Suffix Modifier "of Infusion" (Tier: 6) — Mana }
+Gain 9(6-9) Mana per enemy killed

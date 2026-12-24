@@ -1,0 +1,103 @@
+{
+  "source": "/api/trade2/data/filters (www and ru.pathofexile.com), 2026-12-12: trade_filters.price.option.options",
+  "en": [
+    {
+      "id": null,
+      "text": "Exalted Orb Equivalent"
+    },
+    {
+      "id": "exalted_divine",
+      "text": "Exalted or Divine Orbs"
+    },
+    {
+      "id": "aug",
+      "text": "Orb of Augmentation"
+    },
+    {
+      "id": "transmute",
+      "text": "Orb of Transmutation"
+    },
+    {
+      "id": "exalted",
+      "text": "Exalted Orb"
+    },
+    {
+      "id": "regal",
+      "text": "Regal Orb"
+    },
+    {
+      "id": "chaos",
+      "text": "Chaos Orb"
+    },
+    {
+      "id": "vaal",
+      "text": "Vaal Orb"
+    },
+    {
+      "id": "alch",
+      "text": "Orb of Alchemy"
+    },
+    {
+      "id": "divine",
+      "text": "Divine Orb"
+    },
+    {
+      "id": "annul",
+      "text": "Orb of Annulment"
+    },
+    {
+      "id": "mirror",
+      "text": "Mirror of Kalandra"
+    }
+  ],
+  "ru": [
+    {
+      "id": null,
+      "text": "Эквивалент сфер возвышения"
+    },
+    {
+      "id": "exalted_divine",
+      "text": "Сферы возвышения или божественные сферы"
+    },
+    {
+      "id": "aug",
+      "text": "Сфера усиления"
+    },
+    {
+      "id": "transmute",
+      "text": "Сфера превращения"
+    },
+    {
+      "id": "exalted",
+      "text": "Сфера возвышения"
+    },
+    {
+      "id": "regal",
+      "text": "Сфера царей"
+    },
+    {
+      "id": "chaos",
+      "text": "Сфера хаоса"
+    },
+    {
+      "id": "vaal",
+      "text": "Сфера ваал"
+    },
+    {
+      "id": "alch",
+      "text": "Сфера алхимии"
+    },
+    {
+      "id": "divine",
+      "text": "Божественная сфера"
+    },
+    {
+      "id": "annul",
+      "text": "Сфера отмены"
+    },
+    {
+      "id": "mirror",
+      "text": "Зеркало Каландры"
+    }
+  ]
+}

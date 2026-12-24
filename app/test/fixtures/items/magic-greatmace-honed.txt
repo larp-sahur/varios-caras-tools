@@ -1,0 +1,14 @@
+Item Class: Two Hand Maces
+Rarity: Magic
+Honed Greatmace
+--------
+Physical Damage: 85-136 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.10
+--------
+Requires: Level 54, 96 Str
+--------
+Item Level: 65
+--------
+{ Prefix Modifier "Honed" (Tier: 6) — Damage, Physical, Attack }
+Adds 15(10-16) to 19(18-28) Physical Damage

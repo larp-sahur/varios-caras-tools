@@ -1,0 +1,67 @@
+# Créditos e licenças de terceiros
+
+Os dados de itens, modificadores e textos do cliente (`src/data`) e as amostras de teste vêm de:
+
+- **Exiled Exchange 2**, https://github.com/Kvan7/Exiled-Exchange-2, MIT, derivado do **Awakened PoE Trade**.
+- **Path of Building 2**, https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, MIT, Copyright (c) 2016 David Gowor. Modificadores, essências e bases da aba Craft (`src/data/craft.json`).
+- **Price of Exile**, https://github.com/ArtemNA/price-of-exile, MIT. O método de preço do câmbio (mediana ponderada por hora) segue a ideia deste projeto.
+
+## Texto da licença MIT desses projetos
+
+### Exiled Exchange 2
+MIT License
+
+Copyright (c) 2020 Alexander Drozdov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+### Price of Exile
+MIT License
+
+Copyright (c) 2026 ArtemNA
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Parts of this software come from Awakened PoE Trade, MIT License,
+Copyright (c) 2020 Alexander Drozdov. See THIRD_PARTY_LICENSES.md.
+
+Outras bibliotecas: Electron (MIT), Tesseract.js e modelos do Tesseract (Apache 2.0). As licenças completas acompanham cada pacote.
+
+Projeto pessoal, sem vínculo com a Grinding Gear Games, com o PoE Overlay ou com os projetos acima.
+
+
+## Fonte
+
+**Jersey 10**, The Soft Type Project Authors, SIL Open Font License 1.1 (texto completo em `src/data/jersey10-OFL.txt`).

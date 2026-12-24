@@ -1,0 +1,88 @@
+'use strict';
+// Avalia um inventário ou aba do stash a partir de uma imagem.
+const { Worker } = require('worker_threads'), path = require('path'), fs = require('fs');
+const { nativeImage } = require('electron');
+const { tr } = require('../core/i18n'); const Scan = require('./scan'), G = require('../core/gamedata'); const { CELL, HEIGHTS } = require('../core/slots');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const VARIANT = /^(Runeforged|Runemastered|Refined) /;
+
+class Stash {
+  constructor({ market, ...o }) { Object.assign(this, o); this.marketFn = market; this.img = null; this.rows = []; this.unknown = []; this.prices = new Map(); this.run = 0; this.running = false; this.calls = new Map(); this.n = 0; this.loaded = 0; }
+  #call(op, a, move) {
+    if (!this.w) { this.w = new Worker(path.join(__dirname, 'stashworker.js')); this.w.on('message', m => { const c = this.calls.get(m.n); this.calls.delete(m.n); if (m.e) { this.diag('stash', m.e); c[1](new Error(tr("Couldn't read the image."))); } else c[0](m.r); }); this.w.on('error', e => { this.diag('stash', e.stack); for (const c of this.calls.values()) c[1](e); this.calls.clear(); this.w = null; this.loaded = 0; }); this.w.unref(); }
+    return new Promise((ok, no) => { const n = ++this.n; this.calls.set(n, [ok, no]); this.w.postMessage({ n, op, a }, move || []); });
+  }
+  async #templates() {
+    const st = Scan.iconState(this.dir); if (st.have < st.total * 0.5) throw new Error(tr('Download the item icons first, in Screen reading.')); if (this.loaded === st.have) return; await this.#call('reset'); let b = [];
+    const flush = async () => { if (b.length) { const x = b; b = []; await this.#call('icons', x, x.map(i => i.px.buffer)); } };
+    for (const [id, items] of Scan.iconItems()) { const f = Scan.iconFile(this.dir, id); if (!fs.existsSync(f)) continue; const im = nativeImage.createFromPath(f); if (im.isEmpty()) continue; const { data, width, height } = Scan.rgba(im), it = items[0]; b.push({ id, px: Uint8Array.from(data), pw: width, ph: height, w: it.w || 1, h: it.h || 1 }); if (b.length >= 60) { await flush(); await wait(0); } }
+    await flush(); this.loaded = st.have;
+  }
+  /** Imagem nova. `screen`: captura da tela inteira, em que o tamanho da célula é conhecido. */
+  async load(img, screen) {
+    this.market(false); this.img = img; this.px = null; this.rows = []; this.unknown = []; const { width: W, height: H } = img.getSize(); this.full = screen || (HEIGHTS.includes(H) && W / H > 1.45); const small = W > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; const s = this.settings().stash;
+    return { w: W, h: H, url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), full: this.full, slot: Math.round(H * CELL), type: s.type, cols: s.cols, rows: s.rows, ...(await this.grid(s)) };
+  }
+  #pixels() { return (this.px ??= Scan.rgba(this.img)); }
+  /** Posição da grade: a que o usuário já confirmou para este tamanho de tela ou uma busca automática. */
+  async grid({ type, cols, rows }) {
+    if (!this.img) return { rect: null }; const p = this.#pixels(), key = `${type}:${cols}x${rows}:${p.width}x${p.height}`, old = this.settings().stash.rects[key]; if (old) return { rect: old, sure: true }; if (type === 'special') return { rect: { x: 0.02, y: 0.12, w: 0.34, h: 0.6 }, sure: false };
+    const cell = this.full && type !== 'custom' ? p.height * CELL * (cols === 24 ? 0.5 : 1) : undefined; const g = await this.#call('grid', { data: p.data, W: p.width, H: p.height, cols, rows, cell });
+    return g ? { rect: { x: g.x / p.width, y: g.y / p.height, w: g.w / p.width, h: g.h / p.height }, sure: g.sure } : { rect: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, sure: false };
+  }
+  async read({ type, cols, rows, rect, slot, moved }) {
+    if (!this.img) throw new Error(tr('Open a screenshot first.')); this.market(false); await this.#templates(); const p = this.#pixels(), W = p.width, H = p.height, a = { x: rect.x * W, y: rect.y * H, w: rect.w * W, h: rect.h * H }; let r, unitW, unitH;
+    if (type === 'special') { const ids = [...Scan.iconItems()].filter(([, v]) => v.some(i => i.t || i.x)).map(([k]) => k); r = await this.#call('free', { data: p.data, W, H, area: a, cell: slot || H * CELL, ids }); } else { r = await this.#call('read', { data: p.data, W, H, g: { ...a, cols, rows }, auto: !moved }); const g = r.grid; unitW = g.w / cols; unitH = g.h / rows; for (const f of r.found) { f.x = g.x + f.c * unitW; f.y = g.y + f.r * unitH; f.px = unitW; } r.unknown = r.unknown.map(u => ({ x: (g.x + u.c * unitW) / W, y: (g.y + u.r * unitH) / H, w: unitW / W, h: unitH / H })); rect = { x: g.x / W, y: g.y / H, w: g.w / W, h: g.h / H }; }
+    const icons = Scan.iconItems(); let id = 0;
+    this.rows = r.found.map(f => { const o = this.#options(f, icons); const it = o.list[0]; return { id: ++id, box: { x: f.x / W, y: f.y / H, w: f.px * f.w / W, h: f.px * f.h / H }, options: o.list.map(i => G.items.indexOf(i)), key: G.items.indexOf(it), sure: f.sure && !o.shared, shared: o.shared, score: f.s, qty: 1, qtySure: true, on: true, f }; });
+    await this.#counts(p, this.rows.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows.forEach(x => delete x.f); this.unknown = r.unknown;
+    const s = this.settings().stash; this.save({ type, cols, rows, rects: moved || r.found.length > 2 ? { ...s.rects, [`${type}:${cols}x${rows}:${W}x${H}`]: rect } : s.rects }); this.diag('stash', type, this.rows.length, 'itens', this.unknown.length, 'desconhecidos');
+    if (this.rows.length) this.market(true); return { ...this.view(), rect };
+  }
+  #options(f, icons) {
+    const top = f.alt[0].s, list = []; let shared = false;
+    f.alt.filter(a => a.s > top - 0.07).forEach((a, k) => { let v = [...new Map((icons.get(a.id) || []).map(i => [i.n, i])).values()]; const plain = v.filter(i => !VARIANT.test(i.b || i.n)); if (plain.length) v = plain; v.sort((x, y) => this.#vol(y) - this.#vol(x) || x.n.length - y.n.length); if (k === 0) shared = v.filter(i => i.x || i.s === 'U').length > 1; for (const i of v) if (!list.includes(i)) list.push(i); }); return { list: list.slice(0, 12), shared };
+  }
+  #vol(i) { return i.x ? this.exchange.price(i.x)?.traded || (i.n === 'Exalted Orb' ? 1e12 : 0) : 0; }
+  #kind(r) { const i = G.items[r.key]; return i.s === 'U' ? 'unique' : i.x || i.t ? 'currency' : 'gear'; }
+
+  // ---------- quantidades: dígitos brancos no canto superior esquerdo
+  async #counts(p, rows) {
+    if (!rows.length) return; const read = await Scan.digits();
+    for (const r of rows) { const c = r.f.px, at = [r.f.x + c * 0.03, r.f.y + c * 0.02, c * 0.62, c * 0.33]; const a = digitImage(p, at, 150), b = digitImage(p, at, 195); if (!a && !b) continue; const x = a ? await read(a) : '', y = b ? await read(b) : ''; const v = +(x.length && y.length ? (x === y ? x : x.length > y.length ? x : y) : x || y); if (v > 0 && v < 100000) { r.qty = v; r.qtySure = x === y; } else r.qtySure = false; }
+  }
+
+  // ---------- preços
+  #price(r) { const it = G.items[r.key], ex = it.x ? this.exchange.price(it.x)?.ex ?? null : null, m = this.prices.get(this.settings().league + '|' + it.n + '|' + (it.b || '')); return { ex, market: m && Date.now() - m.at < 30 * 60e3 ? m : null }; }
+  view() {
+    const rate = this.exchange.rates(), rows = this.rows.map(r => { const it = G.items[r.key], p = this.#price(r), kind = this.#kind(r), unit = p.ex ?? p.market?.ex ?? null; return { ...r, kind, n: it.n, p: it.p, base: it.s === 'U' ? it.b : null, icon: G.iconUrl(it), options: r.options.map(k => ({ k, n: G.items[k].n, p: G.items[k].p })), ex: p.ex, market: p.market?.ex ?? null, checked: !!p.market, marketable: kind !== 'gear' && (kind === 'unique' || !!it.t), listings: p.market?.total, value: unit === null ? null : unit * r.qty }; });
+    const sum = f => rows.filter(r => r.on).reduce((a, r) => a + (f(r) ?? 0) * r.qty, 0); const todo = this.#todo();
+    return { rows, unknown: this.unknown, rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, left: todo.length, wait: this.wait || 0 };
+  }
+  #todo() { const m = new Map(); for (const r of this.rows) { const it = G.items[r.key], k = this.#kind(r); if (!r.on || k === 'gear' || (k === 'currency' && !it.t)) continue; const p = this.#price(r); if (!p.market) { const v = (p.ex ?? 1e9) * r.qty; m.set(r.key, Math.max(m.get(r.key) || 0, v)); } } return [...m].sort((a, b) => b[1] - a[1]).map(x => x[0]); }
+  /** Consulta o site item a item, sempre deixando vaga para as buscas do usuário. */
+  market(on) {
+    if (!on) { this.run++; this.running = false; this.wait = 0; return this.view(); } if (this.running) return this.view(); const id = ++this.run; this.running = true;
+    (async () => {
+      let bad = 0; const failed = new Set();
+      while (id === this.run) {
+        const k = this.#todo().find(x => !failed.has(x)); if (k === undefined) break; const it = G.items[k], lims = it.s !== 'U' && it.t ? [this.trade.lim.exchange] : [this.trade.lim.search, this.trade.lim.fetch]; const ms = Math.max(...lims.map(l => l.waitMs(2))); if (ms > 0) { this.wait = Math.ceil(ms / 1000); this.update(this.view()); await wait(Math.min(ms, 1000)); continue; } this.wait = 0;
+        const league = this.settings().league; try { const v = await this.marketFn(it); this.prices.set(league + '|' + it.n + '|' + (it.b || ''), { ...v, at: Date.now() }); bad = 0; } catch (e) { if (e.code === 'RATE') { await wait(1500); continue; } failed.add(k); this.error = e.message; if (++bad >= 3) break; } if (id === this.run) this.update(this.view());
+      }
+      if (id === this.run) { this.running = false; this.wait = 0; this.update({ ...this.view(), error: bad >= 3 ? this.error : null }); }
+    })().catch(e => this.diag('stash', e.stack)); return this.view();
+  }
+  set(id, p) { const r = this.rows.find(x => x.id === id); if (r) { if (p.remove) this.rows.splice(this.rows.indexOf(r), 1); if (p.key !== undefined && G.items[p.key]) { r.key = p.key; if (!r.options.includes(p.key)) r.options.unshift(p.key); r.sure = true; r.shared = false; } if (p.qty !== undefined) { r.qty = Math.max(0, Math.min(1e6, Math.floor(+p.qty) || 0)); r.qtySure = true; } if (p.on !== undefined) r.on = !!p.on; } if (p.key !== undefined && !this.running && this.rows.length) return this.market(true); return this.view(); }
+  reprice(stop) { if (stop) this.market(false); if (this.rows.length) this.update(this.view()); }
+  clear() { this.market(false); this.rows = []; this.unknown = []; this.img = this.px = null; return true; }
+}
+
+/** Recorte binário e ampliado só com os dígitos; null se não houver número. */
+function digitImage(p, [x0, y0, w, h], thr) {
+  const TH = 60, k = TH / h, TW = Math.round(w * k), m = new Uint8Array(TW * TH); const px = (x, y) => { x = Math.max(0, Math.min(p.width - 1, x)); y = Math.max(0, Math.min(p.height - 1, y)); const o = (y * p.width + x) * 4, a = p.data[o], b = p.data[o + 1], c = p.data[o + 2], mn = Math.min(a, b, c); return Math.max(a, b, c) - mn > 70 ? 0 : mn; };
+  for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) { const fx = x0 + (i + 0.5) / k - 0.5, fy = y0 + (j + 0.5) / k - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), u = fx - ix, v = fy - iy; m[j * TW + i] = (px(ix, iy) * (1 - u) + px(ix + 1, iy) * u) * (1 - v) + (px(ix, iy + 1) * (1 - u) + px(ix + 1, iy + 1) * u) * v > thr ? 1 : 0; }
+  const lab = new Int32Array(TW * TH), comps = []; for (let s = 0; s < m.length; s++) { if (!m[s] || lab[s]) continue; const id = comps.length + 1, st = [s]; lab[s] = id; const c = { id, x0: TW, x1: 0, y0: TH, y1: 0, n: 0 }; while (st.length) { const q = st.pop(), x = q % TW, y = (q / TW) | 0; c.n++; c.x0 = Math.min(c.x0, x); c.x1 = Math.max(c.x1, x); c.y0 = Math.min(c.y0, y); c.y1 = Math.max(c.y1, y); for (const [a, b] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) if (a >= 0 && b >= 0 && a < TW && b < TH && m[b * TW + a] && !lab[b * TW + a]) { lab[b * TW + a] = id; st.push(b * TW + a); } } comps.push(c); }
+  const tall = comps.filter(c => { const hh = c.y1 - c.y0 + 1, ww = c.x1 - c.x0 + 1; return hh > TH * 0.38 && hh < TH * 0.93 && ww < hh * 1.15 && c.n > hh * 3; }).sort((a, b) => a.x0 - b.x0); if (!tall.length || tall[0].x0 > TW * 0.42) return null; const keep = [tall[0]], H0 = tall[0].y1 - tall[0].y0; for (const c of tall.slice(1)) { const l = keep.at(-1); if (c.x0 - l.x1 < H0 * 0.45 && Math.abs(c.y1 - l.y1) < H0 * 0.2 && Math.abs(c.y0 - l.y0) < H0 * 0.25) keep.push(c); }
+  const x1 = keep.at(-1).x1, a = keep[0].x0, PW = x1 - a + 41, PH = TH + 40, out = Buffer.alloc(PW * PH * 4, 255), ids = new Set(keep.map(c => c.id)); for (let j = 0; j < TH; j++) for (let i = a; i <= x1; i++) if (ids.has(lab[j * TW + i])) { const o = ((j + 20) * PW + i - a + 20) * 4; out[o] = out[o + 1] = out[o + 2] = 0; } return nativeImage.createFromBitmap(out, { width: PW, height: PH }).toPNG();
+}
+module.exports = { Stash, digitImage };

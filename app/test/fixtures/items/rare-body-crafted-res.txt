@@ -1,0 +1,32 @@
+Item Class: Body Armours
+Rarity: Rare
+Rune Suit
+Warlord Cuirass
+--------
+Quality: +20% (augmented)
+Armour: 1729 (augmented)
+--------
+Requires: Level 80, 121 Str
+--------
+Sockets: S S 
+--------
+Item Level: 82
+--------
+36% increased Armour, Evasion and Energy Shield (rune)
+--------
+{ Implicit Modifier — Armour, Elemental }
++17(15-25)% of Armour also applies to Elemental Damage
+--------
+{ Prefix Modifier "Vigorous" (Tier: 3) — Life }
++198(180-199) to maximum Life
+{ Prefix Modifier "Thickened" (Tier: 4) — Armour }
+72(68-79)% increased Armour
+{ Desecrated Prefix Modifier "Hardened" (Tier: 1) — Armour }
++85(76-95) to Armour
+40(39-42)% increased Armour
+{ Suffix Modifier "of Furring" (Tier: 2) — Armour, Elemental }
++41(38-43)% of Armour also applies to Elemental Damage
+{ Suffix Modifier "of Platinum Skin" (Tier: 4) }
++143(125-163) to Stun Threshold
+{ Crafted Suffix Modifier "of the Maelstrom" (Tier: 3) — Elemental, Lightning, Resistance }
++33(31-35)% to Lightning Resistance
