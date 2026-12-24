@@ -1214,5 +1214,16 @@
  "Trade searches left:": "Buscas no trade restantes:",
  "after the first search": "após a primeira busca",
  "per {0}": "por {0}",
- "wait {0} s": "espere {0} s"
+ "wait {0} s": "espere {0} s",
+ "Cheapest": "Mais barato",
+ "Cheapest of the same item, ignoring stats": "O mais barato do mesmo item, sem olhar atributos",
+ "Always do this with {0}": "Sempre fazer isso com {0}",
+ "No priced listings.": "Nenhum anúncio com preço.",
+ "Next:": "Seguintes:",
+ "Much cheaper than the next one. It may be bait.": "Muito mais barato que o seguinte. Pode ser isca.",
+ "Same item, any stats.": "Mesmo item, quaisquer atributos.",
+ "{0} always finds the cheapest of the same item, ignoring stats (uses one search)": "{0} sempre acha o mais barato do mesmo item, sem olhar atributos (gasta uma busca)",
+ "Remember my search options": "Lembrar minhas opções de busca",
+ "Forgotten": "Esquecido",
+ "Forget saved options": "Esquecer opções salvas"
 }

@@ -17,7 +17,7 @@ const Scan = require('./scan');
 const { Stash } = require('./stash');
 const { Profit } = require('./profit');
 const { Updater } = require('./updater');
-const { Craft, dispatch } = require('./craftctl');
+const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
 const DEV = !app.isPackaged;
 // Pasta e identificação sem acento: cabeçalhos HTTP e alguns caminhos do Windows só aceitam ASCII.
@@ -36,7 +36,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 
 const DEFAULTS = {
   language: 'en', autoUpdate: true, uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
-  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: false, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, regions: {}, thanks: 'Thanks, good luck!',
+  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
 let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin, regionWin;
@@ -133,9 +133,9 @@ async function openWiki() {
 }
 function openItem(text, mode = 'quick') {
   const it = parseItem(text); if (!it) { send(popup, 'empty', { reason: tr('That text isn\'t an item I recognize (English and Portuguese clients).') }); return false; }
-  const model = F.buildFilters(it, { mode: mode === 'broad' ? 'broad' : 'quick', quickPct: S.quickPct, broadPct: S.broadPct, listing: S.listing });
+  const cheap = mode === 'cheap' || (mode === 'quick' && S.cheapest); const model = Remember.build(it, cheap ? 'cheap' : mode, S);
   state = { item: it, model, at: Date.now() };
-  send(popup, 'item', { ...payload(), view: mode === 'inspect' ? 'inspect' : 'price', auto: S.autoSearch && mode !== 'inspect' });
+  send(popup, 'item', { ...payload(), view: mode === 'inspect' ? 'inspect' : 'price', auto: (S.autoSearch || cheap) && mode !== 'inspect' });
   return true;
 }
 const learnKey = it => it.uniq?.n || it.category || it.baseRef;
@@ -293,8 +293,8 @@ function ipc() {
   h('leagues', loadLeagues);
   h('testKeys', keys => { const bad = {}; const used = {}; for (const [a, k] of Object.entries(keys)) { if (!k) continue; if (used[k]) { bad[a] = tr('already used'); continue; } used[k] = 1; if (Object.values(S.keys).includes(k) && keysOn) continue; try { if (globalShortcut.register(k, () => {})) globalShortcut.unregister(k); else bad[a] = tr('in use by another program'); } catch { bad[a] = tr('invalid'); } } return bad; });
   h('paste', (text, mode) => { const ok = openItem(text, mode); if (!ok) throw new Error(tr('Paste the text of an item copied in game with Ctrl+C.')); pinned = true; showPopup(); send(popup, 'pinned', true); return true; });
-  h('remodel', mode => { if (!state.item) return null; state.model = F.buildFilters(state.item, { mode, quickPct: S.quickPct, broadPct: S.broadPct, listing: state.model?.listing || S.listing }); state.at = Date.now(); return payload(); });
-  h('search', (model, own) => { if (own && state.item) { state.model = model; state.at = Date.now(); } return doSearch(model, own); });
+  h('remodel', mode => { if (!state.item) return null; const ls = state.model?.listing; state.model = Remember.build(state.item, mode, S); if (ls) state.model.listing = ls; state.at = Date.now(); return payload(); });
+  h('search', (model, own) => { if (own && state.item) { state.model = model; state.at = Date.now(); const memo = Remember.learn(state.item, model, S); if (memo) S.memo = memo; if (S.remember && model.listing && model.listing !== S.listing) { S.listing = model.listing; all('settings', S); } if (memo || S.remember) saveSettings(); } return doSearch(model, own); });
   h('more', (key, from, own) => fetchMore(key, from, own));
   h('bulk', async tag => { const r = await trade.bulk(tag, tag === 'exalted' ? ['divine', 'chaos'] : tag === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'offers'); return { ...r, rows: r.rows.map(x => ({ ...x, ex: toEx({ amount: x.unit, currency: x.currency }, rateOf), icon: G.iconUrl(G.byTag.get(x.currency)) })).sort((a, b) => (a.ex ?? 1e9) - (b.ex ?? 1e9)).slice(0, 20) }; });
   h('market', marketList); h('syncMarket', () => { syncMarket(); return true; });

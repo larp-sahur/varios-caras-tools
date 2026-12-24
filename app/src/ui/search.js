@@ -5,11 +5,15 @@ let B = blank(), bRes = null, bBusy = false, bErr = '', bTitle = '', FL = null; 
 const GT = [['and', tr('And: all of these')], ['not', tr('Not: none of these')], ['if', tr('If: only when present')], ['count', tr('Count: at least N of these')], ['weight', tr('Weighted sum')]];
 const STN = { explicit: tr('explicit'), implicit: tr('implicit'), pseudo: tr('total'), fractured: tr('fractured'), desecrated: tr('desecrated'), crafted: tr('crafted'), enchant: tr('enchant'), rune: tr('rune'), sanctum: tr('relic'), skill: tr('skill') };
 let bView = 'cards'; try { bView = localStorage.getItem('vc-view') || 'cards'; } catch { /* sem armazenamento */ }
+// a última busca volta quando o app abre de novo
+let bBack = false; function keepB() { if (!bBack) return; try { if (S.remember === false) localStorage.removeItem('vc-busca'); else localStorage.setItem('vc-busca', JSON.stringify({ B, bTitle, open: [...openG] })); } catch { /* sem armazenamento */ } }
+function backB() { if (bBack) return; bBack = true; if (S.remember === false) return; try { const d = JSON.parse(localStorage.getItem('vc-busca')); if (d?.B?.v !== 2 || !Array.isArray(d.B.groups) || !d.B.groups.length || !d.B.raw || !d.B.sort) return; B = { ...blank(), ...d.B }; bTitle = d.bTitle || ''; openG.clear(); for (const g of d.open || []) openG.add(g); } catch { /* começa vazia */ } }
+addEventListener('blur', keepB); addEventListener('pagehide', keepB);
 const hits = () => new Set(B.groups.flatMap(g => g.stats).filter(s => s.on).flatMap(s => (s.id ? [s.id.split('|')[0], s.id] : s.types?.[s.type] || [])));
 const cell = (g, id) => ((B.raw[g] ??= {})[id] ??= {});
 const active = v => v && ['min', 'max', 'option', 'input'].some(k => v[k] !== undefined && v[k] !== null && v[k] !== '');
 const countG = g => Object.values(B.raw[g] || {}).filter(active).length;
-async function doB() { bBusy = true; bErr = ''; drawBusca(); try { bRes = await api.call('search', B, false); } catch (e) { bErr = e.message; bRes = null; } bBusy = false; drawBusca(); }
+async function doB() { keepB(); bBusy = true; bErr = ''; drawBusca(); try { bRes = await api.call('search', B, false); } catch (e) { bErr = e.message; bRes = null; } bBusy = false; drawBusca(); }
 const enter = e => { if (e.key === 'Enter') { e.preventDefault(); doB(); } };
 const numIn = (o, k, ph, w = 62) => h('input', { type: 'number', step: 'any', placeholder: ph, 'aria-label': ph, value: o[k] ?? '', style: `width:${w}px;padding:3px 6px`, oninput: e => { o[k] = e.target.value === '' ? undefined : e.target.value; const c = e.target.closest('details'); if (c) badge(c); }, onkeydown: enter });
 const badge = d => { const g = d.dataset.g, n = g === 'stats' ? B.groups.flatMap(x => x.stats).filter(s => s.on).length : countG(g); $('.cnt', d).textContent = n ? String(n) : ''; };
@@ -39,6 +43,7 @@ function statGroups() {
 }
 const SORTS = [['price:asc', tr('Cheapest first')], ['price:desc', tr('Most expensive first')], ['indexed:desc', tr('Newest first')], ['ilvl:desc', tr('Highest item level')], ['dps:desc', tr('Highest DPS')], ['pdps:desc', tr('Highest physical DPS')], ['edps:desc', tr('Highest elemental DPS')], ['ar:desc', tr('Highest armour')], ['ev:desc', tr('Highest evasion')], ['es:desc', tr('Highest energy shield')]];
 function drawBusca() {
+  backB(); keepB();
   if (!FL) { FL = []; api.call('filters').then(l => { FL = l.filter(g => g.filters?.length); drawBusca(); }).catch(() => {}); }
   const keep = $('#bl')?.scrollTop || 0, keepR = $('#br')?.scrollTop || 0, sk = Object.entries(B.sort)[0].join(':'); const group = id => FL.filter(g => g.id === id).map(official), rest = FL.filter(g => !['status_filters', 'type_filters', 'trade_filters'].includes(g.id)).map(official);
   const left = h('div', { style: 'display:flex;flex-direction:column;min-height:0;gap:10px' }, suggest(tr('Unique, base or gem name'), 'findItems', x => [itemImg(x, 28), h('span', { class: x.kind === 'U' ? 'r-unique' : '' }, nm(x)), PTL && x.p && h('span', { class: 'faint sm' }, x.n)], x => { bTitle = nm(x); if (x.kind === 'U') { B.name = x.n; B.baseRef = x.base; } else { B.name = null; B.baseRef = x.n; } drawBusca(); }),

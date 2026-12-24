@@ -162,7 +162,7 @@ function toQuery(m) {
   else if (m.category) set('type_filters', 'category', { option: m.category });
   if (m.rarity === 'unique') set('type_filters', 'rarity', { option: 'unique' });
   else if (m.rarity === 'normal' || m.rarity === 'magic') set('type_filters', 'rarity', { option: m.rarity });
-  else if (m.rarity === 'rare') set('type_filters', 'rarity', { option: 'nonunique' });
+  else if (m.rarity === 'rare') set('type_filters', 'rarity', { option: m.mode === 'cheap' ? 'rare' : 'nonunique' });
   const x = m.misc || {};
   const rng = f => { const o = {}; if (num(f.min)) o.min = +f.min; if (num(f.max)) o.max = +f.max; return o; };
   if (x.ilvl?.on) set('type_filters', 'ilvl', rng(x.ilvl));

@@ -15,6 +15,8 @@ Onde fica cada coisa: `src/core` tem a lógica (sem Electron, testável), `src/m
 - **Craft**: emulador de moedas, essências, ossos e reforja; chance por uso; simulador com etapas e rotas; inventário. Os pesos dos modificadores não são públicos: todo tier vale o mesmo, e cada peso pode ser mudado na tabela.
 - **Busca**: a lista de atributos e os filtros são os do site de trade, baixados dele uma vez por dia.
 - **Leitura de tela**: marque a área de cada painel uma vez, em um print da tela inteira ou no jogo ao vivo. O atalho sempre lê o mesmo ponto.
+- **Mais barato**: modo que acha o menor preço do mesmo item sem olhar atributos; dá para deixar fixo no Ctrl+D.
+- **Opções lembradas**: filtros ligados e desligados por tipo de item, tipo de anúncio e a última busca da aba Search.
 - **Limite do trade**: o topo mostra quantas buscas ainda cabem no limite do site e avisa quando ele pede espera.
 - **Tooltips**: passe o mouse sobre qualquer item. Alt trava a caixa e Alt de novo solta. Com Shift apertado, passe o mouse nas palavras sublinhadas para ler o que significam.
 - **Ctrl+Shift+W** abre na wiki o item sob o mouse.
