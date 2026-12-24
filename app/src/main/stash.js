@@ -7,16 +7,16 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const VARIANT = /^(Runeforged|Runemastered|Refined) /;
 
 class Stash {
-  constructor({ market, ...o }) { Object.assign(this, o); this.marketFn = market; this.img = null; this.rows = []; this.unknown = []; this.prices = new Map(); this.want = new Set(); this.run = 0; this.running = false; this.calls = new Map(); this.n = 0; this.loaded = 0; }
+  constructor({ market, ...o }) { Object.assign(this, o); this.marketFn = market; this.img = null; this.rows = []; this.unknown = []; this.prices = new Map(); this.want = new Set(); this.run = 0; this.running = false; this.eng = o.engine || { calls: new Map(), n: 0, loaded: 0 }; /* o reconhecedor é um só para Stash e Ritual */ }
   #call(op, a, move) {
-    if (!this.w) { this.w = new Worker(path.join(__dirname, 'stashworker.js')); this.w.on('message', m => { const c = this.calls.get(m.n); this.calls.delete(m.n); if (m.e) { this.diag('stash', m.e); c[1](new Error(tr("Couldn't read the image."))); } else c[0](m.r); }); this.w.on('error', e => { this.diag('stash', e.stack); for (const c of this.calls.values()) c[1](e); this.calls.clear(); this.w = null; this.loaded = 0; }); this.w.unref(); }
-    return new Promise((ok, no) => { const n = ++this.n; this.calls.set(n, [ok, no]); this.w.postMessage({ n, op, a }, move || []); });
+    if (!this.eng.w) { this.eng.w = new Worker(path.join(__dirname, 'stashworker.js')); this.eng.w.on('message', m => { const c = this.eng.calls.get(m.n); this.eng.calls.delete(m.n); if (m.e) { this.diag('stash', m.e); c[1](new Error(tr("Couldn't read the image."))); } else c[0](m.r); }); this.eng.w.on('error', e => { this.diag('stash', e.stack); for (const c of this.eng.calls.values()) c[1](e); this.eng.calls.clear(); this.eng.w = null; this.eng.loaded = 0; }); this.eng.w.unref(); }
+    return new Promise((ok, no) => { const n = ++this.eng.n; this.eng.calls.set(n, [ok, no]); this.eng.w.postMessage({ n, op, a }, move || []); });
   }
   async #templates() {
-    const st = Scan.iconState(this.dir); if (st.have < st.total * 0.5) throw new Error(tr('Download the item icons first, in Screen reading.')); if (this.loaded === st.have) return; await this.#call('reset'); let b = [];
+    const st = Scan.iconState(this.dir); if (st.have < st.total * 0.5) throw new Error(tr('Download the item icons first, in Screen reading.')); if (this.eng.loaded === st.have) return; await this.#call('reset'); let b = [];
     const flush = async () => { if (b.length) { const x = b; b = []; await this.#call('icons', x, x.map(i => i.px.buffer)); } };
-    for (const [id, items] of Scan.iconItems()) { const f = Scan.iconFile(this.dir, id); if (!fs.existsSync(f)) continue; const im = nativeImage.createFromPath(f); if (im.isEmpty()) continue; const { data, width, height } = Scan.rgba(im), it = items[0]; b.push({ id, px: Uint8Array.from(data), pw: width, ph: height, w: it.w || 1, h: it.h || 1 }); if (b.length >= 60) { await flush(); await wait(0); } }
-    await flush(); this.loaded = st.have;
+    for (const [id, items] of Scan.iconItems()) { const f = Scan.iconFile(this.dir, id); if (!fs.existsSync(f)) continue; const im = nativeImage.createFromPath(f); if (im.isEmpty()) continue; const { data, width, height } = Scan.rgba(im), it = items[0]; b.push({ id, px: Uint8Array.from(data), pw: width, ph: height, w: it.w || 1, h: it.h || 1, cur: items.some(i => i.t || i.x) }); if (b.length >= 60) { await flush(); await wait(0); } }
+    await flush(); this.eng.loaded = st.have;
   }
   /** Imagem nova. `screen`: captura da tela inteira, em que o tamanho da célula é conhecido. */
   async load(img, screen) {
@@ -39,15 +39,23 @@ class Stash {
     const s = this.settings().stash; this.save({ type, cols, rows, rects: moved || r.found.length > 2 ? { ...s.rects, [`${type}:${cols}x${rows}:${W}x${H}`]: rect } : s.rects }); this.diag('stash', type, this.rows.length, 'itens', this.unknown.length, 'desconhecidos');
     return { ...this.view(), rect };
   }
-  /** Lê uma grade marcada à mão numa captura da tela inteira (Ritual). A marcação pode estar torta: acha as linhas da grade e fica com a melhor leitura. */
-  async recognize(img, region, cols) {
-    await this.#templates(); const full = img.getSize(), R = { x: region.x * full.width, y: region.y * full.height, w: region.w * full.width, h: region.h * full.height }; const game = full.height * CELL, own = R.w / cols, cell = Math.abs(own / game - 1) < 0.12 ? game : own, rows = Math.max(1, Math.round(R.h / cell));
-    const x0 = Math.max(0, Math.floor(R.x - cell)), y0 = Math.max(0, Math.floor(R.y - cell)), x1 = Math.min(full.width, Math.ceil(R.x + R.w + cell)), y1 = Math.min(full.height, Math.ceil(R.y + R.h + cell)); const p = Scan.rgba(img.crop({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 })), W = p.width, H = p.height;
+  /** Lê uma grade marcada à mão numa captura da tela inteira da janela do Ritual. A marcação pode estar torta: acha as linhas da grade e fica com a melhor leitura. */
+  async ritual(img, region, cols) {
+    this.market(false); await this.#templates(); const full = img.getSize(), R = { x: region.x * full.width, y: region.y * full.height, w: region.w * full.width, h: region.h * full.height }; const game = full.height * CELL, own = R.w / cols, cell = Math.abs(own / game - 1) < 0.12 ? game : own, rows = Math.max(1, Math.round(R.h / cell));
+    const x0 = Math.max(0, Math.floor(R.x - cell)), y0 = Math.max(0, Math.floor(R.y - cell)), x1 = Math.min(full.width, Math.ceil(R.x + R.w + cell)), y1 = Math.min(full.height, Math.ceil(R.y + R.h + cell)); this.img = img.crop({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }); const p = this.px = Scan.rgba(this.img), W = p.width, H = p.height;
     const tries = [{ x: R.x - x0 + (R.w - cell * cols) / 2, y: R.y - y0 + (R.h - cell * rows) / 2, w: cell * cols, h: cell * rows }]; for (const n of [rows, rows - 1, rows + 1]) { if (n < 1 || cell * n >= H) continue; const g = await this.#call('grid', { data: p.data, W, H, cols, rows: n, cell }); if (g?.sure) { tries.unshift({ x: g.x, y: g.y, w: g.w, h: g.h, rows: n }); break; } if (g) tries.push({ x: g.x, y: g.y, w: g.w, h: g.h, rows: n }); }
-    let best = null; for (const g of tries) { const n = g.rows || rows, r = await this.#call('read', { data: p.data, W, H, g: { ...g, cols, rows: n }, auto: true }), v = r.found.reduce((a, f) => a + (f.sure ? f.s * f.w * f.h : 0), 0) - r.unknown.length * 0.3; if (!best || v > best.v) best = { v, r, n }; if (g === tries[0] && g.rows && r.found.filter(f => f.sure).length > 2) break; }
-    const { r, n } = best, g = r.grid, uw = g.w / cols, uh = g.h / n, icons = Scan.iconItems(); const out = r.found.map(f => { const o = this.#options(f, icons), px = uw; f.x = g.x + f.c * uw; f.y = g.y + f.r * uh; f.px = px; const same = (icons.get(f.alt[0].id) || []).filter(i => i.x); return { key: G.items.indexOf(o.list[0]), item: o.list[0], same: same.length ? same : [o.list[0]], sure: f.sure && !o.shared, qty: 1, qtySure: true, f, box: { x: (x0 + f.x - R.x) / R.w, y: (y0 + f.y - R.y) / R.h, w: uw * f.w / R.w, h: uh * f.h / R.h } }; });
-    this.note = null; await this.#counts(p, out.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); return { items: out.map(x => ({ ...x, f: undefined, kind: this.#kind(x) })), unknown: r.unknown.length };
+    let best = null; for (const g of tries) { const n = g.rows || rows, r = await this.#call('read', { data: p.data, W, H, g: { ...g, cols, rows: n }, auto: true, ritual: true }), v = r.found.reduce((a, f) => a + (f.sure ? f.s * f.w * f.h : 0), 0) + (r.frames || 0) * 0.8 - r.unknown.length * 0.3; if (!best || v > best.v) best = { v, r, n }; if (g === tries[0] && g.rows && r.found.filter(f => f.sure).length > 2) break; }
+    const { r, n } = best, g = r.grid, uw = g.w / cols, uh = g.h / n, icons = Scan.iconItems(), box = f => ({ x: (g.x + f.c * uw) / W, y: (g.y + f.r * uh) / H, w: uw * (f.w || 1) / W, h: uh * (f.h || 1) / H }); let id = 0;
+    const all = r.found.map(f => { const o = this.#options(f, icons); f.x = g.x + f.c * uw; f.y = g.y + f.r * uh; f.px = uw; return { id: ++id, boxes: [box(f)], options: o.list.map(i => G.items.indexOf(i)), key: G.items.indexOf(o.list[0]), sure: f.sure && !o.shared, shared: o.shared, score: f.s, qty: 1, qtySure: true, on: true, held: !!f.gold, f }; });
+    this.note = null; await this.#counts(p, all.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows = [];
+    // o mesmo item em dois lugares vira uma linha só, com a quantidade somada
+    for (const x of all) { delete x.f; const o = this.rows.find(y => y.key === x.key && y.sure === x.sure); if (o) { o.boxes.push(...x.boxes); o.qty += x.qty; o.qtySure &&= x.qtySure; o.held ||= x.held; } else this.rows.push(x); }
+    this.unknown = r.unknown.map(u => ({ ...box(u), id: ++id })); this.diag('ritual', all.length, 'itens', this.unknown.length, 'desconhecidos', r.frames || 0, 'molduras'); return this.shot();
   }
+  /** Imagem e resultado, para a aba Ritual. */
+  shot() { if (!this.img) return null; const { width: w, height: h } = this.img.getSize(); return { url: 'data:image/jpeg;base64,' + this.img.toJPEG(88).toString('base64'), w, h, at: Date.now(), ...this.view() }; }
+  /** O usuário diz o que é um espaço não reconhecido. */
+  add(uid, key) { const u = this.unknown.find(x => x.id === uid); if (!u || !G.items[key]) return this.view(); this.unknown = this.unknown.filter(x => x !== u); const o = this.rows.find(y => y.key === key), b = { x: u.x, y: u.y, w: u.w, h: u.h }; if (o?.boxes) { o.boxes.push(b); o.qty++; } else this.rows.push({ id: uid, boxes: [b], options: [key], key, sure: true, shared: false, qty: 1, qtySure: true, on: true }); return this.view(); }
   #options(f, icons) {
     const top = f.alt[0].s, list = []; let shared = false;
     f.alt.filter(a => a.s > top - 0.07).forEach((a, k) => { let v = [...new Map((icons.get(a.id) || []).map(i => [i.n, i])).values()]; const plain = v.filter(i => !VARIANT.test(i.b || i.n)); if (plain.length) v = plain; v.sort((x, y) => this.#vol(y) - this.#vol(x) || x.n.length - y.n.length); if (k === 0) shared = v.filter(i => i.x || i.s === 'U').length > 1; for (const i of v) if (!list.includes(i)) list.push(i); }); return { list: list.slice(0, 12), shared };
@@ -64,7 +72,7 @@ class Stash {
   // ---------- preços
   #price(r) { const it = G.items[r.key], ex = it.x ? this.exchange.price(it.x)?.ex ?? null : null, m = this.prices.get(this.settings().league + '|' + it.n + '|' + (it.b || '')); return { ex, market: m && Date.now() - m.at < 30 * 60e3 ? m : null }; }
   view() {
-    const rate = this.exchange.rates(), rows = this.rows.map(r => { const it = G.items[r.key], p = this.#price(r), kind = this.#kind(r), unit = p.ex ?? p.market?.ex ?? null; return { ...r, kind, n: it.n, p: it.p, base: it.s === 'U' ? it.b : null, icon: G.iconUrl(it), options: r.options.map(k => ({ k, n: G.items[k].n, p: G.items[k].p })), ex: p.ex, market: p.market?.ex ?? null, checked: !!p.market, marketable: kind !== 'gear' && (kind === 'unique' || !!it.t), listings: p.market?.total, value: unit === null ? null : unit * r.qty }; });
+    const rate = this.exchange.rates(), rows = this.rows.map(r => { const it = G.items[r.key], p = this.#price(r), kind = this.#kind(r), unit = p.ex ?? p.market?.ex ?? null; return { ...r, kind, n: it.n, p: it.p, base: it.s === 'U' ? it.b : null, icon: G.iconUrl(it), options: r.options.map(k => ({ k, n: G.items[k].n, p: G.items[k].p })), ex: p.ex, market: p.market?.ex ?? null, checked: !!p.market, marketable: kind !== 'gear' && (kind === 'unique' || !!it.t), listings: p.market?.total, low: p.market?.low ?? null, url: p.market?.url || null, value: unit === null ? null : unit * r.qty }; });
     const sum = f => rows.filter(r => r.on).reduce((a, r) => a + (f(r) ?? 0) * r.qty, 0); const todo = this.#todo().filter(k => !this.running || this.want.has(k));
     return { rows, note: this.note || null, unknown: this.unknown, rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), missing: this.#todo().filter(k => this.#price({ key: k }).ex === null).length, noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, left: todo.length, wait: this.wait || 0 };
   }

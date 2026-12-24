@@ -16,7 +16,7 @@ Onde fica cada coisa: `src/core` tem a lógica (sem Electron, testável), `src/m
 - **Busca**: a lista de atributos e os filtros são os do site de trade, baixados dele uma vez por dia.
 - **Leitura de tela**: marque a área de cada painel uma vez, em um print da tela inteira ou no jogo ao vivo. O atalho sempre lê o mesmo ponto.
 - **Base Finder** (sub-aba do Profit Finder), por enquanto só para botas, separadas em Str, Dex, Int, Str/Dex, Str/Int e Dex/Int: acha as botas mágicas mais baratas com 35% de velocidade e resistência tier 1 ou 2, mostra os prefixos, sufixos e bases mais procurados, o que está subindo e quanto custa, em média, craftar uma bota que vende. Dá para escolher o tipo de anúncio (compra imediata, pessoalmente ou qualquer).
-- **Ritual item por item**: cada item mostra o próprio valor; pilhas mostram também o preço por unidade. Os únicos são consultados no segundo toque do atalho (uma busca por único) ou já no primeiro, se a opção estiver ligada em Screen reading.
+- **Ritual value**: aperte o atalho com a janela do Ritual aberta; o app lê e abre uma aba com o valor de cada item, de onde veio o preço e o total. Os únicos são consultados na hora (uma busca por item diferente). Itens adiados e com encaixes também são lidos, e o que não for reconhecido aparece como tal, para você digitar o nome. Nada aparece por cima do jogo.
 - **Mais barato**: modo que acha o menor preço do mesmo item sem olhar atributos; dá para deixar fixo no Ctrl+D.
 - **Opções lembradas**: filtros ligados e desligados por tipo de item, tipo de anúncio e a última busca da aba Market search.
 - **Limite do trade**: o topo mostra quantas buscas ainda cabem no limite do site e avisa quando ele pede espera.

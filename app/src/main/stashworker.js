@@ -6,10 +6,10 @@ parentPort.on('message', ({ n, op, a }) => {
   try {
     let r = null;
     if (op === 'reset') T = [];
-    else if (op === 'icons') for (const i of a) { const t = S.template(i.id, i.px, i.pw, i.ph, i.w, i.h); if (t) T.push(t); }
+    else if (op === 'icons') for (const i of a) { const t = S.template(i.id, i.px, i.pw, i.ph, i.w, i.h, i.cur); if (t) T.push(t); }
     else if (op === 'count') r = T.length;
     else if (op === 'grid') r = S.findGrid(a.data, a.W, a.H, a.cols, a.rows, a.cell);
-    else if (op === 'read') r = S.read(a.data, a.W, a.H, a.g, T, { auto: a.auto });
+    else if (op === 'read') r = S.read(a.data, a.W, a.H, a.g, T, { auto: a.auto, ritual: a.ritual });
     else if (op === 'free') { const ok = new Set(a.ids); r = S.free(a.data, a.W, a.H, a.area, a.cell, T.filter(t => ok.has(t.id))); }
     parentPort.postMessage({ n, r });
   } catch (e) { parentPort.postMessage({ n, e: e.stack }); }

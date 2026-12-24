@@ -15,7 +15,7 @@ const { Store } = require('./store');
 const { LogTail, guess } = require('./logtail');
 const Scan = require('./scan');
 const { Stash } = require('./stash');
-let boots; const { Boots } = require('./boots'); const { Profit } = require('./profit');
+let boots, ritual; const { Boots } = require('./boots'); const { Profit } = require('./profit');
 const { Updater } = require('./updater');
 const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
@@ -36,7 +36,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 
 const DEFAULTS = {
   language: 'en', autoUpdate: true, uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
-  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, ritualUniques: false, bootsListing: 'securable', regions: {}, thanks: 'Thanks, good luck!',
+  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, bootsListing: 'securable', regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
 let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin, regionWin;
@@ -175,40 +175,34 @@ function marketList() {
 }
 const spark = s => { const n = 24, step = Math.max(1, s.length / n); return Array.from({ length: Math.min(n, s.length) }, (_, i) => s[Math.floor(i * step)].ex); };
 let exTimer = null;
-function exchangeChanged() { clearTimeout(exTimer); exTimer = setTimeout(() => { stash?.reprice(); all('market', {}); if (popup.isVisible() && state.model?.exchangeIds) send(popup, 'refresh', payload()); }, 400); }
+function exchangeChanged() { clearTimeout(exTimer); exTimer = setTimeout(() => { stash?.reprice(); ritual?.reprice(); all('market', {}); if (popup.isVisible() && state.model?.exchangeIds) send(popup, 'refresh', payload()); }, 400); }
 const syncMarket = () => { if (S.league) return exchange.sync(S.historyDays).catch(() => {}).then(exchangeChanged); };
 
 // ---------- leitura de tela
 let scanBusy = false, scanSince = 0;
 const gameDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-let lastRead = null, regionImg = null, regionRead = null;
+let lastRead = null, regionImg = null;
 async function scan(kind) {
   if (scanBusy) return; const again = lastRead?.kind === kind && scanWin.isVisible() && Date.now() - lastRead.at < 2 * 60e3 ? lastRead : null; lastRead = null; const region = S.regions[kind]; if (!region) return pickRegion(kind);
   scanBusy = true; const d = gameDisplay();
   try {
     hidePopup(); if (!again && scanWin.isVisible()) { scanWin.hide(); await new Promise(r => setTimeout(r, 60)); }
-    diag('leitura', kind); const img = again ? null : await Scan.capture(d, kind === 'ritual' ? { x: 0, y: 0, w: 1, h: 1 } : region); showScan(d, { kind, region, busy: true, labels: [] });
+    diag('leitura', kind); if (kind === 'ritual') { if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } const full = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); await readRitual(full, region); return; }
+    const img = again ? null : await Scan.capture(d, region); showScan(d, { kind, region, busy: true, labels: [] });
     let gone = false; const { labels, title } = await readArea(kind, img, region, again, labels => { if (!scanWin.isVisible()) { gone = true; return false; } send(scanWin, 'scan', { kind, region, busy: true, labels, rates: exchange.rates() }); return true; });
     if (gone || !scanWin.isVisible()) { lastRead = null; return; } // fechou a leitura: não reabre nem busca mais
     showScan(d, { kind, region, labels, title, rates: exchange.rates() }); scanSince = Date.now();
   } catch (e) { diag('leitura', kind, e.stack || e); showScan(d, { kind, region, labels: [], title: e.message }); scanSince = Date.now(); } finally { scanBusy = false; }
 }
-/** Lê uma área e devolve as etiquetas. `img`: a área recortada, ou a tela inteira no Ritual. */
+/** Ritual: nada por cima do jogo. Captura, abre a aba Ritual e já consulta os itens que só têm preço no site. */
+async function readRitual(img, region) {
+  showHome('ritual'); send(homeWin, 'ritual', { busy: true }); try { const v = await ritual.ritual(img, region, S.ritualCols); send(homeWin, 'ritual', v); ritual.market(true, 'missing'); send(homeWin, 'ritualRows', ritual.view()); return v; } catch (e) { diag('ritual', e.stack || e); send(homeWin, 'ritual', { error: e.message }); return null; }
+}
+/** Lê uma área e devolve as etiquetas. `img`: a área recortada. */
 async function readArea(kind, img, region, again, step) {
-  const labels = []; let title = '', todo = 0;
+  const labels = []; let title = '';
   if (kind === 'expedition') {
     const rows = await Scan.readRewards(img); for (const r of rows) { const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.length ? '' : tr('No rewards recognized in that area.');
-  } else if (kind === 'ritual') {
-    const r = again?.ritual || await stash.recognize(img, region, S.ritualCols); if (!again) diag('ritual', r.items.length, 'itens', r.unknown, 'desconhecidos'); const uniq = [];
-    for (const c of r.items) {
-      if (c.kind === 'unique') { const l = { box: c.box, text: c.item.n, name: c.item.n, unsure: !c.sure, cell: true }; const put = m => { l.ex = m ? m.ex : null; l.note = m ? (m.ex === null ? tr('none listed') : undefined) : '?'; }; put(stash.known(c.item)); labels.push(l); uniq.push({ item: c.item, put }); continue; }
-      const ps = c.same.map(i => i.x && exchange.price(i.x)?.ex).filter(Boolean); if (ps.length) labels.push({ box: c.box, text: c.item.n, qty: c.qty, each: Math.min(...ps), ex: Math.min(...ps) * c.qty, exMax: Math.max(...ps) * c.qty, unsure: !c.sure || !c.qtySure, cell: true });
-    }
-    const left = () => new Set(uniq.filter(u => !stash.known(u.item)).map(u => u.item)).size;
-    // únicos só têm preço no site: cada um gasta uma busca, então só com um segundo toque ou com a opção ligada
-    if (left() && (again || (step && S.ritualUniques))) for (const u of uniq) { if (!stash.known(u.item)) { if (step?.(labels) === false) break; try { await stash.ask(u.item); } catch (e) { if (e.code === 'RATE') { title = e.message; break; } diag('ritual', u.item.n, e.message); title = e.message; continue; } } u.put(stash.known(u.item)); }
-    todo = left(); if (todo) { lastRead = { kind, ritual: r, at: Date.now() }; title ||= tr('Press {0} again to look up the uniques. Uses {1} searches.', S.keys.ritual || tr('the hotkey'), todo); }
-    if (!labels.length) title = r.items.length ? tr('Only rares and bases here, which have no fixed price.') : tr('No items recognized. Check that the marked area covers the whole Ritual grid.');
   } else {
     const mods = again ? again.mods : (await Scan.readMods(img)).slice(0, 4); if (!mods.length) title = tr('No modifiers recognized in that area.');
     const fresh = state.item && Date.now() - state.at < 10 * 60e3 && ['rare', 'magic'].includes(state.item.rarity) ? state : null;
@@ -222,7 +216,7 @@ async function readArea(kind, img, region, again, step) {
     }
   }
   const best = Math.max(...labels.map(l => l.ex || 0)); labels.forEach(l => { l.best = best > 0 && l.ex === best; }); diag('leitura', kind, labels.length, 'etiquetas', title);
-  return { labels, title, todo };
+  return { labels, title };
 }
 function showScan(d, data) { scanWin.setBounds(d.bounds); send(scanWin, 'scan', data); if (!scanWin.isVisible()) scanWin.showInactive(); scanSince = Date.now(); syncEsc(); }
 function pickRegion(kind) {
@@ -269,7 +263,7 @@ function watchBuilds(on) {
 }
 async function marketPrice(it) {
   if (it.s !== 'U' && it.t) { const r = await trade.bulk(it.t, it.t === 'exalted' ? ['divine', 'chaos'] : it.t === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'stash'); const v = r.rows.map(x => toEx({ amount: x.unit, currency: x.currency }, rateOf)).filter(Boolean).sort((a, b) => a - b); while (v.length > 4 && v[0] < v[2] * 0.4) v.shift(); return { ex: v.length ? v[Math.min(2, v.length - 1)] : null, total: r.total }; }
-  const m = F.emptyModel({ rarity: it.s === 'U' ? 'unique' : 'any', name: it.s === 'U' ? it.n : null, baseRef: it.s === 'U' ? it.b : it.n, listing: S.listing }); const s = await trade.search(m, S.league, 'stash'), e = estimate(await trade.listings(s, 0, 10), m, rateOf); return { ex: e?.mid ?? null, total: s.total };
+  const m = F.emptyModel({ rarity: it.s === 'U' ? 'unique' : 'any', name: it.s === 'U' ? it.n : null, baseRef: it.s === 'U' ? it.b : it.n, listing: S.listing }); const s = await trade.search(m, S.league, 'stash'), rows = await trade.listings(s, 0, 10), e = estimate(rows, m, rateOf); const low = Math.min(...rows.filter(l => !l.gone).map(l => toEx(l.price, rateOf)).filter(Boolean)); return { ex: e?.mid ?? null, total: s.total, low: isFinite(low) ? low : null, url: s.url };
 }
 
 // ---------- atlas
@@ -301,7 +295,7 @@ function ipc() {
     if (patch.language && patch.language !== before.language) setTimeout(applyLang, 50);
     if (patch.uiScale) applyZoom();
     if (patch.keys) { const o = { ...before.keys }; for (const k of Object.values(o)) try { globalShortcut.unregister(k); } catch { /* inválido */ } keysOn = false; setKeys(gameActive); }
-    if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); exchange.setLeague(S.league); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket();
+    if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); ritual.reprice(true); exchange.setLeague(S.league); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket();
     if ('startup' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!S.startup, args: ['--hidden'], path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });
     if ('logPath' in patch || 'logOn' in patch) { if (S.logOn) log.start(S.logPath); else log.stop(); } all('settings', S); return { settings: S, logOk: !!log.timer };
   });
@@ -330,8 +324,9 @@ function ipc() {
   // marcação em cima de um print da tela inteira
   h('regionShot', async data => { let img; if (data) img = nativeImage.createFromBuffer(Buffer.from(data)); else { const r = await dialog.showOpenDialog(homeWin, { filters: [{ name: 'PNG, JPG', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'] }); if (!r.filePaths[0]) return null; img = nativeImage.createFromPath(r.filePaths[0]); }
     if (img.isEmpty()) throw new Error(tr("Couldn't open that image. Use PNG or JPG.")); regionImg = img; const { width: w, height: hh } = img.getSize(), ds = screen.getAllDisplays().map(d => [Math.round(d.size.width * d.scaleFactor), Math.round(d.size.height * d.scaleFactor)]); const fits = ds.some(([a, b]) => Math.abs(w / hh / (a / b) - 1) < 0.012), small = w > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; return { url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), w, h: hh, fits, screen: ds[0].join('×') }; });
-  h('regionTest', async (kind, r) => { if (!regionImg || !['expedition', 'ritual', 'well'].includes(kind)) throw new Error(tr('Open a screenshot first.')); const { width: w, height: hh } = regionImg.getSize(), out = await readArea(kind, kind === 'ritual' ? regionImg : regionImg.crop({ x: Math.round(r.x * w), y: Math.round(r.y * hh), width: Math.max(8, Math.round(r.w * w)), height: Math.max(8, Math.round(r.h * hh)) }), r, null); regionRead = lastRead; lastRead = null; if (kind === 'well' && out.labels.length) out.title = ''; return { ...out, rates: exchange.rates() }; });
-  h('regionUniques', async () => { const a = regionRead; if (a?.kind !== 'ritual') throw new Error(tr('Open a screenshot first.')); const out = await readArea('ritual', null, null, a, null); regionRead = lastRead; lastRead = null; return { ...out, rates: exchange.rates() }; });
+  h('regionTest', async (kind, r) => { if (!regionImg || !['expedition', 'well'].includes(kind)) throw new Error(tr('Open a screenshot first.')); const { width: w, height: hh } = regionImg.getSize(), out = await readArea(kind, regionImg.crop({ x: Math.round(r.x * w), y: Math.round(r.y * hh), width: Math.max(8, Math.round(r.w * w)), height: Math.max(8, Math.round(r.h * hh)) }), r, null); lastRead = null; if (kind === 'well' && out.labels.length) out.title = ''; return { ...out, rates: exchange.rates() }; });
+  // aba Ritual
+  h('ritual', () => ritual.shot()); h('ritualFrom', async r => { if (!regionImg) throw new Error(tr('Open a screenshot first.')); return !!(await readRitual(regionImg, r)); }); h('ritualSet', (id, p) => ritual.set(id, p)); h('ritualAdd', (id, k) => ritual.add(id, k)); h('ritualMarket', (on, only) => ritual.market(on, only));
   h('regionSet', (kind, r) => { const n = { ...S.regions }; if (r) n[kind] = { x: +r.x, y: +r.y, w: +r.w, h: +r.h }; else delete n[kind]; S.regions = n; saveSettings(); all('settings', S); return true; });
   h('pickRegion', kind => { homeWin.hide(); pickRegion(kind); return true; });
   h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } if (focusGame()) { if (r) setTimeout(() => scan(kind), 700); } else showHome(); return true; });
@@ -356,6 +351,7 @@ app.whenReady().then(async () => {
   learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch }); { const d = store.read('limite', {}); for (const k in trade.lim) trade.lim[k].load(d[k]); } trade.onUse = d => { store.later('limite', () => d); send(homeWin, 'use'); };
   exchange = new Exchange({ fetch: httpFetch, load: l => store.read('cambio-' + l), save: (l, d) => store.write('cambio-' + l, d), onChange: exchangeChanged }); if (S.league) exchange.setLeague(S.league);
   setLang(S.language); stash = new Stash({ dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
+  ritual = new Stash({ engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
   profit = new Profit({ inflate: b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))), settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
   boots = new Boots({ settings: () => S, builds: () => profit.stored(), read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'boots', d) });
   craft = new Craft({ read: () => store.read('oficina'), write: d => store.write('oficina', d), exchange, parse: parseItem, update: d => send(homeWin, 'craft', d) });
