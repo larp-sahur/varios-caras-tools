@@ -11,13 +11,13 @@ Onde fica cada coisa: `src/core` tem a lógica (sem Electron, testável), `src/m
 
 ## O que tem na 1.0
 
-- **Profit Finder**: procura quedas no câmbio, diferença entre moedas, bases e itens prontos abaixo do preço, e a margem de craft. Divide o capital respeitando reserva e teto por operação. O ranking separa as oportunidades em prioridade A, B e C, com investimento, venda ideal, venda rápida, lucro e ROI. O craft usa valor esperado com as falhas contadas como perda (chances em `src/data/odds.json`, geradas por `node tools/build-odds.js`). Também aponta itens subvalorizados e nichos, guarda suas operações e copia um relatório. A visão por categoria mostra 3 bases diferentes de cada tipo e o anúncio exato para comprar. Só roda quando você aperta um botão, e a varredura do site para ao sair da aba.
+- **Profit Finder**: só craft de itens. Mostra o que craftar, de qual base começar, custo médio contando as falhas, por quanto vende, quantos já estão à venda e o lucro. Você copia os códigos do Path of Building de streamers no poe.ninja e um botão acha os itens que eles têm em comum; sem builds, ele verifica itens comuns. As chances são estimativas. O app não consulta o poe.ninja: os dados de builds de lá são fechados para outros programas.
 - **Craft**: emulador de moedas, essências, ossos e reforja; chance por uso; simulador com etapas e rotas; inventário. Os pesos dos modificadores não são públicos: todo tier vale o mesmo, e cada peso pode ser mudado na tabela.
 - **Busca**: a lista de atributos e os filtros são os do site de trade, baixados dele uma vez por dia.
 - **Leitura de tela**: marque a área de cada painel uma vez, em um print da tela inteira ou no jogo ao vivo. O atalho sempre lê o mesmo ponto.
 - **Ritual item por item**: cada item mostra o próprio valor; pilhas mostram também o preço por unidade. Os únicos são consultados no segundo toque do atalho (uma busca por único) ou já no primeiro, se a opção estiver ligada em Screen reading.
 - **Mais barato**: modo que acha o menor preço do mesmo item sem olhar atributos; dá para deixar fixo no Ctrl+D.
-- **Opções lembradas**: filtros ligados e desligados por tipo de item, tipo de anúncio e a última busca da aba Search.
+- **Opções lembradas**: filtros ligados e desligados por tipo de item, tipo de anúncio e a última busca da aba Market search.
 - **Limite do trade**: o topo mostra quantas buscas ainda cabem no limite do site e avisa quando ele pede espera.
 - **Tooltips**: passe o mouse sobre qualquer item. Alt trava a caixa e Alt de novo solta. Com Shift apertado, passe o mouse nas palavras sublinhadas para ler o que significam.
 - **Ctrl+Shift+W** abre na wiki o item sob o mouse.
