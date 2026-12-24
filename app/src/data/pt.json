@@ -1290,7 +1290,6 @@
  "lightning": "raio",
  "Loading…": "Carregando…",
  "The button looks for three things on the trade site:": "O botão procura três coisas no site de trade:",
- "the cheapest magic boots with 35% movement speed and a tier 1 or 2 resistance;": "as botas mágicas mais baratas com 35% de velocidade e uma resistência de tier 1 ou 2;",
  "which boots and modifiers show up in expensive listings and not in cheap ones;": "quais botas e modificadores aparecem nos anúncios caros e não nos baratos;",
  "what it costs, on average, to turn one of those bases into boots people pay for.": "quanto custa, em média, transformar uma dessas bases em uma bota que vende.",
  "What is rising needs a second reading at least 12 hours later. Streamer builds, added in “What to craft”, give an early signal.": "O que está subindo precisa de uma segunda leitura pelo menos 12 horas depois. Builds de streamers, adicionadas em “O que craftar”, dão um sinal antecipado.",
@@ -1300,7 +1299,6 @@
  "{0} left the market since the last reading, average {1}": "{0} saíram do mercado desde a última leitura, média {1}",
  "{0} of the streamer builds use it, only {1} of the boots for sale have it": "{0} das builds de streamers usam, só {1} das botas à venda têm",
  "Cheapest good bases": "Bases boas mais baratas",
- "magic, 35% speed, tier 1 or 2 resistance": "mágica, 35% de velocidade, resistência tier 1 ou 2",
  "Resistance": "Resistência",
  "{0} for sale. The site opens sorted by price.": "{0} à venda. O site abre ordenado por preço.",
  "No boots like this for sale right now.": "Nenhuma bota assim à venda agora.",
@@ -1458,5 +1456,8 @@
  "Amount it is worth": "Quantidade que vale",
  "Convert": "Converter",
  "Swap the two currencies": "Inverter as duas currencies",
- "Swap": "Inverter"
+ "Swap": "Inverter",
+ "the cheapest magic boots with item level 82, 35% movement speed and a tier 1 or 2 resistance;": "as botas mágicas mais baratas com nível de item 82, 35% de velocidade e uma resistência de tier 1 ou 2;",
+ "magic, item level 82+, 35% speed, tier 1 or 2 resistance": "mágica, nível de item 82+, 35% de velocidade, resistência tier 1 ou 2",
+ "Among those costing about the same as the cheapest: highest item level, then best resistance tier": "Entre as que custam quase o mesmo que a mais barata: maior nível de item e, depois, melhor tier de resistência"
 }
