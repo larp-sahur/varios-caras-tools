@@ -54,6 +54,24 @@ class Trade {
 }
 
 const unmark = s => String(s).replace(/\[([^\]|]+)\|([^\]]+)\]/g, '$2').replace(/\[([^\]]+)\]/g, '$1');
+const MODK = ['enchantMods', 'runeMods', 'implicitMods', 'fracturedMods', 'explicitMods', 'mutatedMods', 'desecratedMods', 'craftedMods'];
+/** Linha de propriedade como o jogo mostra: [[texto, cor], ...]. Cores: 1 alterado, 4 fogo, 5 frio, 6 raio, 7 caos. */
+function propLine(p) {
+  const name = unmark(p.name || ''), v = (p.values || []).map(x => [unmark(x[0]), x[1] || 0]); if (!v.length) return [[name, -1]];
+  if (p.displayMode === 3 || /\{\d\}/.test(name)) return name.split(/(\{\d\})/).filter(Boolean).map(t => { const m = t.match(/^\{(\d)\}$/); return m ? v[+m[1]] || ['', 0] : [t, -1]; });
+  const vals = v.flatMap((x, i) => (i ? [[', ', -1], x] : [x])); return p.displayMode === 1 ? [...vals, [' ' + name, -1]] : [...(name ? [[name + ': ', -1]] : []), ...vals];
+}
+/** Tiers, nomes e faixas que formam uma linha de modificador, no formato novo (objeto) ou antigo (texto + hashes). */
+function modInfo(it, k, m, i) {
+  const key = k.replace('Mods', ''), ext = it.extended || {}, h = ext.hashes?.[key], hash = typeof m === 'object' ? (m.hash || '').replace(/^stat\./, '') : h?.[i]?.[0]; let src = typeof m === 'object' && m.mods?.some(x => x.tier || x.name) ? m.mods : null; if (!src) { const e = h?.find(x => x[0] === hash) || h?.[i]; src = (e?.[1] || []).map(j => ext.mods?.[key]?.[j]).filter(Boolean); if (!src.length && typeof m === 'object') src = m.mods || []; }
+  const rng = x => (x.magnitudes || []).filter(q => !q.hash || !hash || q.hash.replace(/^stat\./, '') === hash).map(q => [+q.min, +q.max]).filter(q => Number.isFinite(q[0]) && q[0] !== q[1]); return src.map(x => ({ tier: x.tier || '', name: x.name || '', lvl: x.level || null, range: rng(x) }));
+}
+/** Tudo que o site mostra no cartão do item. */
+function card(it, l) {
+  const mods = []; for (const k of MODK) for (const [i, m] of (it[k] || []).entries()) mods.push({ type: k.replace('Mods', ''), text: unmark(typeof m === 'string' ? m : m.description), id: typeof m === 'object' ? (m.hash || '').replace(/^stat\./, '') : it.extended?.hashes?.[k.replace('Mods', '')]?.[i]?.[0] || '', tiers: modInfo(it, k, m, i) }); const x = it.extended || {};
+  return { name: it.name || '', type: it.typeLine || it.baseType || '', base: it.baseType || '', rarity: String(it.rarity || it.frameTypeId || '').toLowerCase() || ['normal', 'magic', 'rare', 'unique', 'gem', 'currency'][it.frameType] || 'normal', icon: it.icon || null, w: it.w || 1, h: it.h || 1, ilvl: it.ilvl || 0, stack: it.stackSize || 0, props: (it.properties || []).map(propLine), extra: (it.additionalProperties || []).map(propLine), reqs: (it.requirements || []).map(propLine), skills: (it.grantedSkills || []).map(propLine), mods,
+    sockets: (it.sockets || []).length, socketed: (it.socketedItems || []).map(s => ({ n: s.typeLine || s.baseType || s.name || '', icon: s.icon || null })), flavour: (it.flavourText || []).map(unmark).join(' ').trim(), desc: unmark(it.descrText || it.secDescrText || ''), flags: [it.identified === false && 'Unidentified', it.corrupted && 'Corrupted', it.doubleCorrupted && 'Twice Corrupted', it.duplicated && 'Mirrored', it.sanctified && 'Sanctified', it.desecrated && 'Desecrated'].filter(Boolean), dps: x.dps || 0, pdps: x.pdps || 0, edps: x.edps || 0, note: it.note || '', league: it.league || '' };
+}
 function parseListing(r) {
   const it = r.item, l = r.listing, mods = [];
   for (const k of ['enchantMods', 'runeMods', 'implicitMods', 'fracturedMods', 'explicitMods', 'mutatedMods', 'desecratedMods', 'craftedMods']) for (const [i, m] of (it[k] || []).entries()) {
@@ -62,7 +80,7 @@ function parseListing(r) {
     const nums = (text.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
     mods.push({ type: k.replace('Mods', ''), text, id: typeof m === 'object' && m.hash ? m.hash.replace(/^stat\./, '') : old, value: nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null, tier: m.mods?.[0]?.tier || null });
   }
-  return { id: r.id, name: it.name || '', type: it.typeLine, rarity: it.rarity, ilvl: it.ilvl, corrupted: !!it.corrupted, quality: null, icon: it.icon, mods,
+  return { id: r.id, name: it.name || '', type: it.typeLine, rarity: it.rarity, ilvl: it.ilvl, corrupted: !!it.corrupted, quality: null, icon: it.icon, mods, card: card(it, l),
     ext: it.extended ? { dps: it.extended.dps, pdps: it.extended.pdps, edps: it.extended.edps, ar: it.extended.ar, ev: it.extended.ev, es: it.extended.es } : {},
     price: l.price ? { amount: l.price.amount, currency: l.price.currency } : null, instant: !!l.fee, fee: l.fee || 0, seller: l.account?.name || '?', char: l.account?.lastCharacterName || '',
     online: !!l.account?.online, afk: l.account?.online?.status === 'afk', at: Date.parse(l.indexed), whisper: l.whisper || null, gone: !!r.gone };
