@@ -5,7 +5,9 @@ const { nativeImage } = require('electron');
 const { tr } = require('../core/i18n'); const Scan = require('./scan'), G = require('../core/gamedata'); const { CELL, HEIGHTS } = require('../core/slots');
 const { Sales } = require('../core/sales');
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const VARIANT = /^(Runeforged|Runemastered|Refined) /;
+const VARIANT = /^(Runeforged|Runemastered|Refined) /, FORGED = /^(Runeforged|Runemastered) /;
+/** Itens de um mesmo ícone, sem as versões de runeforge: a arte é igual, só jogador faz (o Ritual nunca oferece) e elas custam mais. Separa antes de juntar por nome, porque o único tem o mesmo nome nas duas. */
+function plainItems(l) { const one = i => { const n = i.s === 'U' ? i.b : i.n; return FORGED.test(n || '') ? G.items.find(x => x.s === i.s && (i.s === 'U' ? x.n === i.n && !VARIANT.test(x.b || '') : x.n === n.replace(FORGED, ''))) || i : i; }; l = [...new Set(l.map(one))]; const plain = l.filter(i => !VARIANT.test(i.b || i.n)); return [...new Map((plain.length ? plain : l).map(i => [i.n, i])).values()]; }
 
 class Stash {
   constructor({ market, ...o }) { Object.assign(this, o); this.marketFn = market; this.img = null; this.rows = []; this.unknown = []; this.prices = new Map(); this.want = new Set(); this.run = 0; this.running = false; this.eng = o.engine || { calls: new Map(), n: 0, loaded: 0 }; /* o reconhecedor é um só para Stash e Ritual */ }
@@ -59,7 +61,7 @@ class Stash {
   add(uid, key) { const u = this.unknown.find(x => x.id === uid); if (!u || !G.items[key]) return this.view(); this.unknown = this.unknown.filter(x => x !== u); const o = this.rows.find(y => y.key === key), b = { x: u.x, y: u.y, w: u.w, h: u.h }; if (o?.boxes) { o.boxes.push(b); o.qty++; } else this.rows.push({ id: uid, boxes: [b], options: [key], key, sure: true, shared: false, qty: 1, qtySure: true, on: true }); return this.view(); }
   #options(f, icons) {
     const top = f.alt[0].s, list = []; let shared = false;
-    f.alt.filter(a => a.s > top - 0.07).forEach((a, k) => { let v = [...new Map((icons.get(a.id) || []).map(i => [i.n, i])).values()]; const plain = v.filter(i => !VARIANT.test(i.b || i.n)); if (plain.length) v = plain; v.sort((x, y) => this.#vol(y) - this.#vol(x) || x.n.length - y.n.length); if (k === 0) shared = v.filter(i => i.x || i.s === 'U').length > 1; for (const i of v) if (!list.includes(i)) list.push(i); }); return { list: list.slice(0, 12), shared };
+    f.alt.filter(a => a.s > top - 0.07).forEach((a, k) => { const v = plainItems(icons.get(a.id) || []); v.sort((x, y) => this.#vol(y) - this.#vol(x) || x.n.length - y.n.length); if (k === 0) shared = v.filter(i => i.x || i.s === 'U').length > 1; for (const i of v) if (!list.includes(i)) list.push(i); }); return { list: list.slice(0, 12), shared };
   }
   #vol(i) { return i.x ? this.exchange.price(i.x)?.traded || (i.n === 'Exalted Orb' ? 1e12 : 0) : 0; }
   #kind(r) { const i = G.items[r.key]; return i.s === 'U' ? 'unique' : i.x || i.t ? 'currency' : 'gear'; }
@@ -109,4 +111,4 @@ function digitImage(p, [x0, y0, w, h], thr) {
   const tall = comps.filter(c => { const hh = c.y1 - c.y0 + 1, ww = c.x1 - c.x0 + 1; return hh > TH * 0.38 && hh < TH * 0.93 && ww < hh * 1.15 && c.n > hh * 3; }).sort((a, b) => a.x0 - b.x0); if (!tall.length || tall[0].x0 > TW * 0.42) return null; const keep = [tall[0]], H0 = tall[0].y1 - tall[0].y0; for (const c of tall.slice(1)) { const l = keep.at(-1); if (c.x0 - l.x1 < H0 * 0.45 && Math.abs(c.y1 - l.y1) < H0 * 0.2 && Math.abs(c.y0 - l.y0) < H0 * 0.25) keep.push(c); }
   const x1 = keep.at(-1).x1, a = keep[0].x0, PW = x1 - a + 41, PH = TH + 40, out = Buffer.alloc(PW * PH * 4, 255), ids = new Set(keep.map(c => c.id)); for (let j = 0; j < TH; j++) for (let i = a; i <= x1; i++) if (ids.has(lab[j * TW + i])) { const o = ((j + 20) * PW + i - a + 20) * 4; out[o] = out[o + 1] = out[o + 2] = 0; } return nativeImage.createFromBitmap(out, { width: PW, height: PH }).toPNG();
 }
-module.exports = { Stash, digitImage };
+module.exports = { plainItems, Stash, digitImage };
