@@ -3,7 +3,7 @@
 Os dados de itens, modificadores e textos do cliente (`src/data`) e as amostras de teste vêm de:
 
 - **Exiled Exchange 2**, https://github.com/Kvan7/Exiled-Exchange-2, MIT, derivado do **Awakened PoE Trade**.
-- **Path of Building 2**, https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, MIT, Copyright (c) 2016 David Gowor. Modificadores, essências e bases da aba Craft (`src/data/craft.json`).
+- **Path of Building 2**, https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, MIT, Copyright (c) 2016 David Gowor. Modificadores, essências e bases da aba Craft (`src/data/craft.json`), e textos de palavras-chave, únicos, gemas e runas (`src/data/info.json`).
 - **Price of Exile**, https://github.com/ArtemNA/price-of-exile, MIT. O método de preço do câmbio (mediana ponderada por hora) segue a ideia deste projeto.
 
 ## Texto da licença MIT desses projetos

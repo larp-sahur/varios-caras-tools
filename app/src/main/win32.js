@@ -10,6 +10,7 @@ if (process.platform === 'win32') {
     foregroundTitle: n.foreground, focus: n.focus,
     copy: () => combo(VK.C), paste: () => combo(VK.V),
     enter: async () => { n.key(VK.ENTER, 0); await wait(12); n.key(VK.ENTER, 1); },
+    altDown: () => n.held(0x12),
     mouseDown: () => n.held(1) || n.held(2),
   };
 }

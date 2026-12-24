@@ -98,10 +98,12 @@ function setKeys(on) {
   for (const [a, k] of Object.entries(S.keys)) if (k) { let ok = false; try { ok = globalShortcut.register(k, ACTIONS[a]); } catch { ok = false; } if (!ok) keyErrors[a] = true; }
   if (Object.keys(keyErrors).length) diag('atalhos recusados', Object.keys(keyErrors).join()); send(homeWin, 'keyErrors', keyErrors);
 }
+let altWas = false;
 function pollGame() {
   if (!win32) return;
   const t = win32.foregroundTitle(), was = gameActive; gameActive = t === GAME; if (gameActive !== was) diag(gameActive ? 'jogo em foco' : 'jogo sem foco');
   setKeys(gameActive || popup.isFocused());
+  const alt = popup.isVisible() && win32.altDown(); if (alt !== altWas) { altWas = alt; send(popup, 'alt', alt); }
   if (popup.isVisible() && !pinned && Date.now() - popupSince > 350 && win32.mouseDown()) { const c = screen.getCursorScreenPoint(), b = popup.getBounds(); if (c.x < b.x || c.y < b.y || c.x > b.x + b.width || c.y > b.y + b.height) hidePopup(); }
   if (scanWin.isVisible() && Date.now() - scanSince > 600 && win32.mouseDown()) hideScan();
   syncEsc(); syncTrades();
@@ -297,7 +299,7 @@ function ipc() {
   h('clearEvals', () => { evals = []; store.write('avaliacoes', evals); return evals; });
   h('forget', () => { learner = new Learner(); store.write('aprendizado', learner.dump()); return 0; });
   h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
-  h('update', () => updater.view()); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', on => stash.market(on)); h('stashClear', () => stash.clear());
+  h('update', () => updater.view()); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', on => stash.market(on)); h('stashClear', () => stash.clear());
   h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
   h('scan', kind => scan(kind)); h('pickRegion', kind => { homeWin.hide(); pickRegion(kind); return true; });
   h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } focusGame() || showHome(); return true; });

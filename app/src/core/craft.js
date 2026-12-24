@@ -46,6 +46,8 @@ const OMENS = [O('Sinistral Exaltation', ['exalt'], { side: 'P' }), O('Dextral E
 const omensFor = m => { const op = m.op === 'ess' ? (m.rare ? 'essr' : 'ess') : m.op; return OMENS.filter(o => o.ops.includes(op)).map(o => o.n); };
 const flags = (m, names) => { const ok = omensFor(m); return Object.assign({}, ...OMENS.filter(o => (names || []).includes(o.n) && ok.includes(o.n)).map(o => o.f)); };
 const essMod = (it, m) => { const b = BASE.get(it.base), e = D.essences.find(x => x[0] === m.name); return (e?.[2][ECLASS[b.type] || b.type] || []).map(i => M[i]).filter(x => x.side); };
+/** Texto da essência por classe, juntando classes com o mesmo efeito. */
+function essenceText(n) { const e = D.essences.find(x => x[0] === n), by = new Map(); for (const [cls, l] of Object.entries(e?.[2] || {})) { const t = l.map(i => M[i].text).join('\n'); if (!by.has(t)) by.set(t, []); by.get(t).push(cls.replace(/([a-z])([A-Z])/g, '$1 $2')); } return [...by].map(([t, c]) => [c.join(', '), t]); }
 const canFrac = it => it.mods.filter(x => !x.des && !x.fr);
 
 /** Por que o método não serve agora, ou null. */
@@ -131,4 +133,4 @@ function table(it) {
 /** Clique num tier: põe, troca ou tira. */
 function toggle(it0, i, R = Math.random) { const it = clone(it0), m = M[i], k = it.mods.findIndex(x => x.i === i); if (k >= 0) { it.mods.splice(k, 1); return it; } const same = it.mods.findIndex(x => M[x.i].g === m.g); if (same >= 0) it.mods.splice(same, 1); const side = m.side || 'S'; if (it.rarity === 'normal') it.rarity = 'magic'; if (open(it, side) < 1 && it.rarity === 'magic' && !['Flask', 'Charm'].includes(BASE.get(it.base).type)) it.rarity = 'rare'; if (open(it, side) < 1) return null; it.mods.push(roll(m, R, { side, ...(m.kind === 'd' ? { des: true } : m.kind === 'b' ? { fr: true } : {}) })); return it; }
 const markNames = it => MARK[kindOf(BASE.get(it.base))] || [];
-module.exports = { M, BASE, METHODS, BY, OMENS, omensFor, flags, make, clone, pool, adds, why, apply, exact, met, trial, junk, view, text, fromParsed, table, toggle, setWeights, tierOf, roll, chooser, kindOf, markNames };
+module.exports = { M, BASE, METHODS, BY, OMENS, omensFor, flags, make, clone, pool, adds, why, apply, exact, met, trial, junk, view, text, fromParsed, table, toggle, setWeights, tierOf, roll, chooser, essenceText, kindOf, markNames };

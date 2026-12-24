@@ -14,6 +14,7 @@ Onde fica cada coisa: `src/core` tem a lógica (sem Electron, testável), `src/m
 - **Profit Finder**: procura quedas no câmbio, diferença entre moedas, bases e itens prontos abaixo do preço, e a margem de craft. Divide o capital respeitando reserva e teto por operação.
 - **Craft**: emulador de moedas, essências, ossos e reforja; chance por uso; simulador com etapas e rotas; inventário. Os pesos dos modificadores não são públicos: todo tier vale o mesmo, e cada peso pode ser mudado na tabela.
 - **Busca**: a lista de atributos e os filtros são os do site de trade, baixados dele uma vez por dia.
+- **Tooltips**: passe o mouse sobre qualquer item. Segure Alt para travar a caixa e ler as palavras sublinhadas.
 - **Ctrl+Shift+W** abre na wiki o item sob o mouse.
 
 ## Atualizações
