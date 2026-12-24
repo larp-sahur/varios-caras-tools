@@ -99,12 +99,13 @@ function setKeys(on) {
   for (const [a, k] of Object.entries(S.keys)) if (k) { let ok = false; try { ok = globalShortcut.register(k, ACTIONS[a]); } catch { ok = false; } if (!ok) keyErrors[a] = true; }
   if (Object.keys(keyErrors).length) diag('atalhos recusados', Object.keys(keyErrors).join()); send(homeWin, 'keyErrors', keyErrors);
 }
-let altWas = false;
+let altWas = false, shiftWas = false;
 function pollGame() {
   if (!win32) return;
   const t = win32.foregroundTitle(), was = gameActive; gameActive = t === GAME; if (gameActive !== was) diag(gameActive ? 'jogo em foco' : 'jogo sem foco');
   setKeys(gameActive || popup.isFocused());
   const alt = popup.isVisible() && win32.altDown(); if (alt !== altWas) { altWas = alt; send(popup, 'alt', alt); }
+  const shift = popup.isVisible() && win32.shiftDown(); if (shift !== shiftWas) { shiftWas = shift; send(popup, 'shift', shift); }
   if (popup.isVisible() && !pinned && Date.now() - popupSince > 350 && win32.mouseDown()) { const c = screen.getCursorScreenPoint(), b = popup.getBounds(); if (c.x < b.x || c.y < b.y || c.x > b.x + b.width || c.y > b.y + b.height) hidePopup(); }
   if (scanWin.isVisible() && Date.now() - scanSince > 600 && win32.mouseDown()) hideScan();
   syncEsc(); syncTrades();

@@ -85,8 +85,8 @@ function itemBody(c, hit) {
     block(c.ilvl > 0 && h('div', null, h('span', { class: 'pl' }, tr('Item Level') + ': '), c.ilvl), c.reqs.length > 0 && h('div', null, h('span', { class: 'pl' }, tr('Requires') + ' '), c.reqs.map((q, i) => [i ? h('span', { class: 'pl' }, ', ') : null, segs(q.map(([t, k]) => [t.replace(/: $/, ' '), k]))])), c.sockets > 0 && h('div', null, h('span', { class: 'pl' }, tr('Sockets') + ': '), c.sockets, c.socketed.length > 0 && h('span', { class: 'pl' }, ` (${c.socketed.map(s => s.n).join(', ')})`))),
     block(c.skills.map(p => h('div', null, segs(p)))), block(top.map(mod)), block(rest.map(mod)), block(c.flags.map(f => h('div', { class: f === 'Mirrored' ? 'r-magic' : f === 'Sanctified' ? 'r-rare' : 'bad' }, FLAGN[f] || f))), c.desc && h('div', { class: 'cb pl', style: 'white-space:pre-line' }, kwText(c.desc, c.kw)), c.flavour && h('div', { class: 'cb r-unique' }, c.flavour));
 }
-/* ---- tooltips: itens em qualquer tela, palavras-chave dentro delas e trava com Alt */
-const TIPS = new WeakMap(), INFO = new Map(); let KW = null, KWD = null, KRE = null, alt = false, tips = [], src = null, wait = 0;
+/* ---- tooltips: itens em qualquer tela, palavras-chave dentro delas e trava com Alt (liga/desliga); Shift explica as palavras sublinhadas */
+const TIPS = new WeakMap(), INFO = new Map(); let KW = null, KWD = null, KRE = null, alt = false, shift = false, over = null, tips = [], src = null, wait = 0;
 const kwLoad = () => (KW ??= api.call('keywords').then(d => { d.terms = new Map(); const add = (t, id) => { if (t.length > 3 && d.kw[id] && !d.terms.has(t)) d.terms.set(t, id); }; for (const id in d.kw) add(d.kw[id][0], id); for (const t in d.alias) add(t, d.alias[t]); const esc = [...d.terms.keys()].sort((a, b) => b.length - a.length).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); KRE = new RegExp(`(?<!\\w)(?:${esc.join('|')})(?!\\w)`, 'g'); KWD = d; }).catch(() => { KW = null; }));
 /** Texto com as palavras-chave marcadas. `own` = palavras que o site marcou neste item. */
 function kwText(text, own) {
@@ -94,14 +94,14 @@ function kwText(text, own) {
   const plain = t => { const o = []; let p = 0; const mine = own && Object.keys(own).find(w => d.kw[own[w]] && !d.terms.has(w) && t.includes(w)); if (mine) { const at = t.indexOf(mine); return [...plain(t.slice(0, at)), span(mine, own[mine]), ...plain(t.slice(at + mine.length))]; } for (const m of t.matchAll(KRE)) { o.push(t.slice(p, m.index), span(m[0], d.terms.get(m[0]))); p = m.index + m[0].length; } o.push(t.slice(p)); return o.filter(Boolean); };
   const out = []; let k = 0; for (const m of text.matchAll(/\[([^\]|]+)(?:\|([^\]]+))?\]/g)) { out.push(...plain(text.slice(k, m.index)), span(m[2] || d.kw[m[1]]?.[0] || m[1], m[1])); k = m.index + m[0].length; } out.push(...plain(text.slice(k))); return out;
 }
-const lockHint = () => h('div', { class: 'tl' }, h('span', { class: 'l0' }, tr('Hold Alt to lock and read the underlined words')), h('span', { class: 'l1' }, tr('Locked. Release Alt to close')));
+const lockHint = () => h('div', { class: 'tl' }, h('span', { class: 'l0' }, tr('Alt: lock this box')), h('span', { class: 'l1' }, tr('Locked. Alt: unlock. Shift: explain words')));
 /** Coloca a caixa perto do alvo, sempre dentro da janela, em qualquer zoom. */
 function placeTip(t, el) {
   document.body.append(t); const r = el.getBoundingClientRect(), b = t.getBoundingClientRect(), k = b.width / t.offsetWidth || 1, W = document.documentElement.getBoundingClientRect().width, H = innerHeight, right = r.right + b.width + 10 < W, left = r.left - b.width - 10 > 0; let x, y;
   if (r.width < W * 0.45 && (right || left)) { x = right ? r.right + 8 : r.left - b.width - 8; y = r.top - 10; } else if (left) { x = r.left - b.width - 8; y = r.top - 20; } else { x = r.left + 12; y = r.bottom + 6 + b.height < H ? r.bottom + 6 : r.top - b.height - 6; }
   t.style.left = Math.max(6, Math.min(W - b.width - 6, x)) / k + 'px'; t.style.top = Math.max(6, Math.min(H - b.height - 6, y)) / k + 'px'; if (alt) t.classList.add('locked');
 }
-function closeTips(from = 0) { for (const t of tips.splice(from)) t.remove(); if (!from) { src = null; clearTimeout(wait); } }
+function closeTips(from = 0) { for (const t of tips.splice(from)) t.remove(); if (!from) { alt = false; src = null; clearTimeout(wait); } }
 async function openItemTip(el, t) {
   await kwLoad(); let d = t.card ? { card: t.card } : INFO.get(t.n); if (!d) { try { d = await api.call('itemInfo', t.n); } catch { d = null; } INFO.set(t.n, d || {}); } if (src !== el || !el.isConnected) return; const card = d?.card; if (!card && !t.note?.length) return;
   const box = h('div', { class: 'cardx tip' }, card && h('div', { class: 'cim' }, itemImg({ icon: card.icon, n: card.type, c: t.c, quiet: 1 }, 56)), card && itemBody(card, t.hit), d?.ex != null && h('div', { class: 'cb' }, tr('Exchange price') + ' ', money(d.ex, d.rates)), t.note?.length ? h('div', { class: 'cb bad' }, t.note.map(x => h('div', null, x))) : null, lockHint()); tips = [box]; placeTip(box, el);
@@ -110,12 +110,18 @@ function openKw(el) { const id = el.dataset.kw, d = KWD?.kw[id]; if (!d) return;
 /** Item sob o mouse: o próprio ícone ou a linha/botão que tem um só ícone. */
 function tipOf(t) { for (let x = t.closest('tr,button,.row,.ii,.cfh'); x; x = x.parentElement?.closest('tr,button,.row,.cfh')) { const all = x.matches('.ii') ? [x] : [...x.querySelectorAll('.ii')].filter(i => TIPS.has(i)); if (all.length > 1) return null; if (all.length && TIPS.has(all[0])) return [x, TIPS.get(all[0])]; } return null; }
 document.addEventListener('mouseover', e => {
-  if (!(e.target instanceof Element)) return; const k = e.target.closest('.kw'); if (k) { clearTimeout(wait); return openKw(k); } if (tips.some(t => t.contains(e.target)) || (alt && tips.length)) return;
+  if (!(e.target instanceof Element)) return; const k = over = e.target.closest('.kw'); if (k && (shift || matchMedia('(hover:none)').matches)) return hoverKw(k); if (tips.some(t => t.contains(e.target)) || (alt && tips.length)) return;
   const f = tipOf(e.target); if (!f) return closeTips(); if (f[0] === src) return; closeTips(); src = f[0]; wait = setTimeout(() => openItemTip(f[0], f[1]), 110);
 });
 document.addEventListener('mouseleave', () => { if (!alt) closeTips(); });
-function setAlt(v) { if (v === alt) return; alt = v; if (v) for (const t of tips) t.classList.add('locked'); else closeTips(); }
-addEventListener('keydown', e => { if (e.key === 'Alt') { e.preventDefault(); setAlt(true); } }); addEventListener('keyup', e => { if (e.key === 'Alt') { e.preventDefault(); setAlt(false); } }); addEventListener('blur', () => setAlt(false)); api.on('alt', setAlt);
+/** Alt liga e desliga a trava da caixa aberta. */
+function toggleLock() { if (!tips.length) return; if (alt) return closeTips(); alt = true; for (const t of tips) t.classList.add('locked'); }
+/** As explicações das palavras sublinhadas só existem enquanto Shift está apertado. */
+function setShift(v) { if (v === shift) return; shift = v; if (v) { if (over?.isConnected) hoverKw(over); return; } const k = tips.findIndex(t => t.classList.contains('kwt')); if (k > 0 || (k === 0 && !alt)) closeTips(k); }
+const hoverKw = k => { if (alt && !tips.some(t => t.contains(k))) return; clearTimeout(wait); openKw(k); };
+addEventListener('keydown', e => { if (e.key === 'Shift') setShift(true); if (e.key === 'Escape' && alt) closeTips(); if (e.key === 'Alt') { e.preventDefault(); if (!e.repeat && !e.ctrlKey) toggleLock(); } }); addEventListener('keyup', e => { if (e.key === 'Shift') setShift(false); if (e.key === 'Alt') e.preventDefault(); }); addEventListener('blur', () => { setShift(false); if (alt) closeTips(); });
+// sobre o jogo a janela não tem foco: o processo principal avisa. Com foco, as teclas acima já cuidam disso.
+api.on('alt', v => { if (v && !document.hasFocus()) toggleLock(); }); api.on('shift', v => { if (!document.hasFocus()) setShift(v); });
 document.addEventListener('scroll', e => { if (!tips.some(t => t.contains(e.target))) closeTips(); }, true); document.addEventListener('mousedown', e => { if (!tips.some(t => t.contains(e.target))) closeTips(); }, true);
 kwLoad();
 const clsOf = l => l.card?.props?.[0]?.[0]?.[0] || '';

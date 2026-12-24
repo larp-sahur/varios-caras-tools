@@ -995,8 +995,6 @@
  "Full items": "Itens completos",
  "Compact": "Compacto",
  "Always chaos": "Sempre chaos",
- "Hold Alt to lock and read the underlined words": "Segure Alt para travar e ler as palavras sublinhadas",
- "Locked. Release Alt to close": "Travada. Solte Alt para fechar",
  "Exchange price": "Preço no câmbio",
  "No effect data for this item yet.": "Ainda não há dados do efeito deste item.",
  "Minimum modifier level": "Nível mínimo do modificador",
@@ -1073,5 +1071,8 @@
  "Look up": "Buscar",
  "One search on the trade site": "Uma busca no site de trade",
  "Press {0} again to look up prices. Uses {1} searches.": "Aperte {0} de novo para buscar os preços. Gasta {1} buscas.",
- "the hotkey": "o atalho"
+ "the hotkey": "o atalho",
+ "Alt: lock this box": "Alt: travar esta caixa",
+ "Locked. Alt: unlock. Shift: explain words": "Travada. Alt: soltar. Shift: explicar palavras",
+ "Hold Shift over an underlined word to read what it means": "Segure Shift sobre uma palavra sublinhada para ler o que significa"
 }

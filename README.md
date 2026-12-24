@@ -1,6 +1,6 @@
 # Vários Caras Tools
 
-Overlay for Path of Exile 2 on Windows: price checks, item search with the trade site's filters, market history, full item cards, Profit Finder, crafting emulator and simulator, stash value from a screenshot, Atlas loot, and item tooltips you can lock with Alt to read what each keyword means. English, with Portuguese as an option.
+Overlay for Path of Exile 2 on Windows: price checks, item search with the trade site's filters, market history, full item cards, Profit Finder, crafting emulator and simulator, stash value from a screenshot, Atlas loot, and item tooltips you can lock with Alt, with keyword explanations while you hold Shift. English, with Portuguese as an option.
 
 ## Download
 
