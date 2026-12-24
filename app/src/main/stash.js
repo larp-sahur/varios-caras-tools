@@ -7,7 +7,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const VARIANT = /^(Runeforged|Runemastered|Refined) /;
 
 class Stash {
-  constructor({ market, ...o }) { Object.assign(this, o); this.marketFn = market; this.img = null; this.rows = []; this.unknown = []; this.prices = new Map(); this.run = 0; this.running = false; this.calls = new Map(); this.n = 0; this.loaded = 0; }
+  constructor({ market, ...o }) { Object.assign(this, o); this.marketFn = market; this.img = null; this.rows = []; this.unknown = []; this.prices = new Map(); this.want = new Set(); this.run = 0; this.running = false; this.calls = new Map(); this.n = 0; this.loaded = 0; }
   #call(op, a, move) {
     if (!this.w) { this.w = new Worker(path.join(__dirname, 'stashworker.js')); this.w.on('message', m => { const c = this.calls.get(m.n); this.calls.delete(m.n); if (m.e) { this.diag('stash', m.e); c[1](new Error(tr("Couldn't read the image."))); } else c[0](m.r); }); this.w.on('error', e => { this.diag('stash', e.stack); for (const c of this.calls.values()) c[1](e); this.calls.clear(); this.w = null; this.loaded = 0; }); this.w.unref(); }
     return new Promise((ok, no) => { const n = ++this.n; this.calls.set(n, [ok, no]); this.w.postMessage({ n, op, a }, move || []); });
@@ -37,7 +37,7 @@ class Stash {
     this.rows = r.found.map(f => { const o = this.#options(f, icons); const it = o.list[0]; return { id: ++id, box: { x: f.x / W, y: f.y / H, w: f.px * f.w / W, h: f.px * f.h / H }, options: o.list.map(i => G.items.indexOf(i)), key: G.items.indexOf(it), sure: f.sure && !o.shared, shared: o.shared, score: f.s, qty: 1, qtySure: true, on: true, f }; });
     this.note = null; await this.#counts(p, this.rows.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows.forEach(x => delete x.f); this.unknown = r.unknown;
     const s = this.settings().stash; this.save({ type, cols, rows, rects: moved || r.found.length > 2 ? { ...s.rects, [`${type}:${cols}x${rows}:${W}x${H}`]: rect } : s.rects }); this.diag('stash', type, this.rows.length, 'itens', this.unknown.length, 'desconhecidos');
-    if (this.rows.length) this.market(true); return { ...this.view(), rect };
+    return { ...this.view(), rect };
   }
   #options(f, icons) {
     const top = f.alt[0].s, list = []; let shared = false;
@@ -56,23 +56,23 @@ class Stash {
   #price(r) { const it = G.items[r.key], ex = it.x ? this.exchange.price(it.x)?.ex ?? null : null, m = this.prices.get(this.settings().league + '|' + it.n + '|' + (it.b || '')); return { ex, market: m && Date.now() - m.at < 30 * 60e3 ? m : null }; }
   view() {
     const rate = this.exchange.rates(), rows = this.rows.map(r => { const it = G.items[r.key], p = this.#price(r), kind = this.#kind(r), unit = p.ex ?? p.market?.ex ?? null; return { ...r, kind, n: it.n, p: it.p, base: it.s === 'U' ? it.b : null, icon: G.iconUrl(it), options: r.options.map(k => ({ k, n: G.items[k].n, p: G.items[k].p })), ex: p.ex, market: p.market?.ex ?? null, checked: !!p.market, marketable: kind !== 'gear' && (kind === 'unique' || !!it.t), listings: p.market?.total, value: unit === null ? null : unit * r.qty }; });
-    const sum = f => rows.filter(r => r.on).reduce((a, r) => a + (f(r) ?? 0) * r.qty, 0); const todo = this.#todo();
-    return { rows, note: this.note || null, unknown: this.unknown, rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, left: todo.length, wait: this.wait || 0 };
+    const sum = f => rows.filter(r => r.on).reduce((a, r) => a + (f(r) ?? 0) * r.qty, 0); const todo = this.#todo().filter(k => !this.running || this.want.has(k));
+    return { rows, note: this.note || null, unknown: this.unknown, rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), missing: this.#todo().filter(k => this.#price({ key: k }).ex === null).length, noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, left: todo.length, wait: this.wait || 0 };
   }
   #todo() { const m = new Map(); for (const r of this.rows) { const it = G.items[r.key], k = this.#kind(r); if (!r.on || k === 'gear' || (k === 'currency' && !it.t)) continue; const p = this.#price(r); if (!p.market) { const v = (p.ex ?? 1e9) * r.qty; m.set(r.key, Math.max(m.get(r.key) || 0, v)); } } return [...m].sort((a, b) => b[1] - a[1]).map(x => x[0]); }
-  /** Consulta o site item a item, sempre deixando vaga para as buscas do usuário. */
-  market(on) {
-    if (!on) { this.run++; this.running = false; this.wait = 0; return this.view(); } if (this.running) return this.view(); const id = ++this.run; this.running = true;
+  /** Só a pedido: consulta o site item a item, deixando vaga para as buscas do usuário. `only`: 'missing' (sem preço no câmbio), o id de uma linha, ou tudo. */
+  market(on, only) {
+    if (!on) { this.want.clear(); this.run++; this.running = false; this.wait = 0; return this.view(); } const row = this.rows.find(r => r.id === only); for (const k of row ? [row.key] : this.#todo()) if (row || only !== 'missing' || this.#price({ key: k }).ex === null) this.want.add(k); if (this.running || !this.want.size) return this.view(); const id = ++this.run; this.running = true;
     (async () => {
       let bad = 0; const failed = new Set();
       while (id === this.run) {
-        const k = this.#todo().find(x => !failed.has(x)); if (k === undefined) break; const it = G.items[k], lims = it.s !== 'U' && it.t ? [this.trade.lim.exchange] : [this.trade.lim.search, this.trade.lim.fetch]; const ms = Math.max(...lims.map(l => l.waitMs(2))); if (ms > 0) { this.wait = Math.ceil(ms / 1000); this.update(this.view()); await wait(Math.min(ms, 1000)); continue; } this.wait = 0;
+        const k = this.#todo().find(x => this.want.has(x) && !failed.has(x)); if (k === undefined) break; const it = G.items[k], lims = it.s !== 'U' && it.t ? [this.trade.lim.exchange] : [this.trade.lim.search, this.trade.lim.fetch]; const ms = Math.max(...lims.map(l => l.waitMs(2))); if (ms > 0) { this.wait = Math.ceil(ms / 1000); this.update(this.view()); await wait(Math.min(ms, 1000)); continue; } this.wait = 0;
         const league = this.settings().league; try { const v = await this.marketFn(it); this.prices.set(league + '|' + it.n + '|' + (it.b || ''), { ...v, at: Date.now() }); bad = 0; } catch (e) { if (e.code === 'RATE') { await wait(1500); continue; } failed.add(k); this.error = e.message; if (++bad >= 3) break; } if (id === this.run) this.update(this.view());
       }
-      if (id === this.run) { this.running = false; this.wait = 0; this.update({ ...this.view(), error: bad >= 3 ? this.error : null }); }
+      if (id === this.run) { this.running = false; this.want.clear(); this.wait = 0; this.update({ ...this.view(), error: bad >= 3 ? this.error : null }); }
     })().catch(e => this.diag('stash', e.stack)); return this.view();
   }
-  set(id, p) { const r = this.rows.find(x => x.id === id); if (r) { if (p.remove) this.rows.splice(this.rows.indexOf(r), 1); if (p.key !== undefined && G.items[p.key]) { r.key = p.key; if (!r.options.includes(p.key)) r.options.unshift(p.key); r.sure = true; r.shared = false; } if (p.qty !== undefined) { r.qty = Math.max(0, Math.min(1e6, Math.floor(+p.qty) || 0)); r.qtySure = true; } if (p.on !== undefined) r.on = !!p.on; } if (p.key !== undefined && !this.running && this.rows.length) return this.market(true); return this.view(); }
+  set(id, p) { const r = this.rows.find(x => x.id === id); if (r) { if (p.remove) this.rows.splice(this.rows.indexOf(r), 1); if (p.key !== undefined && G.items[p.key]) { r.key = p.key; if (!r.options.includes(p.key)) r.options.unshift(p.key); r.sure = true; r.shared = false; } if (p.qty !== undefined) { r.qty = Math.max(0, Math.min(1e6, Math.floor(+p.qty) || 0)); r.qtySure = true; } if (p.on !== undefined) r.on = !!p.on; } return this.view(); }
   reprice(stop) { if (stop) this.market(false); if (this.rows.length) this.update(this.view()); }
   clear() { this.market(false); this.rows = []; this.unknown = []; this.img = this.px = null; return true; }
 }

@@ -8,12 +8,13 @@ class Trade {
   constructor({ fetch, now, sleep }) {
     this.fetch = fetch; this.now = now || (() => Date.now());
     this.lim = { search: new Limiter(now, sleep), fetch: new Limiter(now, sleep), exchange: new Limiter(now, sleep) };
-    this.cache = new Map();
+    this.cache = new Map(); this.used = []; // últimas consultas que gastam o limite, com o motivo
   }
-  async #json(kind, url, body) {
+  async #json(kind, url, body, why) {
+    if (this.lim[kind] && !why) { const e = new Error('Consulta sem pedido do usuário bloqueada'); e.code = 'AUTO'; throw e; }
     const key = kind + url + (body ? JSON.stringify(body) : '');
     const c = this.cache.get(key); if (c && this.now() - c.t < 5 * 60e3) return c.d;
-    const run = () => this.fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) } : { headers: { Accept: 'application/json' } });
+    const run = () => { if (this.lim[kind]) { this.used.unshift({ at: this.now(), kind, why }); this.used.length = Math.min(this.used.length, 200); } return this.fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) } : { headers: { Accept: 'application/json' } }); };
     const res = this.lim[kind] ? await this.lim[kind].run(run, { maxWait: 15000 }) : await run();
     let d = null; try { d = await res.json(); } catch { /* corpo não-JSON */ }
     if (res.status === 429) { const e = new Error(tr('The site asked for a {0} s pause.', Math.ceil(this.lim[kind].waitMs() / 1000))); e.code = 'RATE'; throw e; }
@@ -23,9 +24,9 @@ class Trade {
     return d;
   }
   /** O site usa o caminho com o reino (/poe2/); se ele mudar, tenta o caminho sem o reino. */
-  async #realm(kind, path, league, body) {
+  async #realm(kind, path, league, body, why) {
     const l = encodeURIComponent(league);
-    try { return await this.#json(kind, `${BASE}/api/trade2/${path}/poe2/${l}`, body); } catch (e) { if (e.status !== 404) throw e; return this.#json(kind, `${BASE}/api/trade2/${path}/${l}`, body); }
+    try { return await this.#json(kind, `${BASE}/api/trade2/${path}/poe2/${l}`, body, why); } catch (e) { if (e.status !== 404) throw e; return this.#json(kind, `${BASE}/api/trade2/${path}/${l}`, body, why); }
   }
   async leagues() {
     const d = await this.#json('data', `${BASE}/api/trade2/data/leagues`);
@@ -33,19 +34,22 @@ class Trade {
   }
   async filters() { const d = await this.#json('data', `${BASE}/api/trade2/data/filters`); if (!Array.isArray(d.result) || !d.result.length) throw new Error('filters'); return d.result; }
   async stats() { const d = await this.#json('data', `${BASE}/api/trade2/data/stats`); if (!Array.isArray(d.result) || !d.result[0]?.entries?.length) throw new Error('stats'); return d.result; }
-  async search(model, league) {
-    const d = await this.#realm('search', 'search', league, toQuery(model));
-    return { id: d.id, ids: d.result || [], total: d.total ?? (d.result || []).length, url: `${BASE}/trade2/search/poe2/${encodeURIComponent(league)}/${d.id}` };
+  /** `why`: a ação do usuário que pediu a consulta. Sem ela, nada sai. */
+  async search(model, league, why) {
+    const d = await this.#realm('search', 'search', league, toQuery(model), why);
+    return { why, id: d.id, ids: d.result || [], total: d.total ?? (d.result || []).length, url: `${BASE}/trade2/search/poe2/${encodeURIComponent(league)}/${d.id}` };
   }
   async listings(search, from = 0, n = 10) {
     const ids = search.ids.slice(from, from + Math.min(n, 10));
     if (!ids.length) return [];
-    const d = await this.#json('fetch', `${BASE}/api/trade2/fetch/${ids.join(',')}?query=${search.id}&realm=poe2`);
+    const d = await this.#json('fetch', `${BASE}/api/trade2/fetch/${ids.join(',')}?query=${search.id}&realm=poe2`, null, search.why);
     return d.result.filter(Boolean).map(parseListing);
   }
-  async bulk(tag, have, league, minimum) {
+  /** Uso do limite nos últimos 5 minutos. */
+  usage() { const t = this.now(), w = k => this.lim[k].waitMs(); return { wait: Math.ceil(Math.max(w('search'), w('fetch'), w('exchange')) / 1000), searches: this.used.filter(u => u.kind !== 'fetch' && t - u.at < 3e5).length, last: this.used.filter(u => u.kind !== 'fetch').slice(0, 8) }; }
+  async bulk(tag, have, league, why, minimum) {
     const body = { engine: 'new', query: { status: { option: 'online' }, have, want: [tag], ...(minimum ? { minimum } : {}) }, sort: { have: 'asc' } };
-    const d = await this.#realm('exchange', 'exchange', league, body);
+    const d = await this.#realm('exchange', 'exchange', league, body, why);
     const rows = Object.values(d.result || {}).flatMap(r => r.listing.offers.map(o => ({
       seller: r.listing.account.name, char: r.listing.account.lastCharacterName, afk: r.listing.account.online?.status === 'afk', at: Date.parse(r.listing.indexed),
       currency: o.exchange.currency, pay: o.exchange.amount, get: o.item.amount, stock: o.item.stock, unit: o.exchange.amount / o.item.amount })));

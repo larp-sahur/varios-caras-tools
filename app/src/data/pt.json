@@ -1018,5 +1018,19 @@
  "Update to {0}": "Atualizar para {0}",
  "Check for updates": "Verificar atualizações",
  "The text reader failed: {0}": "O leitor de texto falhou: {0}",
- "Stack sizes could not be read. Check the quantities.": "Não deu para ler as quantidades das pilhas. Confira os números."
+ "Stack sizes could not be read. Check the quantities.": "Não deu para ler as quantidades das pilhas. Confira os números.",
+ "Trade site requests": "Consultas ao site de trade",
+ "Search as soon as it opens (each opening uses the request limit)": "Buscar assim que abrir (cada abertura gasta o limite de consultas)",
+ "Searches happen only after something you do. Searches by the app in the last 5 minutes: {0}.": "As buscas só acontecem depois de uma ação sua. Buscas do app nos últimos 5 minutos: {0}.",
+ "The site asks for a {0} s wait.": "O site pede {0} s de espera.",
+ "No wait right now.": "Sem espera agora.",
+ "Atlas Loot": "Atlas Loot",
+ "Well of Souls": "Poço das Almas",
+ "Exchange prices only. Trade site searches run when you ask.": "Só preços do câmbio. As buscas no site de trade rodam quando você pede.",
+ "Look up items without a price ({0})": "Buscar itens sem preço ({0})",
+ "Look up all ({0})": "Buscar todos ({0})",
+ "Look up": "Buscar",
+ "One search on the trade site": "Uma busca no site de trade",
+ "Press {0} again to look up prices. Uses {1} searches.": "Aperte {0} de novo para buscar os preços. Gasta {1} buscas.",
+ "the hotkey": "o atalho"
 }

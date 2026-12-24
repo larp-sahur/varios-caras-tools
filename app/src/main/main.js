@@ -70,7 +70,7 @@ function makeWin(file, o = {}) {
 function createWindows() {
   const wa = screen.getPrimaryDisplay().workArea; homeWin = makeWin('home.html', { width: Math.min(wa.width - 40, Math.round(1180 * zoom())), height: Math.min(wa.height - 40, Math.round(760 * zoom())), minWidth: 900, minHeight: 560, transparent: false, backgroundColor: '#0b0f10', resizable: true, maximizable: true, minimizable: true, skipTaskbar: false, alwaysOnTop: false, hasShadow: true, title: 'Vários Caras Tools', icon: path.join(__dirname, '..', 'data', 'icon.png') });
   homeWin.on('close', e => { if (!quitting) { e.preventDefault(); homeWin.hide(); } });
-  homeWin.on('hide', () => { if (profit?.running) { profit.stop(); send(homeWin, 'profit', profit.view()); } });
+  homeWin.on('hide', () => { if (profit?.running) { profit.stop(); send(homeWin, 'profit', profit.view()); } if (stash?.running) send(homeWin, 'stashRows', stash.market(false)); });
   popup = makeWin('popup.html', { width: 460, height: 720 });
   scanWin = makeWin('scan.html', { focusable: false }); scanWin.setIgnoreMouseEvents(true);
   tradeWin = makeWin('trades.html', { width: 340, height: 200 });
@@ -149,7 +149,7 @@ function payload() {
 }
 async function doSearch(model, own = true) {
   if (!S.league) throw new Error(tr('Choose a league at the top of the main window.'));
-  const s = await trade.search(model, S.league); const key = s.id + S.league; searches.set(key, { s, model, rows: [] }); if (searches.size > 30) searches.delete(searches.keys().next().value);
+  const s = await trade.search(model, S.league, own ? 'check' : 'search'); const key = s.id + S.league; searches.set(key, { s, model, rows: [] }); if (searches.size > 30) searches.delete(searches.keys().next().value);
   return fetchMore(key, 0, own);
 }
 async function fetchMore(key, from, own) {
@@ -180,12 +180,13 @@ const syncMarket = () => { if (S.league) return exchange.sync(S.historyDays).cat
 // ---------- leitura de tela
 let scanBusy = false, scanSince = 0;
 const gameDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+let wellRead = null;
 async function scan(kind) {
-  if (scanBusy) return; const region = S.regions[kind]; if (!region) return pickRegion(kind);
+  if (scanBusy) return; const again = kind === 'well' && scanWin.isVisible() && wellRead && Date.now() - wellRead.at < 2 * 60e3 ? wellRead : null; wellRead = null; const region = S.regions[kind]; if (!region) return pickRegion(kind);
   scanBusy = true; const d = gameDisplay();
   try {
     hidePopup(); if (scanWin.isVisible()) { scanWin.hide(); await new Promise(r => setTimeout(r, 60)); }
-    const img = await Scan.capture(d, region); showScan(d, { kind, region, busy: true, labels: [] });
+    const img = again ? null : await Scan.capture(d, region); showScan(d, { kind, region, busy: true, labels: [] });
     const labels = []; let title = '';
     if (kind === 'expedition') {
       const rows = await Scan.readRewards(img); for (const r of rows) { const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.length ? '' : tr('No rewards recognized in that area.');
@@ -193,13 +194,14 @@ async function scan(kind) {
       const cellH = img.getSize().width / S.ritualCols, rows = Math.max(1, Math.round(img.getSize().height / cellH));
       for (const c of Scan.readGrid(img, S.ritualCols, rows, path.join(store.dir, 'icones'))) { const ps = c.items.map(i => i.x && exchange.price(i.x)?.ex).filter(Boolean); if (!ps.length) continue; labels.push({ box: c.box, text: c.items[0].n, ex: Math.min(...ps), exMax: Math.max(...ps), unsure: !c.sure || ps.length > 1, cell: true }); } title = labels.length ? '' : tr('No currency recognized in that area.');
     } else {
-      const mods = (await Scan.readMods(img)).slice(0, 4); if (!mods.length) title = tr('No modifiers recognized in that area.');
+      const mods = again ? again.mods : (await Scan.readMods(img)).slice(0, 4); if (!mods.length) title = tr('No modifiers recognized in that area.');
       const fresh = state.item && Date.now() - state.at < 10 * 60e3 && ['rare', 'magic'].includes(state.item.rarity) ? state : null;
       if (mods.length && !fresh) title = tr('Price check the item first (Ctrl+D) to see its price with each option.');
+      if (mods.length && fresh && !again) { wellRead = { mods, at: Date.now() }; title = tr('Press {0} again to look up prices. Uses {1} searches.', S.keys.well || tr('the hotkey'), mods.length); }
       for (const o of mods) {
-        const lab = { box: o.box, text: o.text, ex: null }; labels.push(lab); if (!fresh) continue;
+        const lab = { box: o.box, text: o.text, ex: null, note: fresh && !again ? '?' : undefined }; labels.push(lab); if (!fresh || !again) continue;
         const st = o.mod.st, ids = [...new Set([...(st.t.desecrated || []), ...(st.t.explicit || [])])], f = F.rollFilter({ ref: st.r, ids, value: o.mod.value, negate: o.mod.negate, option: o.mod.option, type: 'desecrated', text: o.text }, 20); f.on = true;
-        try { const r = await trade.search({ ...fresh.model, useBase: false, stats: [...fresh.model.stats, f] }, S.league); const rows = await trade.listings(r, 0, 10); const e = estimate(rows, fresh.model, rateOf); lab.ex = e?.mid ?? null; lab.note = e ? tr('{0} listings', r.total) : tr('no similar listings'); } catch (e) { lab.note = e.message; if (e.code === 'RATE') { title = e.message; break; } }
+        try { const r = await trade.search({ ...fresh.model, useBase: false, stats: [...fresh.model.stats, f] }, S.league, 'well'); const rows = await trade.listings(r, 0, 10); const e = estimate(rows, fresh.model, rateOf); lab.ex = e?.mid ?? null; lab.note = e ? tr('{0} listings', r.total) : tr('no similar listings'); } catch (e) { lab.note = e.message; if (e.code === 'RATE') { title = e.message; break; } }
         send(scanWin, 'scan', { kind, region, busy: true, labels, rates: exchange.rates() });
       }
     }
@@ -245,8 +247,8 @@ async function openStash(kind, data) {
 }
 /** Preço de mercado de um item: anúncios (únicos) ou ofertas de jogadores (itens empilháveis). */
 async function marketPrice(it) {
-  if (it.s !== 'U' && it.t) { const r = await trade.bulk(it.t, it.t === 'exalted' ? ['divine', 'chaos'] : it.t === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league); const v = r.rows.map(x => toEx({ amount: x.unit, currency: x.currency }, rateOf)).filter(Boolean).sort((a, b) => a - b); while (v.length > 4 && v[0] < v[2] * 0.4) v.shift(); return { ex: v.length ? v[Math.min(2, v.length - 1)] : null, total: r.total }; }
-  const m = F.emptyModel({ rarity: it.s === 'U' ? 'unique' : 'any', name: it.s === 'U' ? it.n : null, baseRef: it.s === 'U' ? it.b : it.n, listing: S.listing }); const s = await trade.search(m, S.league), e = estimate(await trade.listings(s, 0, 10), m, rateOf); return { ex: e?.mid ?? null, total: s.total };
+  if (it.s !== 'U' && it.t) { const r = await trade.bulk(it.t, it.t === 'exalted' ? ['divine', 'chaos'] : it.t === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'stash'); const v = r.rows.map(x => toEx({ amount: x.unit, currency: x.currency }, rateOf)).filter(Boolean).sort((a, b) => a - b); while (v.length > 4 && v[0] < v[2] * 0.4) v.shift(); return { ex: v.length ? v[Math.min(2, v.length - 1)] : null, total: r.total }; }
+  const m = F.emptyModel({ rarity: it.s === 'U' ? 'unique' : 'any', name: it.s === 'U' ? it.n : null, baseRef: it.s === 'U' ? it.b : it.n, listing: S.listing }); const s = await trade.search(m, S.league, 'stash'), e = estimate(await trade.listings(s, 0, 10), m, rateOf); return { ex: e?.mid ?? null, total: s.total };
 }
 
 // ---------- atlas
@@ -257,7 +259,7 @@ function nodeView(n) {
 async function priceDrop(id, name) {
   const d = Atlas.loot(Atlas.byId.get(id)).find(x => x.name === name); if (!d?.item) throw new Error(tr('No search data for this item.'));
   const m = F.emptyModel({ rarity: d.item.s === 'U' ? 'unique' : 'any', name: d.item.s === 'U' ? d.item.n : null, baseRef: d.item.s === 'U' ? d.item.b : d.item.n, listing: S.listing });
-  const s = await trade.search(m, S.league), e = estimate(await trade.listings(s, 0, 10), m, rateOf); dropPrices.set(S.league + name, { at: Date.now(), ex: e?.mid ?? null, total: s.total }); return nodeView(Atlas.byId.get(id));
+  const s = await trade.search(m, S.league, 'atlas'), e = estimate(await trade.listings(s, 0, 10), m, rateOf); dropPrices.set(S.league + name, { at: Date.now(), ex: e?.mid ?? null, total: s.total }); return nodeView(Atlas.byId.get(id));
 }
 let nodeBusy = false;
 async function scanNode() {
@@ -288,7 +290,7 @@ function ipc() {
   h('remodel', mode => { if (!state.item) return null; state.model = F.buildFilters(state.item, { mode, quickPct: S.quickPct, broadPct: S.broadPct, listing: state.model?.listing || S.listing }); state.at = Date.now(); return payload(); });
   h('search', (model, own) => { if (own && state.item) { state.model = model; state.at = Date.now(); } return doSearch(model, own); });
   h('more', (key, from, own) => fetchMore(key, from, own));
-  h('bulk', async tag => { const r = await trade.bulk(tag, tag === 'exalted' ? ['divine', 'chaos'] : tag === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league); return { ...r, rows: r.rows.map(x => ({ ...x, ex: toEx({ amount: x.unit, currency: x.currency }, rateOf), icon: G.iconUrl(G.byTag.get(x.currency)) })).sort((a, b) => (a.ex ?? 1e9) - (b.ex ?? 1e9)).slice(0, 20) }; });
+  h('bulk', async tag => { const r = await trade.bulk(tag, tag === 'exalted' ? ['divine', 'chaos'] : tag === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'offers'); return { ...r, rows: r.rows.map(x => ({ ...x, ex: toEx({ amount: x.unit, currency: x.currency }, rateOf), icon: G.iconUrl(G.byTag.get(x.currency)) })).sort((a, b) => (a.ex ?? 1e9) - (b.ex ?? 1e9)).slice(0, 20) }; });
   h('market', marketList); h('syncMarket', () => { syncMarket(); return true; });
   h('series', id => { const it = G.byExchange.get(id); return { item: itemView(it), price: exchange.price(it.x), series: exchange.series(it.x), rates: exchange.rates() }; });
   h('seriesOf', k => { const it = G.items[k]; return it?.x ? { price: exchange.price(it.x) } : null; });
@@ -301,8 +303,8 @@ function ipc() {
   h('clearEvals', () => { evals = []; store.write('avaliacoes', evals); return evals; });
   h('forget', () => { learner = new Learner(); store.write('aprendizado', learner.dump()); return 0; });
   h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
-  h('update', () => updater.view()); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitFind', () => profit.find()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', on => stash.market(on)); h('stashClear', () => stash.clear());
-  h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
+  h('update', () => updater.view()); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitFind', () => profit.find()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', (on, only) => stash.market(on, only)); h('stashClear', () => stash.clear());
+  h('tradeUse', () => trade.usage()); h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
   h('scan', kind => scan(kind)); h('pickRegion', kind => { homeWin.hide(); pickRegion(kind); return true; });
   h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } focusGame() || showHome(); return true; });
   h('icons', () => Scan.downloadIcons(path.join(store.dir, 'icones'), httpFetch, s => send(homeWin, 'icons', s)));
