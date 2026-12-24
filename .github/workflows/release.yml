@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           T="${{ steps.v.outputs.tag }}"
-          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --draft --title "$T" --target "$GITHUB_SHA" --notes "Windows installer: download Varios-Caras-Tools-Setup-${T#v}.exe below."
+          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --draft --title "${T#v}" --target "$GITHUB_SHA" --notes "Windows installer: download Varios-Caras-Tools-Setup-${T#v}.exe below."
           gh release upload "$T" dist/*.exe dist/*.exe.blockmap --clobber
           gh release upload "$T" dist/latest.yml --clobber
-          gh release edit "$T" --draft=false --latest --title "$T" --notes "Windows installer: download Varios-Caras-Tools-Setup-${T#v}.exe below."
+          gh release edit "$T" --draft=false --latest --title "${T#v}" --notes "Windows installer: download Varios-Caras-Tools-Setup-${T#v}.exe below."

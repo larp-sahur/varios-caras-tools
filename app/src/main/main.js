@@ -35,7 +35,7 @@ function diag(...a) { try { fs.mkdirSync(path.dirname(logFile), { recursive: tru
 process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandledRejection', e => diag('promessa', e?.stack || e));
 
 const DEFAULTS = {
-  language: 'en', autoUpdate: true, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
+  language: 'en', autoUpdate: true, uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
   league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: true, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
@@ -50,22 +50,25 @@ if (DEV && process.env.VC_MOCK) httpFetch = require(path.resolve(process.env.VC_
 const rateOf = tag => { const it = G.byTag.get(tag); return it?.x ? exchange.price(it.x)?.ex ?? null : null; };
 const send = (w, ch, d) => { if (w && !w.isDestroyed()) w.webContents.send(ch, d); };
 const all = (ch, d) => [homeWin, popup, scanWin, tradeWin].forEach(w => send(w, ch, d));
-const itemView = it => it && ({ n: it.n, p: it.p, t: it.t, icon: G.iconUrl(it), x: !!it.x });
+const itemView = it => it && ({ n: it.n, p: it.p, t: it.t, icon: G.iconUrl(it), c: it.c, x: !!it.x });
 const saveSettings = () => store.write('ajustes', S);
 
 // ---------- janelas
+const zoom = () => Math.max(1, Math.min(1.75, (S.uiScale || 115) / 100));
+function applyZoom() { for (const w of [homeWin, popup, scanWin, tradeWin]) if (w && !w.isDestroyed()) w.webContents.setZoomFactor(zoom()); if (popup?.isVisible()) placePopup(); }
 function makeWin(file, o = {}) {
   const w = new BrowserWindow({ show: false, frame: false, backgroundColor: '#00000000', transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, ...o,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false } });
   if (o.alwaysOnTop !== false) w.setAlwaysOnTop(true, 'screen-saver');
   w.loadFile(path.join(UI, file), { query: { lang: S.language } }); w.setMenu(null);
   w.webContents.on('render-process-gone', (_e, d) => { diag('tela fechou', file, d.reason, d.exitCode); if (d.reason !== 'clean-exit' && !quitting) setTimeout(() => { if (!w.isDestroyed()) w.reload(); }, 2000); });
+  w.webContents.on('did-finish-load', () => w.webContents.setZoomFactor(zoom()));
   w.webContents.on('did-fail-load', (_e, c, m) => diag('falha ao carregar', file, c, m));
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault());
   return w;
 }
 function createWindows() {
-  homeWin = makeWin('home.html', { width: 1120, height: 740, minWidth: 880, minHeight: 560, transparent: false, backgroundColor: '#0b0f10', resizable: true, maximizable: true, minimizable: true, skipTaskbar: false, alwaysOnTop: false, hasShadow: true, title: 'Vários Caras Tools', icon: path.join(__dirname, '..', 'data', 'icon.png') });
+  const wa = screen.getPrimaryDisplay().workArea; homeWin = makeWin('home.html', { width: Math.min(wa.width - 40, Math.round(1180 * zoom())), height: Math.min(wa.height - 40, Math.round(760 * zoom())), minWidth: 900, minHeight: 560, transparent: false, backgroundColor: '#0b0f10', resizable: true, maximizable: true, minimizable: true, skipTaskbar: false, alwaysOnTop: false, hasShadow: true, title: 'Vários Caras Tools', icon: path.join(__dirname, '..', 'data', 'icon.png') });
   homeWin.on('close', e => { if (!quitting) { e.preventDefault(); homeWin.hide(); } });
   popup = makeWin('popup.html', { width: 460, height: 720 });
   scanWin = makeWin('scan.html', { focusable: false }); scanWin.setIgnoreMouseEvents(true);
@@ -73,7 +76,7 @@ function createWindows() {
 }
 function showHome(tab) { homeWin.show(); homeWin.focus(); if (tab) send(homeWin, 'tab', tab); }
 function placePopup() {
-  const c = screen.getCursorScreenPoint(), a = screen.getDisplayNearestPoint(c).workArea, w = 460, h = Math.min(760, a.height - 24);
+  const c = screen.getCursorScreenPoint(), a = screen.getDisplayNearestPoint(c).workArea, w = Math.min(a.width - 16, Math.round(460 * zoom())), h = Math.min(Math.round(760 * zoom()), a.height - 24);
   let x = S.popup === 'center' ? a.x + (a.width - w) / 2 : S.popup === 'right' ? a.x + a.width - w - 12 : S.popup === 'left' ? a.x + 12 : c.x > a.x + a.width / 2 ? c.x - w - 30 : c.x + 30;
   let y = S.popup === 'cursor' ? c.y - 180 : a.y + (a.height - h) / 2;
   x = Math.max(a.x + 8, Math.min(x, a.x + a.width - w - 8)); y = Math.max(a.y + 8, Math.min(y, a.y + a.height - h - 8));
@@ -212,7 +215,7 @@ function onLog(e) { if (e.type !== 'trade') return; trades.unshift({ id: Date.no
 const openTrades = () => trades.filter(t => !t.out && !t.done && Date.now() - t.ts < 15 * 60e3).slice(0, 3);
 function syncTrades(fresh) {
   const o = openTrades(), want = S.tradeCards && o.length && (gameActive || tradeWin.isFocused());
-  if (want) { if (fresh || !tradeWin.isVisible()) { const b = gameDisplay().workArea; tradeWin.setBounds({ x: b.x + 16, y: Math.round(b.y + b.height * 0.32), width: 340, height: 24 + o.length * 132 }); send(tradeWin, 'cards', o); if (!tradeWin.isVisible()) tradeWin.showInactive(); } } else if (tradeWin.isVisible()) tradeWin.hide();
+  if (want) { if (fresh || !tradeWin.isVisible()) { const b = gameDisplay().workArea; tradeWin.setBounds({ x: b.x + 16, y: Math.round(b.y + b.height * 0.32), width: Math.round(340 * zoom()), height: Math.round((24 + o.length * 132) * zoom()) }); send(tradeWin, 'cards', o); if (!tradeWin.isVisible()) tradeWin.showInactive(); } } else if (tradeWin.isVisible()) tradeWin.hide();
 }
 /** Um clique = uma mensagem ou comando no chat. */
 let lastCmd = 0;
@@ -245,7 +248,7 @@ async function marketPrice(it) {
 // ---------- atlas
 const dropPrices = new Map();
 function nodeView(n) {
-  return { id: n.id, name: n.name, group: n.group, boss: n.boss, how: n.how, note: n.note || '', common: !!n.common, rates: exchange.rates(), drops: Atlas.loot(n).map(d => { const c = dropPrices.get(S.league + d.name), live = c && Date.now() - c.at < 30 * 60e3 ? c : null; return { name: d.name, pt: d.item?.p, sure: d.sure, always: d.always, icon: G.iconUrl(d.item), unique: d.item?.s === 'U', base: d.item?.b, ex: d.item?.x ? exchange.price(d.item.x)?.ex ?? null : live?.ex ?? null, checked: !!live || !!d.item?.x, total: live?.total, canSearch: !!d.item && !d.item.x }; }) };
+  return { id: n.id, name: n.name, group: n.group, boss: n.boss, how: n.how, note: n.note || '', common: !!n.common, rates: exchange.rates(), drops: Atlas.loot(n).map(d => { const c = dropPrices.get(S.league + d.name), live = c && Date.now() - c.at < 30 * 60e3 ? c : null; return { name: d.name, pt: d.item?.p, sure: d.sure, always: d.always, icon: G.iconUrl(d.item), unique: d.item?.s === 'U', base: d.item?.b, c: d.item?.c || (d.item?.b && G.find(d.item.b, 'I')?.c), ex: d.item?.x ? exchange.price(d.item.x)?.ex ?? null : live?.ex ?? null, checked: !!live || !!d.item?.x, total: live?.total, canSearch: !!d.item && !d.item.x }; }) };
 }
 async function priceDrop(id, name) {
   const d = Atlas.loot(Atlas.byId.get(id)).find(x => x.name === name); if (!d?.item) throw new Error(tr('No search data for this item.'));
@@ -269,6 +272,7 @@ function ipc() {
   h('settings', async patch => {
     const before = S; S = { ...S }; for (const k of Object.keys(patch)) if (k in DEFAULTS) S[k] = patch[k]; saveSettings();
     if (patch.language && patch.language !== before.language) setTimeout(applyLang, 50);
+    if (patch.uiScale) applyZoom();
     if (patch.keys) { const o = { ...before.keys }; for (const k of Object.values(o)) try { globalShortcut.unregister(k); } catch { /* inválido */ } keysOn = false; setKeys(gameActive); }
     if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); exchange.setLeague(S.league); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket();
     if ('startup' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!S.startup, args: ['--hidden'], path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });

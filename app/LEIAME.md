@@ -9,7 +9,7 @@ Overlay para Path of Exile 2 no Windows: preço pelo atalho, inspeção de itens
 
 Onde fica cada coisa: `src/core` tem a lógica (sem Electron, testável), `src/main` as janelas, atalhos e captura, `src/ui` as telas.
 
-## Novidades da 1.3
+## O que tem na 1.0
 
 - **Profit Finder**: procura quedas no câmbio, diferença entre moedas, bases e itens prontos abaixo do preço, e a margem de craft. Divide o capital respeitando reserva e teto por operação.
 - **Craft**: emulador de moedas, essências, ossos e reforja; chance por uso; simulador com etapas e rotas; inventário. Os pesos dos modificadores não são públicos: todo tier vale o mesmo, e cada peso pode ser mudado na tabela.
