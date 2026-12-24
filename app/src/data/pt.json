@@ -1013,5 +1013,8 @@
  "Example of the finished item, for sale now": "Exemplo do item pronto, à venda agora",
  "Exact item to buy": "Item exato para comprar",
  "Bases to start from": "Bases para começar",
- "craft budget": "orçamento de craft"
+ "craft budget": "orçamento de craft",
+ "Installed version": "Versão instalada",
+ "Update to {0}": "Atualizar para {0}",
+ "Check for updates": "Verificar atualizações"
 }
