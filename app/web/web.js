@@ -58,7 +58,7 @@ function marketList() { const seen = new Set(), out = []; for (const it of G.ite
 const onlyApp = () => { throw new Error(S.language === 'pt' ? 'Isto só funciona no app instalado.' : 'This only works in the installed app.'); };
 async function toImage(blob) { const b = await createImageBitmap(blob); const c = canvas(b.width, b.height); c.getContext('2d', { willReadFrequently: true }).drawImage(b, 0, 0); return wrap(c); }
 const CALL = {
-  init: () => ({ settings: S, leagues: ['Conquerors of Wraeclast', 'Standard'], evals, bookmarks, trades: [], keyErrors: {}, version: '1.3.3', windows: false, icons: { have: 1, total: 1 }, learned: learner.rows.length, logOk: false }),
+  init: () => ({ settings: S, leagues: ['Conquerors of Wraeclast', 'Standard'], evals, bookmarks, trades: [], keyErrors: {}, version: '1.4.2', windows: false, icons: { have: 1, total: 1 }, learned: learner.rows.length, logOk: false }),
   settings: p => { const l = S.language; S = { ...S, ...p }; need('./i18n').setLang(S.language); keep(); if (p.league) { X.setLeague(S.league); return X.sync(7).then(() => ({ settings: S, logOk: false })); } if (S.language !== l) setTimeout(() => render('ajustes')); return { settings: S, logOk: false }; },
   testKeys: () => ({}), leagues: () => [], paste: openItem, remodel: mode => { state.model = F.buildFilters(state.item, { mode, quickPct: S.quickPct, broadPct: S.broadPct, listing: state.model.listing }); return payload(); }, search: doSearch, more,
   bulk: async tag => { const r = await tradeC.bulk(tag, ['exalted'], S.league, 'offers'); return { ...r, url: 'https://www.pathofexile.com/trade2/exchange/poe2/' + encodeURIComponent(S.league), rows: r.rows.map(x => ({ ...x, ex: x.unit, currency: 'ex' })).sort((a, b) => a.unit - b.unit) }; },

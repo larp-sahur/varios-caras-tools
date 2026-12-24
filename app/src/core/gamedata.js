@@ -11,6 +11,7 @@ for (const l of Object.keys(rawStrings)) {
   for (const [k, v] of Object.entries(rawStrings[l])) strings[l][k] = v && v.re ? new RegExp(v.re) : v;
 }
 const ICON = 'https://web.poecdn.com/gen/image/';
+for (const i of items) if (/^https?:/.test(i.i || '')) i.i = null; // sem imagem no servidor oficial: usa o ícone desenhado
 const iconUrl = it => (it && it.i ? ICON + it.i : null);
 
 const byName = { en: new Map(), pt: new Map() };
