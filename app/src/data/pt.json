@@ -1058,7 +1058,6 @@
  "The text reader failed: {0}": "O leitor de texto falhou: {0}",
  "Stack sizes could not be read. Check the quantities.": "Não deu para ler as quantidades das pilhas. Confira os números.",
  "Trade site requests": "Consultas ao site de trade",
- "Search as soon as it opens (each opening uses the request limit)": "Buscar assim que abrir (cada abertura gasta o limite de consultas)",
  "Searches happen only after something you do. Searches by the app in the last 5 minutes: {0}.": "As buscas só acontecem depois de uma ação sua. Buscas do app nos últimos 5 minutos: {0}.",
  "The site asks for a {0} s wait.": "O site pede {0} s de espera.",
  "No wait right now.": "Sem espera agora.",
@@ -1459,5 +1458,6 @@
  "Swap": "Inverter",
  "the cheapest magic boots with 35% movement speed, item level 82 and a tier 1 or 2 resistance;": "as botas mágicas mais baratas com 35% de velocidade, nível de item 82 e uma resistência de tier 1 ou 2;",
  "magic, 35% speed, item level 82+, tier 1 or 2 resistance": "mágica, 35% de velocidade, nível de item 82+, resistência tier 1 ou 2",
- "Among those costing about the same as the cheapest: highest item level, then best resistance tier": "Entre as que custam quase o mesmo que a mais barata: maior nível de item e, depois, melhor tier de resistência"
+ "Among those costing about the same as the cheapest: highest item level, then best resistance tier": "Entre as que custam quase o mesmo que a mais barata: maior nível de item e, depois, melhor tier de resistência",
+ "Show the price right away with the hotkey (one search per item)": "Mostrar o preço direto ao usar o atalho (uma busca por item)"
 }
