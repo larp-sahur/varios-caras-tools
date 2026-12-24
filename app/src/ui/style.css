@@ -82,3 +82,4 @@ h1,h2,.ptop h2{font-family:Cinzel,Fontin,serif;font-weight:600}.top h1{letter-sp
 .pfc{margin-top:16px}.pfc h3{margin:0 8px 4px}.pfc td:nth-child(n+2),.pfc th:nth-child(n+2){width:92px}.pfh td{color:var(--dim,#9aa);font-size:13px;padding:10px 8px 4px}.pfc table{table-layout:fixed}#pfd .cards{padding:0}
 .nav .pw{margin-top:auto;padding:10px 4px 4px;font-size:13px;color:#8b9694;text-align:center}.nav .pw a{color:inherit}.nav .pw a:hover{color:var(--amber)}@media(max-width:860px){.nav .pw{flex:none;margin:auto 0;padding:0 8px;white-space:nowrap}}
 body.home .nav{height:100%;box-sizing:border-box}@media(max-width:860px){body.home .nav{height:auto}.pfc td:nth-child(n+2),.pfc th:nth-child(n+2){width:62px;padding-left:2px;padding-right:4px}}
+.pfs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 22px;padding:12px 8px;background:var(--rowbg);margin-top:10px}.pfs h3{margin:0 0 4px}.pfr{margin-top:16px}.pfr h3{margin:0 8px 4px}

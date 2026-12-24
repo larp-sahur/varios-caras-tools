@@ -11,7 +11,7 @@ Onde fica cada coisa: `src/core` tem a lógica (sem Electron, testável), `src/m
 
 ## O que tem na 1.0
 
-- **Profit Finder**: procura quedas no câmbio, diferença entre moedas, bases e itens prontos abaixo do preço, e a margem de craft. Divide o capital respeitando reserva e teto por operação. A visão por categoria mostra 3 bases diferentes de cada tipo e o anúncio exato para comprar. Só roda quando você aperta um botão, e a varredura do site para ao sair da aba.
+- **Profit Finder**: procura quedas no câmbio, diferença entre moedas, bases e itens prontos abaixo do preço, e a margem de craft. Divide o capital respeitando reserva e teto por operação. O ranking separa as oportunidades em prioridade A, B e C, com investimento, venda ideal, venda rápida, lucro e ROI. O craft usa valor esperado com as falhas contadas como perda (chances em `src/data/odds.json`, geradas por `node tools/build-odds.js`). Também aponta itens subvalorizados e nichos, guarda suas operações e copia um relatório. A visão por categoria mostra 3 bases diferentes de cada tipo e o anúncio exato para comprar. Só roda quando você aperta um botão, e a varredura do site para ao sair da aba.
 - **Craft**: emulador de moedas, essências, ossos e reforja; chance por uso; simulador com etapas e rotas; inventário. Os pesos dos modificadores não são públicos: todo tier vale o mesmo, e cada peso pode ser mudado na tabela.
 - **Busca**: a lista de atributos e os filtros são os do site de trade, baixados dele uma vez por dia.
 - **Tooltips**: passe o mouse sobre qualquer item. Alt trava a caixa e Alt de novo solta. Com Shift apertado, passe o mouse nas palavras sublinhadas para ler o que significam.
