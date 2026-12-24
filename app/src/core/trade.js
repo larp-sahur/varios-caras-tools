@@ -16,6 +16,7 @@ class Trade {
     const c = this.cache.get(key); if (c && this.now() - c.t < 5 * 60e3) return c.d;
     const run = () => { if (this.lim[kind]) { this.used.unshift({ at: this.now(), kind, why }); this.used.length = Math.min(this.used.length, 200); } return this.fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) } : { headers: { Accept: 'application/json' } }); };
     const res = this.lim[kind] ? await this.lim[kind].run(run, { maxWait: 15000 }) : await run();
+    if (this.lim[kind]) this.onUse?.(Object.fromEntries(Object.keys(this.lim).map(k => [k, this.lim[k].dump()])));
     let d = null; try { d = await res.json(); } catch { /* corpo não-JSON */ }
     if (res.status === 429) { const e = new Error(tr('The site asked for a {0} s pause.', Math.ceil(this.lim[kind].waitMs() / 1000))); e.code = 'RATE'; throw e; }
     if (d?.error) { const e = new Error(d.error.message || tr('Trade site error')); e.code = 'API'; e.status = res.status; throw e; }
@@ -46,7 +47,7 @@ class Trade {
     return d.result.filter(Boolean).map(parseListing);
   }
   /** Uso do limite nos últimos 5 minutos. */
-  usage() { const t = this.now(), w = k => this.lim[k].waitMs(); return { wait: Math.ceil(Math.max(w('search'), w('fetch'), w('exchange')) / 1000), searches: this.used.filter(u => u.kind !== 'fetch' && t - u.at < 3e5).length, last: this.used.filter(u => u.kind !== 'fetch').slice(0, 8) }; }
+  usage() { const t = this.now(), w = k => this.lim[k].waitMs(); return { left: Object.fromEntries(Object.keys(this.lim).map(k => [k, this.lim[k].left()])), wait: Math.ceil(Math.max(w('search'), w('fetch'), w('exchange')) / 1000), searches: this.used.filter(u => u.kind !== 'fetch' && t - u.at < 3e5).length, last: this.used.filter(u => u.kind !== 'fetch').slice(0, 8) }; }
   async bulk(tag, have, league, why, minimum) {
     const body = { engine: 'new', query: { status: { option: 'online' }, have, want: [tag], ...(minimum ? { minimum } : {}) }, sort: { have: 'asc' } };
     const d = await this.#realm('exchange', 'exchange', league, body, why);

@@ -337,7 +337,7 @@ app.whenReady().then(async () => {
   store = new Store(app.getPath('userData')); const saved = store.read('ajustes', {}); S = { ...DEFAULTS, ...saved, keys: Object.fromEntries(Object.entries(DEFAULTS.keys).map(([k, v]) => [k, saved.keys?.[k] ?? v])) };
   if (!saved.v12) { S.autoSearch = false; S.v12 = true; store.write('ajustes', S); } // 1.2: a busca ao abrir passou a vir desligada
   leagues = store.read('ligas', []); evals = store.read('avaliacoes', []); bookmarks = store.read('favoritos', []);
-  learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch });
+  learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch }); { const d = store.read('limite', {}); for (const k in trade.lim) trade.lim[k].load(d[k]); } trade.onUse = d => { store.later('limite', () => d); send(homeWin, 'use'); };
   exchange = new Exchange({ fetch: httpFetch, load: l => store.read('cambio-' + l), save: (l, d) => store.write('cambio-' + l, d), onChange: exchangeChanged }); if (S.league) exchange.setLeague(S.league);
   setLang(S.language); stash = new Stash({ dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
   profit = new Profit({ settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });

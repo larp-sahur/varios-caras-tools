@@ -1203,5 +1203,16 @@
  "Mark on the live screen": "Marcar na tela ao vivo",
  "Forget area": "Esquecer área",
  "Hotkey: {0}.": "Atalho: {0}.",
- "Mark each panel once and the app always reads that same spot. You can draw the box on a full-screen screenshot or on the live game. After that, just press the hotkey with the panel open. Images stay on your computer and aren't saved.": "Marque cada painel uma vez e o app sempre lê aquele mesmo ponto. Você pode desenhar a caixa em um print da tela inteira ou no jogo ao vivo. Depois, é só apertar o atalho com o painel aberto. As imagens ficam no seu computador e não são salvas."
+ "Mark each panel once and the app always reads that same spot. You can draw the box on a full-screen screenshot or on the live game. After that, just press the hotkey with the panel open. Images stay on your computer and aren't saved.": "Marque cada painel uma vez e o app sempre lê aquele mesmo ponto. Você pode desenhar a caixa em um print da tela inteira ou no jogo ao vivo. Depois, é só apertar o atalho com o painel aberto. As imagens ficam no seu computador e não são salvas.",
+ "{0} min": "{0} min",
+ "{0} s": "{0} s",
+ "Searches": "Buscas",
+ "Item details": "Detalhes dos itens",
+ "Requests left before the trade site makes you wait. Searches made in your browser or other overlays on this connection also count, and show up here after the next search.": "Consultas que restam antes de o site de trade fazer você esperar. Buscas feitas no navegador ou em outros overlays nesta conexão também contam, e aparecem aqui depois da próxima busca.",
+ "{0}: {1} of {2} left per {3}": "{0}: restam {1} de {2} por {3}",
+ ", next back in {0}": ", a próxima volta em {0}",
+ "Trade searches left:": "Buscas no trade restantes:",
+ "after the first search": "após a primeira busca",
+ "per {0}": "por {0}",
+ "wait {0} s": "espere {0} s"
 }

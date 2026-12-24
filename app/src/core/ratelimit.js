@@ -15,6 +15,11 @@ class Limiter {
     }
     return w;
   }
+  /** Quanto resta em cada janela, já com a folga que o app guarda. Vazio até o site informar as regras. */
+  left() { const t = this.now(); return !this.known ? [] : this.rules.map(r => { const h = this.hits.filter(x => x > t - r.per), room = r.max > 3 ? r.max - 1 : r.max; return { per: r.per / 1000, max: r.max, left: Math.max(0, room - h.length), next: h.length ? Math.ceil((h[0] + r.per - t) / 1000) : 0 }; }).sort((a, b) => a.per - b.per); }
+  dump() { return { rules: this.rules, hits: this.hits, until: this.until, known: !!this.known }; }
+  /** Retoma a contagem da última vez que o app rodou. */
+  load(d) { if (!d?.known || !Array.isArray(d.rules) || !d.rules.length || !Array.isArray(d.hits)) return; const t = this.now(); this.rules = d.rules; this.known = true; this.until = +d.until || 0; this.hits = d.hits.filter(h => h <= t && h > t - Math.max(...d.rules.map(r => r.per))).sort((a, b) => a - b); }
   run(fn, { maxWait = Infinity } = {}) {
     const job = this.chain.then(async () => {
       const w = this.waitMs();
@@ -46,7 +51,7 @@ class Limiter {
           for (let k = mine; k < (cur || 0); k++) this.hits.push(t - prev); prev = per * 1000;
         });
       }
-      if (rules.length) this.rules = rules;
+      if (rules.length) { this.rules = rules; this.known = true; }
       this.hits.sort((a, b) => a - b);
     }
     if (status === 429) { const ra = Number(get('retry-after')) || 60; this.until = Math.max(this.until, this.now() + ra * 1000); }
