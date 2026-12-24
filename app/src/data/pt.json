@@ -490,8 +490,6 @@
  "Download the item icons first": "Baixar antes os ícones dos itens",
  "Read again": "Ler de novo",
  "Read items": "Ler itens",
- "Draw a box around the slots. The small square shows the slot size.": "Desenhe uma caixa em volta dos espaços. O quadrado pequeno mostra o tamanho do espaço.",
- "Lines should match the slots. Drag the corners to adjust, or draw a new box.": "As linhas devem coincidir com os espaços. Arraste os cantos para ajustar ou desenhe outra caixa.",
  "Your screenshot": "Seu print",
  "Items and values appear here after reading.": "Os itens e valores aparecem aqui depois da leitura.",
  "Item name": "Nome do item",
@@ -1459,5 +1457,11 @@
  "the cheapest magic boots with 35% movement speed, item level 82 and a tier 1 or 2 resistance;": "as botas mágicas mais baratas com 35% de velocidade, nível de item 82 e uma resistência de tier 1 ou 2;",
  "magic, 35% speed, item level 82+, tier 1 or 2 resistance": "mágica, 35% de velocidade, nível de item 82+, resistência tier 1 ou 2",
  "Among those costing about the same as the cheapest: highest item level, then best resistance tier": "Entre as que custam quase o mesmo que a mais barata: maior nível de item e, depois, melhor tier de resistência",
- "Show the price right away with the hotkey (one search per item)": "Mostrar o preço direto ao usar o atalho (uma busca por item)"
+ "Show the price right away with the hotkey (one search per item)": "Mostrar o preço direto ao usar o atalho (uma busca por item)",
+ "Lines should match the slots. Drag the corners to adjust, or draw a new box. Then lock the position.": "As linhas devem coincidir com os espaços. Arraste os cantos para ajustar ou desenhe outra caixa. Depois, trave a posição.",
+ "Draw a box around the slots. The small square shows the slot size. Then lock the position.": "Desenhe uma caixa em volta dos espaços. O quadrado pequeno mostra o tamanho do espaço. Depois, trave a posição.",
+ "Lock position": "Travar posição",
+ "Unlock position": "Destravar posição",
+ "Position locked for {0}. The app always reads here.": "Posição travada para {0}. O app sempre lê aqui.",
+ "Locked, the app always reads this exact spot for this tab type": "Travada, o app lê sempre este ponto exato para este tipo de aba"
 }

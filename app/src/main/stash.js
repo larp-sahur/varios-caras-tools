@@ -27,20 +27,27 @@ class Stash {
     return { w: W, h: H, url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), full: this.full, slot: Math.round(H * CELL), type: s.type, cols: s.cols, rows: s.rows, ...(await this.grid(s)) };
   }
   #pixels() { return (this.px ??= Scan.rgba(this.img)); }
+  /** Posição travada pelo usuário para um tipo de aba. Vale em qualquer resolução de mesma proporção; imagem recortada não conta. */
+  locked({ type, cols, rows }) { const l = this.settings().stash.locks?.[`${type}:${cols}x${rows}`]; if (!l || !this.img) return null; const { width: W, height: H } = this.img.getSize(); return Math.abs((W / H) / l.ratio - 1) < 0.005 ? { rect: l.rect, slot: l.slot && Math.round(l.slot * H) } : null; }
+  /** Trava ou solta a posição. Travada, a leitura usa sempre esse ponto, sem procurar a grade. */
+  lock(on, { type, cols, rows, rect, slot }) {
+    const locks = { ...this.settings().stash.locks }, k = `${type}:${cols}x${rows}`; if (!on) delete locks[k]; else { const n = v => typeof v === 'number' && v >= -0.02 && v <= 1.02; if (!this.img || !rect || ![rect.x, rect.y, rect.w, rect.h].every(n)) throw new Error(tr('Open a screenshot first.')); const { width: W, height: H } = this.img.getSize(); locks[k] = { rect: { x: rect.x, y: rect.y, w: rect.w, h: rect.h }, ratio: W / H, ...(type === 'special' ? { slot: (slot || H * CELL) / H } : {}) }; }
+    this.save({ type, cols, rows, locks }); return { locked: !!on };
+  }
   /** Posição da grade: a que o usuário já confirmou para este tamanho de tela ou uma busca automática. */
   async grid({ type, cols, rows }) {
-    if (!this.img) return { rect: null }; const p = this.#pixels(), key = `${type}:${cols}x${rows}:${p.width}x${p.height}`, old = this.settings().stash.rects[key]; if (old) return { rect: old, sure: true }; if (type === 'special') return { rect: { x: 0.02, y: 0.12, w: 0.34, h: 0.6 }, sure: false };
+    if (!this.img) return { rect: null }; const lk = this.locked({ type, cols, rows }); if (lk) return { rect: lk.rect, sure: true, locked: true, ...(lk.slot ? { slot: lk.slot } : {}) }; const p = this.#pixels(), key = `${type}:${cols}x${rows}:${p.width}x${p.height}`, old = this.settings().stash.rects[key]; if (old) return { rect: old, sure: true }; if (type === 'special') return { rect: { x: 0.02, y: 0.12, w: 0.34, h: 0.6 }, sure: false };
     const cell = this.full && type !== 'custom' ? p.height * CELL * (cols === 24 ? 0.5 : 1) : undefined; const g = await this.#call('grid', { data: p.data, W: p.width, H: p.height, cols, rows, cell });
     return g ? { rect: { x: g.x / p.width, y: g.y / p.height, w: g.w / p.width, h: g.h / p.height }, sure: g.sure } : { rect: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, sure: false };
   }
   async read({ type, cols, rows, rect, slot, moved }) {
-    if (!this.img) throw new Error(tr('Open a screenshot first.')); this.market(false); await this.#templates(); const p = this.#pixels(), W = p.width, H = p.height, a = { x: rect.x * W, y: rect.y * H, w: rect.w * W, h: rect.h * H }; let r, unitW, unitH;
-    if (type === 'special') { const ids = [...Scan.iconItems()].filter(([, v]) => v.some(i => i.t || i.x)).map(([k]) => k); r = await this.#call('free', { data: p.data, W, H, area: a, cell: slot || H * CELL, ids }); } else { r = await this.#call('read', { data: p.data, W, H, g: { ...a, cols, rows }, auto: !moved }); const g = r.grid; unitW = g.w / cols; unitH = g.h / rows; for (const f of r.found) { f.x = g.x + f.c * unitW; f.y = g.y + f.r * unitH; f.px = unitW; } r.unknown = r.unknown.map(u => ({ x: (g.x + u.c * unitW) / W, y: (g.y + u.r * unitH) / H, w: unitW / W, h: unitH / H })); rect = { x: g.x / W, y: g.y / H, w: g.w / W, h: g.h / H }; }
+    if (!this.img) throw new Error(tr('Open a screenshot first.')); this.market(false); await this.#templates(); const lk = this.locked({ type, cols, rows }); if (lk) { rect = lk.rect; slot = lk.slot || slot; } const p = this.#pixels(), W = p.width, H = p.height, a = { x: rect.x * W, y: rect.y * H, w: rect.w * W, h: rect.h * H }; let r, unitW, unitH;
+    if (type === 'special') { const ids = [...Scan.iconItems()].filter(([, v]) => v.some(i => i.t || i.x)).map(([k]) => k); r = await this.#call('free', { data: p.data, W, H, area: a, cell: slot || H * CELL, ids }); } else { r = await this.#call('read', { data: p.data, W, H, g: { ...a, cols, rows }, auto: !moved && !lk }); const g = r.grid; unitW = g.w / cols; unitH = g.h / rows; for (const f of r.found) { f.x = g.x + f.c * unitW; f.y = g.y + f.r * unitH; f.px = unitW; } r.unknown = r.unknown.map(u => ({ x: (g.x + u.c * unitW) / W, y: (g.y + u.r * unitH) / H, w: unitW / W, h: unitH / H })); rect = { x: g.x / W, y: g.y / H, w: g.w / W, h: g.h / H }; }
     const icons = Scan.iconItems(); let id = 0;
     this.rows = r.found.map(f => { const o = this.#options(f, icons); const it = o.list[0]; return { id: ++id, box: { x: f.x / W, y: f.y / H, w: f.px * f.w / W, h: f.px * f.h / H }, options: o.list.map(i => G.items.indexOf(i)), key: G.items.indexOf(it), sure: f.sure && !o.shared, shared: o.shared, score: f.s, qty: 1, qtySure: true, on: true, f }; });
     this.note = null; await this.#counts(p, this.rows.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows.forEach(x => delete x.f); this.unknown = r.unknown;
-    const s = this.settings().stash; this.save({ type, cols, rows, rects: moved || r.found.length > 2 ? { ...s.rects, [`${type}:${cols}x${rows}:${W}x${H}`]: rect } : s.rects }); this.diag('stash', type, this.rows.length, 'itens', this.unknown.length, 'desconhecidos');
-    return { ...this.view(), rect };
+    const s = this.settings().stash; this.save({ type, cols, rows, rects: !lk && (moved || r.found.length > 2) ? { ...s.rects, [`${type}:${cols}x${rows}:${W}x${H}`]: rect } : s.rects }); this.diag('stash', type, this.rows.length, 'itens', this.unknown.length, 'desconhecidos');
+    return { ...this.view(), rect, locked: !!lk };
   }
   /** Lê uma grade marcada à mão numa captura da tela inteira da janela do Ritual. A marcação pode estar torta: acha as linhas da grade e fica com a melhor leitura. */
   async ritual(img, region, cols) {
