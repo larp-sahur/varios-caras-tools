@@ -6,7 +6,7 @@ Overlay for Path of Exile 2 on Windows: price checks, item search with the trade
 
 **[Download the Windows installer](https://github.com/larp-sahur/varios-caras-tools/releases/latest)**: open the page and get `Varios-Caras-Tools-Setup-x.y.z.exe`.
 
-Baixe o instalador para Windows no link acima. The app isn't code-signed, so Windows SmartScreen may warn on the first install. After that, the app finds and downloads new versions by itself, and you choose when to restart.
+Baixe o instalador para Windows no link acima. The app isn't code-signed, so Windows SmartScreen may warn on the first install. After that, the app checks for new versions and asks before downloading or installing one.
 
 ## Development
 

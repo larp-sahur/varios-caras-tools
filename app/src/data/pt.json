@@ -922,12 +922,16 @@
  "You have the latest version.": "Você está na versão mais recente.",
  "Checking for updates…": "Procurando atualizações…",
  "Downloading version {0}: {1}%": "Baixando a versão {0}: {1}%",
- "Version {0} is ready.": "A versão {0} está pronta.",
  "No published version found.": "Nenhuma versão publicada encontrada.",
  "Couldn’t check for updates. Try again later.": "Não foi possível procurar atualizações. Tente mais tarde.",
  "Updates work only in the installed app.": "As atualizações só funcionam no app instalado.",
- "Restart and update": "Reiniciar e atualizar",
  "Check now": "Procurar agora",
  "Updates": "Atualizações",
- "Download new versions automatically": "Baixar versões novas automaticamente"
+ "Version {0} is available. Do you want to update?": "A versão {0} está disponível. Deseja atualizar?",
+ "Installing. The app will reopen by itself.": "Instalando. O app vai reabrir sozinho.",
+ "The download failed. Try again.": "O download falhou. Tente de novo.",
+ "Update": "Atualizar",
+ "Not now": "Agora não",
+ "The app closes and reopens when it finishes.": "O app fecha e reabre quando terminar.",
+ "Check for new versions and ask me": "Verificar versões novas e me perguntar"
 }
