@@ -1336,7 +1336,6 @@
  "rising now": "subindo agora",
  "early signal": "sinal antecipado",
  "Nothing stands out compared with the earlier readings.": "Nada se destaca em relação às leituras anteriores.",
- "Expensive: 1.2 divine or more. Prices are asking prices. “Left the market” can be a sale or a listing taken down. The 3-day figure continues half of the current pace: it is a guess, not a promise.": "Caras: 1,2 divine ou mais. Os preços são os pedidos nos anúncios. “Saiu do mercado” pode ser venda ou anúncio retirado. O número de 3 dias continua metade do ritmo atual: é um palpite, não uma promessa.",
  "Regal, then Exalted Orbs": "Regal, depois Exalted Orbs",
  "Greater Regal, then Greater Exalted Orbs": "Greater Regal, depois Greater Exalted Orbs",
  "Perfect Regal, then Perfect Exalted Orbs": "Perfect Regal, depois Perfect Exalted Orbs",
@@ -1358,5 +1357,17 @@
  "Updated.": "Atualizado.",
  "Already up to date. New prices come out after {0}.": "Já está atualizado. Os próximos preços saem depois das {0}.",
  "Couldn’t download the newest prices: {0}": "Não deu para baixar os preços mais novos: {0}",
- "The newest hour is not out yet. Try again in a few minutes.": "A hora mais nova ainda não saiu. Tente de novo em alguns minutos."
+ "The newest hour is not out yet. Try again in a few minutes.": "A hora mais nova ainda não saiu. Tente de novo em alguns minutos.",
+ "What builds want comes from 9 guides (Mobalytics, PoE Vault and Ranked Boost) read on 24 Dec 2026, plus the streamer builds you add. Expensive: 1.2 divine or more. Prices are asking prices. “Left the market” can be a sale or a listing taken down. The 3-day figure continues half of the current pace: it is a guess, not a promise.": "O que as builds pedem vem de 9 guias (Mobalytics, PoE Vault e Ranked Boost) lidos em 24/12/2026, mais as builds de streamers que você adicionar. Caras: 1,2 divine ou mais. Os preços são os pedidos nos anúncios. “Saiu do mercado” pode ser venda ou anúncio retirado. O número de 3 dias continua metade do ritmo atual: é um palpite, não uma promessa.",
+ "builds need it": "essencial nas builds",
+ "builds like it": "bom nas builds",
+ "depends on the build": "depende da build",
+ "raises the price": "sobe o preço",
+ "no effect on price": "não muda o preço",
+ "more common in cheap boots": "mais comum nas baratas",
+ "Why": "Motivo",
+ "In streamer builds": "Nas builds de streamers",
+ "Two or more elemental resistances: {0} of expensive boots, {1} of cheap ones.": "Duas ou mais resistências elementais: {0} das botas caras, {1} das baratas.",
+ "no guide asks for it": "nenhum guia pede",
+ "Common, but rarely wanted": "Comum, mas quase ninguém procura"
 }
