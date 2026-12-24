@@ -16,6 +16,12 @@ Onde fica cada coisa: `src/core` tem a lógica (sem Electron, testável), `src/m
 - **Busca**: a lista de atributos e os filtros são os do site de trade, baixados dele uma vez por dia.
 - **Ctrl+Shift+W** abre na wiki o item sob o mouse.
 
+## Atualizações
+
+O app instalado procura versões novas ao abrir e a cada 4 horas, baixa em segundo plano e mostra "Reiniciar e atualizar". Nada reinicia sozinho.
+
+Para lançar: aumente `version` no `package.json` e envie para a branch `main`. O GitHub Actions testa, monta o instalador e publica a versão. Os instaladores precisam estar num repositório público (`build.publish` no `package.json`).
+
 ## De onde vêm os preços
 
 - Moedas: Currency Exchange do jogo, resumos por hora publicados pela GGG em `web.poecdn.com/api/currency-exchange/poe2`.

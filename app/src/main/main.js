@@ -16,6 +16,7 @@ const { LogTail, guess } = require('./logtail');
 const Scan = require('./scan');
 const { Stash } = require('./stash');
 const { Profit } = require('./profit');
+const { Updater } = require('./updater');
 const { Craft, dispatch } = require('./craftctl');
 
 const DEV = !app.isPackaged;
@@ -34,7 +35,7 @@ function diag(...a) { try { fs.mkdirSync(path.dirname(logFile), { recursive: tru
 process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandledRejection', e => diag('promessa', e?.stack || e));
 
 const DEFAULTS = {
-  language: 'en', profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
+  language: 'en', autoUpdate: true, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
   league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: true, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
@@ -226,7 +227,7 @@ function applyLang() { setLang(S.language); for (const [w, f] of [[homeWin, 'hom
 function makeTray() { if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'data', 'tray.png')).resize({ width: 16, height: 16 })); tray.setToolTip('Vários Caras Tools'); tray.on('click', () => showHome()); } tray.setContextMenu(Menu.buildFromTemplate([{ label: tr('Open Vários Caras Tools'), click: () => showHome() }, { label: tr('Settings'), click: () => showHome('ajustes') }, { type: 'separator' }, { label: tr('Quit'), click: () => app.quit() }])); }
 
 // ---------- stash por imagem
-let stash, profit, craft;
+let stash, profit, craft, updater;
 async function captureStash() {
   try { hidePopup(); hideScan(); await new Promise(r => setTimeout(r, 40)); const d = gameDisplay(); const img = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); showHome('stash'); send(homeWin, 'stashShot', { busy: true }); send(homeWin, 'stashShot', await stash.load(img, true)); } catch (e) { diag('stash', e.message); showHome('stash'); send(homeWin, 'stashShot', { error: e.message }); }
 }
@@ -292,7 +293,7 @@ function ipc() {
   h('clearEvals', () => { evals = []; store.write('avaliacoes', evals); return evals; });
   h('forget', () => { learner = new Learner(); store.write('aprendizado', learner.dump()); return 0; });
   h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
-  h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', on => stash.market(on)); h('stashClear', () => stash.clear());
+  h('update', () => updater.view()); h('updateCheck', () => updater.check()); h('updateInstall', () => updater.install()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', on => stash.market(on)); h('stashClear', () => stash.clear());
   h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
   h('scan', kind => scan(kind)); h('pickRegion', kind => { homeWin.hide(); pickRegion(kind); return true; });
   h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } focusGame() || showHome(); return true; });
@@ -318,6 +319,8 @@ app.whenReady().then(async () => {
   setLang(S.language); stash = new Stash({ dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
   profit = new Profit({ settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
   craft = new Craft({ read: () => store.read('oficina'), write: d => store.write('oficina', d), exchange, parse: parseItem, update: d => send(homeWin, 'craft', d) });
+  let au = null; if (app.isPackaged) try { au = require('electron-updater').autoUpdater; } catch (e) { diag('atualizador', e.message); }
+  updater = new Updater({ au, app, enabled: () => S.autoUpdate, diag, update: d => send(homeWin, 'update', d) }); updater.start();
   log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess(); if (S.logOn) log.start(S.logPath);
   makeTray();
   if (!process.argv.includes('--hidden')) { homeWin.once('ready-to-show', () => showHome()); setTimeout(() => { if (!homeWin.isVisible()) showHome(); }, 5000).unref?.(); }

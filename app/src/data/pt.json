@@ -918,5 +918,16 @@
  "Two Hand Sword": "Espada de duas mãos",
  "Needs a normal item.": "Precisa de um item normal.",
  "Needs a magic item.": "Precisa de um item mágico.",
- "Needs a rare item.": "Precisa de um item raro."
+ "Needs a rare item.": "Precisa de um item raro.",
+ "You have the latest version.": "Você está na versão mais recente.",
+ "Checking for updates…": "Procurando atualizações…",
+ "Downloading version {0}: {1}%": "Baixando a versão {0}: {1}%",
+ "Version {0} is ready.": "A versão {0} está pronta.",
+ "No published version found.": "Nenhuma versão publicada encontrada.",
+ "Couldn’t check for updates. Try again later.": "Não foi possível procurar atualizações. Tente mais tarde.",
+ "Updates work only in the installed app.": "As atualizações só funcionam no app instalado.",
+ "Restart and update": "Reiniciar e atualizar",
+ "Check now": "Procurar agora",
+ "Updates": "Atualizações",
+ "Download new versions automatically": "Baixar versões novas automaticamente"
 }

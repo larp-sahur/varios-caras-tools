@@ -1,13 +1,14 @@
 {
   "name": "varios-caras-tools",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Overlay for Path of Exile 2",
   "main": "src/main/main.js",
   "scripts": {
     "test": "node --test test/core.test.js",
     "start": "electron .",
     "dist": "electron-builder --win nsis --x64",
-    "build:native": "x86_64-w64-mingw32-gcc -O2 -s -shared -static-libgcc native/janela.c -o src/main/janela.node -luser32"
+    "build:native": "x86_64-w64-mingw32-gcc -O2 -s -shared -static-libgcc native/janela.c -o src/main/janela.node -luser32",
+    "release": "electron-builder --win nsis --x64 --publish always"
   },
   "keywords": [],
   "author": "Projeto pessoal",
@@ -19,6 +20,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "tesseract.js": "^7.0.0"
   },
   "productName": "Vários Caras Tools",
@@ -52,6 +54,16 @@
       "deleteAppDataOnUninstall": false,
       "shortcutName": "Vários Caras Tools"
     },
-    "copyright": "Personal project"
+    "copyright": "Personal project",
+    "publish": {
+      "provider": "github",
+      "owner": "larp-sahur",
+      "repo": "varios-caras-tools",
+      "releaseType": "release"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/larp-sahur/varios-caras-tools.git"
   }
 }
