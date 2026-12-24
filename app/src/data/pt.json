@@ -1074,5 +1074,8 @@
  "the hotkey": "o atalho",
  "Alt: lock this box": "Alt: travar esta caixa",
  "Locked. Alt: unlock. Shift: explain words": "Travada. Alt: soltar. Shift: explicar palavras",
- "Hold Shift over an underlined word to read what it means": "Segure Shift sobre uma palavra sublinhada para ler o que significa"
+ "Hold Shift over an underlined word to read what it means": "Segure Shift sobre uma palavra sublinhada para ler o que significa",
+ "1. Open the panel in game. 2. Come back here and press Mark area: draw a box around it and it is read right away. 3. From then on, just press the hotkey with the panel open. The capture stays on your computer and isn't saved.": "1. Abra o painel no jogo. 2. Volte aqui e aperte Marcar área: desenhe uma caixa em volta dele e a leitura começa na hora. 3. Depois disso, é só apertar o atalho com o painel aberto. A captura fica no seu computador e não é salva.",
+ "Only rares and bases here, which have no fixed price.": "Só há raros e bases aqui, que não têm preço fixo.",
+ "No items recognized. Check that the marked area covers the whole Ritual grid.": "Nenhum item reconhecido. Confira se a área marcada cobre toda a grade do Ritual."
 }

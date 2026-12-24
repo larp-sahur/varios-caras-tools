@@ -4,7 +4,6 @@ const { tr } = require('../core/i18n');
 const { desktopCapturer, nativeImage } = require('electron');
 const fs = require('fs'), path = require('path');
 const { matchItem, matchMod } = require('../core/rewards');
-const Icons = require('../core/icons');
 const G = require('../core/gamedata');
 
 async function capture(display, region) {
@@ -51,25 +50,15 @@ async function readMods(img) {
   return out;
 }
 
-// --- ícones do Ritual
-let templates = null;
+// --- ícones dos itens
 const iconItems = () => { const m = new Map(); for (const it of G.items) if (it.i && (it.s !== 'G' || it.t || it.x) && !/^(Skill|Quest)/.test(it.c || '')) { if (!m.has(it.i)) m.set(it.i, []); m.get(it.i).push(it); } return m; };
 const iconFile = (dir, key) => path.join(dir, key.split('/').slice(-2).join('_').replace(/[^\w.-]/g, '_'));
 function iconState(dir) { const all = [...iconItems().keys()]; let have = 0; try { const s = new Set(fs.readdirSync(dir)); have = all.filter(k => s.has(path.basename(iconFile(dir, k)))).length; } catch { /* ainda não baixados */ } return { have, total: all.length }; }
 async function downloadIcons(dir, fetch, progress) {
   fs.mkdirSync(dir, { recursive: true }); const todo = [...iconItems().keys()].filter(k => !fs.existsSync(iconFile(dir, k))); let fail = 0, row = 0;
   for (let i = 0; i < todo.length; i += 4) { await Promise.all(todo.slice(i, i + 4).map(async k => { try { const r = await fetch('https://web.poecdn.com/gen/image/' + k); if (!r.ok) throw 0; fs.writeFileSync(iconFile(dir, k), Buffer.from(await r.arrayBuffer())); row = 0; } catch { fail++; row++; } })); progress?.(iconState(dir)); if (row > 16) break; /* sem rede */ }
-  templates = null; return iconState(dir);
-}
-function loadTemplates(dir) {
-  if (templates) return templates; const list = [];
-  for (const [k, all] of iconItems()) { const items = all.filter(i => i.t); if (items.length) try { const img = nativeImage.createFromPath(iconFile(dir, k)); if (img.isEmpty()) continue; const { data, width, height } = rgba(img); const t = Icons.template(data, width, height, k); if (t) { t.items = items; list.push(t); } } catch { /* ícone ilegível */ } }
-  return (templates = list);
-}
-function readGrid(img, cols, rows, dir) {
-  const t = loadTemplates(dir); if (t.length < 50) throw new Error(tr('Download the icons first, in Screen reading.')); const by = new Map(t.map(x => [x.id, x.items]));
-  return Icons.scanGrid(rgba(img), cols, rows, t).map(c => ({ items: by.get(c.id), sure: c.sure, score: c.score, box: { x: c.col / cols, y: c.row / rows, w: 1 / cols, h: 1 / rows } }));
+  return iconState(dir);
 }
 /** Texto em volta do cursor (dica da node no Atlas). `far` = distância ao cursor, de 0 a 1. */
 async function readAround(img) { const { width, height } = img.getSize(); return (await ocr(img)).map(l => ({ ...l, far: Math.min(1, Math.hypot((l.x + l.w / 2) / width - 0.5, (l.y + l.h / 2) / height - 0.5) * 2) })); }
-module.exports = { digits, rgba, iconItems, iconFile, capture, readAround, readRewards, readMods, readGrid, iconState, downloadIcons, ocr };
+module.exports = { digits, rgba, iconItems, iconFile, capture, readAround, readRewards, readMods, iconState, downloadIcons, ocr };

@@ -187,13 +187,13 @@ async function scan(kind) {
   scanBusy = true; const d = gameDisplay();
   try {
     hidePopup(); if (scanWin.isVisible()) { scanWin.hide(); await new Promise(r => setTimeout(r, 60)); }
-    const img = again ? null : await Scan.capture(d, region); showScan(d, { kind, region, busy: true, labels: [] });
+    diag('leitura', kind); const img = again ? null : await Scan.capture(d, kind === 'ritual' ? { x: 0, y: 0, w: 1, h: 1 } : region); showScan(d, { kind, region, busy: true, labels: [] });
     const labels = []; let title = '';
     if (kind === 'expedition') {
       const rows = await Scan.readRewards(img); for (const r of rows) { const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.length ? '' : tr('No rewards recognized in that area.');
     } else if (kind === 'ritual') {
-      const cellH = img.getSize().width / S.ritualCols, rows = Math.max(1, Math.round(img.getSize().height / cellH));
-      for (const c of Scan.readGrid(img, S.ritualCols, rows, path.join(store.dir, 'icones'))) { const ps = c.items.map(i => i.x && exchange.price(i.x)?.ex).filter(Boolean); if (!ps.length) continue; labels.push({ box: c.box, text: c.items[0].n, ex: Math.min(...ps), exMax: Math.max(...ps), unsure: !c.sure || ps.length > 1, cell: true }); } title = labels.length ? '' : tr('No currency recognized in that area.');
+      const r = await stash.recognize(img, region, S.ritualCols); diag('ritual', r.items.length, 'itens', r.unknown, 'desconhecidos');
+      for (const c of r.items) { const ps = c.same.map(i => i.x && exchange.price(i.x)?.ex).filter(Boolean).map(v => v * c.qty); if (ps.length) labels.push({ box: c.box, text: c.item.n, ex: Math.min(...ps), exMax: Math.max(...ps), unsure: !c.sure || !c.qtySure, cell: true }); else if (c.kind === 'unique') labels.push({ box: c.box, text: c.item.n, ex: null, note: c.item.n, cell: true }); } title = r.items.length ? (labels.length ? '' : tr('Only rares and bases here, which have no fixed price.')) : tr('No items recognized. Check that the marked area covers the whole Ritual grid.');
     } else {
       const mods = again ? again.mods : (await Scan.readMods(img)).slice(0, 4); if (!mods.length) title = tr('No modifiers recognized in that area.');
       const fresh = state.item && Date.now() - state.at < 10 * 60e3 && ['rare', 'magic'].includes(state.item.rarity) ? state : null;
@@ -206,9 +206,9 @@ async function scan(kind) {
         send(scanWin, 'scan', { kind, region, busy: true, labels, rates: exchange.rates() });
       }
     }
-    const best = Math.max(...labels.map(l => l.ex || 0)); labels.forEach(l => { l.best = best > 0 && l.ex === best; });
+    const best = Math.max(...labels.map(l => l.ex || 0)); labels.forEach(l => { l.best = best > 0 && l.ex === best; }); diag('leitura', kind, labels.length, 'etiquetas', title);
     showScan(d, { kind, region, labels, title, rates: exchange.rates() }); scanSince = Date.now();
-  } catch (e) { showScan(d, { kind, region, labels: [], title: e.message }); scanSince = Date.now(); } finally { scanBusy = false; }
+  } catch (e) { diag('leitura', kind, e.stack || e); showScan(d, { kind, region, labels: [], title: e.message }); scanSince = Date.now(); } finally { scanBusy = false; }
 }
 function showScan(d, data) { scanWin.setBounds(d.bounds); send(scanWin, 'scan', data); if (!scanWin.isVisible()) scanWin.showInactive(); scanSince = Date.now(); syncEsc(); }
 function pickRegion(kind) {
@@ -268,7 +268,7 @@ async function scanNode() {
   try {
     hidePopup(); hideScan(); const c = screen.getCursorScreenPoint(), d = screen.getDisplayNearestPoint(c), w = 0.46, hh = 0.62; const x = Math.max(0, Math.min(1 - w, (c.x - d.bounds.x) / d.bounds.width - w / 2)), y = Math.max(0, Math.min(1 - hh, (c.y - d.bounds.y) / d.bounds.height - hh / 2));
     const img = await Scan.capture(d, { x, y, w, h: hh }); showPopup(); send(popup, 'node', { busy: true }); const n = Atlas.matchNode(await Scan.readAround(img)); diag('atlas', n ? n.name : 'node não reconhecida'); send(popup, 'node', { node: n && nodeView(n) });
-  } catch (e) { showPopup(); send(popup, 'node', { error: e.message }); } finally { nodeBusy = false; }
+  } catch (e) { diag('atlas', e.stack || e); showPopup(); send(popup, 'node', { error: e.message }); } finally { nodeBusy = false; }
 }
 
 // ---------- IPC
@@ -307,7 +307,7 @@ function ipc() {
   h('update', () => updater.view()); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitFind', () => profit.find()); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force) => profit.scan(on, force)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', (on, only) => stash.market(on, only)); h('stashClear', () => stash.clear());
   h('tradeUse', () => trade.usage()); h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
   h('scan', kind => scan(kind)); h('pickRegion', kind => { homeWin.hide(); pickRegion(kind); return true; });
-  h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } focusGame() || showHome(); return true; });
+  h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } if (focusGame()) { if (r) setTimeout(() => scan(kind), 700); } else showHome(); return true; });
   h('icons', () => Scan.downloadIcons(path.join(store.dir, 'icones'), httpFetch, s => send(homeWin, 'icons', s)));
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
@@ -323,7 +323,7 @@ app.on('second-instance', () => showHome());
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => { quitting = true; store?.flush(); globalShortcut.unregisterAll(); log?.stop(); });
 app.whenReady().then(async () => {
-  store = new Store(app.getPath('userData')); const saved = store.read('ajustes', {}); S = { ...DEFAULTS, ...saved, keys: { ...DEFAULTS.keys, ...(saved.keys || {}) } };
+  store = new Store(app.getPath('userData')); const saved = store.read('ajustes', {}); S = { ...DEFAULTS, ...saved, keys: Object.fromEntries(Object.entries(DEFAULTS.keys).map(([k, v]) => [k, saved.keys?.[k] ?? v])) };
   if (!saved.v12) { S.autoSearch = false; S.v12 = true; store.write('ajustes', S); } // 1.2: a busca ao abrir passou a vir desligada
   leagues = store.read('ligas', []); evals = store.read('avaliacoes', []); bookmarks = store.read('favoritos', []);
   learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch });
