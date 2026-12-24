@@ -1250,9 +1250,6 @@
  "Open streamers on poe.ninja": "Abrir streamers no poe.ninja",
  "Load example builds": "Carregar builds de exemplo",
  "Remove all": "Remover todas",
- "{0} added": "{0} adicionadas",
- ", {0} already here": ", {0} já estavam aqui",
- ", {0} could not be read": ", {0} não deu para ler",
  "Craft and sell": "Craftar e vender",
  "Wanted item": "Item procurado",
  "Used by": "Usado por",
@@ -1369,5 +1366,13 @@
  "In streamer builds": "Nas builds de streamers",
  "Two or more elemental resistances: {0} of expensive boots, {1} of cheap ones.": "Duas ou mais resistências elementais: {0} das botas caras, {1} das baratas.",
  "no guide asks for it": "nenhum guia pede",
- "Common, but rarely wanted": "Comum, mas quase ninguém procura"
+ "Common, but rarely wanted": "Comum, mas quase ninguém procura",
+ "{0} already on the list.": "{0} já na lista.",
+ "{0} could not be read.": "{0} não deu para ler.",
+ "Streamer name": "Nome do streamer",
+ ", level {0}": ", nível {0}",
+ "just added": "recém-adicionada",
+ "Remove {0}": "Remover {0}",
+ "Clear results": "Limpar resultados",
+ "Copy the account name there too and the build gets that name.": "Copie também o nome da conta e a build recebe esse nome."
 }

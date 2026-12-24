@@ -21,15 +21,19 @@ function readItem(raw) {
   }
   return { rarity, base: info.n, cls: info.c, feats, ...(info.c === 'Boots' ? { mods } : {}) };
 }
-/** Uma build a partir do XML. Não guarda nome de conta nem de personagem. */
+/** Nome de quem é a build, se o usuário copiou a conta ("Zizaran#6796") ou o endereço da página do personagem. O código em si não traz nome. */
+function whoIs(t) { t = String(t || '').trim(); const u = [...t.matchAll(/poe\.ninja\/poe2\/(?:builds\/[^\s?#]*?\/character|profile)\/([^/\s?#]+)/g)].at(-1), a = [...t.matchAll(/(?:^|\s)([^\s#<>]{2,40})#\d{3,5}(?=\s|$)/g)].at(-1); let n = u ? u[1] : a ? a[1] : ''; try { n = decodeURIComponent(n); } catch { /* fica como veio */ } return n.replace(/-\d{3,5}$/, '').slice(0, 40); }
+/** Primeira gema do grupo principal, para reconhecer a build. */
+function mainSkill(xml, b) { const act = attr((xml.match(/<Skills\b[^>]*>/) || [''])[0], 'activeSkillSet'), sets = [...xml.matchAll(/<SkillSet\b([^>]*)>([\s\S]*?)<\/SkillSet>/g)], body = (sets.find(s => attr(s[1], 'id') === act) || sets[0])?.[2] || xml, g = [...body.matchAll(/<Skill\b[^>]*>([\s\S]*?)<\/Skill>/g)][(+attr(b, 'mainSocketGroup') || 1) - 1]; return g ? attr((g[1].match(/<Gem\b[^>]*>/) || [''])[0], 'nameSpec').slice(0, 40) : ''; }
+/** Uma build a partir do XML. */
 function readBuild(xml) {
   const b = (xml.match(/<Build\b[^>]*>/) || [''])[0]; if (!/<PathOfBuilding/.test(xml) || !b) return null; const all = new Map(); for (const m of xml.matchAll(/<Item\b([^>]*)>([\s\S]*?)<\/Item>/g)) { const it = readItem(m[2]); if (it) all.set(attr(m[1], 'id'), it); }
   const act = attr((xml.match(/<Items\b[^>]*>/) || [''])[0], 'activeItemSet'), sets = [...xml.matchAll(/<ItemSet\b([^>]*)>([\s\S]*?)<\/ItemSet>/g)], set = sets.find(s => attr(s[1], 'id') === act) || sets[0]; let items = [...all.values()];
   if (set) { const ids = new Set([...set[2].matchAll(/<(?:Slot|SocketIdURL)\b[^>]*>/g)].map(s => attr(s[0], 'itemId')).filter(i => i && i !== '0')); const on = [...all].filter(([i, it]) => ids.has(i) || it.cls === 'Jewel').map(x => x[1]); if (on.length) items = on; }
-  if (!items.length) return null; const asc = attr(b, 'ascendClassName'); return { id: hash(JSON.stringify(items)), cls: asc && asc !== 'None' ? asc : attr(b, 'className') || '?', level: +attr(b, 'level') || 0, items, at: Date.now() };
+  if (!items.length) return null; const asc = attr(b, 'ascendClassName'); return { id: hash(JSON.stringify(items)), skill: mainSkill(xml, b), cls: asc && asc !== 'None' ? asc : attr(b, 'className') || '?', level: +attr(b, 'level') || 0, items, at: Date.now() };
 }
 /** Lê todos os códigos de um texto. `inflate`: bytes comprimidos -> texto. */
-async function readAll(text, inflate) { const out = []; let bad = 0; for (const c of codes(text).slice(0, 60)) { try { const b = readBuild(await inflate(bytes(c))); if (b) out.push(b); else bad++; } catch { bad++; } } return { builds: out, bad }; }
+async function readAll(text, inflate) { const out = []; let bad = 0, from = 0; for (const c of codes(text).slice(0, 60)) { const at = text.indexOf(c, from), who = whoIs(text.slice(from, at)); from = at + c.length; try { const b = readBuild(await inflate(bytes(c))); if (b) out.push(who ? { ...b, name: who } : b); else bad++; } catch { bad++; } } return { builds: out, bad }; }
 
 const q25 = v => { v = [...v].sort((a, b) => a - b); return v[Math.floor((v.length - 1) * 0.25)]; };
 const st = ref => G.statByRef.get(ref);
@@ -60,4 +64,4 @@ async function simulate(t, N = 2000, pause = () => new Promise(r => setTimeout(r
   const ok = checker(t.goal), out = {}; for (const b of t.bases) { if (!C.BASE.has(b)) continue; let start = t.start || C.make(b, 82); const boots = t.cls === 'Boots'; if (boots && !t.start) { const m = C.M.find(x => x.key === 'P:MovementVelocity' && /35%/.test(x.text)); if (m) start = { ...start, rarity: 'magic', mods: [C.roll(m, () => 0.99)] }; }
     const rs = []; for (const [r, steps] of Object.entries(boots ? SPEED : WHITE)) { let hit = 0; const use = {}; for (let n = 0; n < N; n++) { if (n % 200 === 0) await pause(); let it = start; for (const s of steps) { const x = C.apply(it, s, {}, R); if (!x) continue; it = x; const nm = C.BY.get(s).name; use[nm] = (use[nm] || 0) + 1; if (it.rarity === 'rare' && ok(C.view(it).mods.map(m => m.text).join('\n'))) { hit++; break; } } } if (hit >= 5) rs.push([r, hit / N, Object.fromEntries(Object.entries(use).map(([k, v]) => [k, v / N]))]); } if (rs.length) out[b] = rs; } return out;
 }
-module.exports = { phrase, codes, readItem, readBuild, readAll, targets, simulate, checker, WHITE, SPEED };
+module.exports = { whoIs, phrase, codes, readItem, readBuild, readAll, targets, simulate, checker, WHITE, SPEED };

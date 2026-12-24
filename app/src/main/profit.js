@@ -15,8 +15,10 @@ class Profit {
   #list(cfg) { const l = P.targets(cfg.groups, ['craft', 'niche']), ids = new Set(l.map(t => t.id)); return [...l, ...this.#meta().filter(t => !ids.has(t.id))]; }
   /** Builds: colar códigos, limpar ou tirar uma. */
   async buildsOp(op, a) {
-    this.#load(); let note = ''; if (op === 'clear') { this.builds = []; this.odds = {}; } if (op === 'drop') this.builds = this.builds.filter(b => b.id !== a);
-    if (op === 'add') { const league = this.league, { builds, bad } = await B.readAll(a, this.inflate); if (league !== this.league) return this.view(); const have = new Set(this.builds.map(b => b.id)), fresh = builds.filter(b => !have.has(b.id) && have.add(b.id)); this.builds = [...fresh, ...this.builds].slice(0, 100); this.added = { n: fresh.length, same: builds.length - fresh.length, bad, at: Date.now() }; }
+    this.#load(); let note = ''; if (op === 'clear' || op === 'drop') { if (this.running && this.only) this.stop(); this.added = null; this.who = null; this.builds = op === 'clear' ? [] : this.builds.filter(b => b.id !== a); if (op === 'clear') this.odds = {}; }
+    if (op === 'reset') { this.stop(); this.results = {}; this.write(this.league, this.results); } if (op === 'name') { const b = this.builds.find(x => x.id === a.id); if (b) b.name = String(a.name || '').trim().slice(0, 40); }
+    if (op === 'who') { const n = B.whoIs(a), last = this.builds[0]; if (n) { if (last && !last.name && Date.now() - last.at < 3 * 60e3) last.name = n; else this.who = { n, at: Date.now() }; } }
+    if (op === 'add') { const league = this.league, { builds, bad } = await B.readAll(a, this.inflate); if (league !== this.league) return this.view(); if (this.who && builds.length === 1 && !builds[0].name && Date.now() - this.who.at < 3 * 60e3) builds[0].name = this.who.n; this.who = null; for (const b of builds) if (b.name) { const o = this.builds.find(x => x.id === b.id); if (o && !o.name) o.name = b.name; } const have = new Set(this.builds.map(b => b.id)), fresh = builds.filter(b => !have.has(b.id) && have.add(b.id)); this.builds = [...fresh, ...this.builds].slice(0, 100); this.added = { n: fresh.length, same: builds.length - fresh.length, bad, at: Date.now() }; }
     this.on = true; this.#keepB(); return this.view();
   }
   /** Depois de ler os preços, simula o craft de cada alvo que tem preço. */
@@ -36,7 +38,7 @@ class Profit {
   }
   /** Builds coladas nesta liga, para a análise de botas. */
   stored() { this.#load(); return this.builds; }
-  #who() { const m = {}; for (const b of this.builds) m[b.cls] = (m[b.cls] || 0) + 1; return { n: this.builds.length, by: Object.entries(m).sort((a, b) => b[1] - a[1]) }; }
+  #who() { const m = {}; for (const b of this.builds) m[b.cls] = (m[b.cls] || 0) + 1; return { n: this.builds.length, list: this.builds.map(b => ({ id: b.id, name: b.name || '', cls: b.cls, level: b.level, skill: b.skill || '' })), by: Object.entries(m).sort((a, b) => b[1] - a[1]) }; }
   #todo(list) { const old = Date.now() - 45 * 60e3; return list.filter(t => { const s = this.results[t.id]; return !(s?.at > old) || (s.n && !s.top); }); }
   stop() { this.run++; this.running = false; this.wait = 0; }
   scan(on, force, only) {

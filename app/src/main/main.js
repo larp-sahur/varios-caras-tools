@@ -264,8 +264,8 @@ async function openStash(kind, data) {
 // builds: enquanto o usuário deixar ligado (até 10 min), cada código do Path of Building que ele copiar entra na lista
 let buildTimer = null;
 function watchBuilds(on) {
-  clearInterval(buildTimer); buildTimer = null; if (!on) return { on: false }; const end = Date.now() + 10 * 60e3; let last = ''; const { codes } = require('../core/builds');
-  buildTimer = setInterval(async () => { if (Date.now() > end) { watchBuilds(false); send(homeWin, 'buildsWatch', false); return; } const t = await readClip(); if (!buildTimer || t === last || t.length < 300 || t.length > 5e6) return; last = t; if (!codes(t).length) return; try { send(homeWin, 'profit', await profit.buildsOp('add', t)); } catch (e) { diag('builds', e.message); } }, 700); return { on: true };
+  clearInterval(buildTimer); buildTimer = null; if (!on) return { on: false }; const end = Date.now() + 10 * 60e3; let last = null; const { codes, whoIs } = require('../core/builds');
+  buildTimer = setInterval(async () => { if (Date.now() > end) { watchBuilds(false); send(homeWin, 'buildsWatch', false); return; } const t = await readClip(); if (last === null) { last = t; return; } /* o que já estava copiado não conta */ if (!buildTimer || t === last || t.length > 5e6) return; last = t; const op = codes(t).length ? 'add' : t.length < 400 && whoIs(t) ? 'who' : null; if (!op) return; try { send(homeWin, 'profit', await profit.buildsOp(op, t)); } catch (e) { diag('builds', e.message); } }, 700); return { on: true };
 }
 async function marketPrice(it) {
   if (it.s !== 'U' && it.t) { const r = await trade.bulk(it.t, it.t === 'exalted' ? ['divine', 'chaos'] : it.t === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'stash'); const v = r.rows.map(x => toEx({ amount: x.unit, currency: x.currency }, rateOf)).filter(Boolean).sort((a, b) => a - b); while (v.length > 4 && v[0] < v[2] * 0.4) v.shift(); return { ex: v.length ? v[Math.min(2, v.length - 1)] : null, total: r.total }; }
