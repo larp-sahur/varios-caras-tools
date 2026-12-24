@@ -15,7 +15,7 @@ const { Store } = require('./store');
 const { LogTail, guess } = require('./logtail');
 const Scan = require('./scan');
 const { Stash } = require('./stash');
-let boots, ritual; const { Boots } = require('./boots'); const { Profit } = require('./profit');
+let boots, ritual, sales; const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
 const { Updater } = require('./updater');
 const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
@@ -36,7 +36,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 
 const DEFAULTS = {
   language: 'en', autoUpdate: true, uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
-  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, bootsListing: 'securable', regions: {}, thanks: 'Thanks, good luck!',
+  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
 let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin, regionWin;
@@ -263,7 +263,7 @@ function watchBuilds(on) {
 }
 async function marketPrice(it) {
   if (it.s !== 'U' && it.t) { const r = await trade.bulk(it.t, it.t === 'exalted' ? ['divine', 'chaos'] : it.t === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'stash'); const v = r.rows.map(x => toEx({ amount: x.unit, currency: x.currency }, rateOf)).filter(Boolean).sort((a, b) => a - b); while (v.length > 4 && v[0] < v[2] * 0.4) v.shift(); return { ex: v.length ? v[Math.min(2, v.length - 1)] : null, total: r.total }; }
-  const m = F.emptyModel({ rarity: it.s === 'U' ? 'unique' : 'any', name: it.s === 'U' ? it.n : null, baseRef: it.s === 'U' ? it.b : it.n, listing: S.listing }); const s = await trade.search(m, S.league, 'stash'), rows = await trade.listings(s, 0, 10), e = estimate(rows, m, rateOf); const low = Math.min(...rows.filter(l => !l.gone).map(l => toEx(l.price, rateOf)).filter(Boolean)); return { ex: e?.mid ?? null, total: s.total, low: isFinite(low) ? low : null, url: s.url };
+  const m = F.emptyModel({ rarity: it.s === 'U' ? 'unique' : 'any', name: it.s === 'U' ? it.n : null, baseRef: it.s === 'U' ? it.b : it.n, listing: S.listing }); const s = await trade.search(m, S.league, 'stash'), rows = await trade.listings(s, 0, 10), e = estimate(rows, m, rateOf); if (it.s === 'U') { const lg = S.league, k = Sales.key(it); try { await sales.check(lg, k, rows.filter(l => !l.gone).map(l => l.id), ids => trade.listings({ id: s.id, ids, why: 'stash' }, 0, 10)); } catch (x) { if (x.code !== 'RATE') diag('vendidos', x.message); } sales.note(lg, k, rows); } const low = Math.min(...rows.filter(l => !l.gone).map(l => toEx(l.price, rateOf)).filter(Boolean)); return { ex: e?.mid ?? null, total: s.total, low: isFinite(low) ? low : null, url: s.url };
 }
 
 // ---------- atlas
@@ -295,7 +295,7 @@ function ipc() {
     if (patch.language && patch.language !== before.language) setTimeout(applyLang, 50);
     if (patch.uiScale) applyZoom();
     if (patch.keys) { const o = { ...before.keys }; for (const k of Object.values(o)) try { globalShortcut.unregister(k); } catch { /* inválido */ } keysOn = false; setKeys(gameActive); }
-    if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); ritual.reprice(true); exchange.setLeague(S.league); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket();
+    if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); ritual.reprice(true); exchange.setLeague(S.league); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket(); if (patch.priceBy) { stash.reprice(); ritual.reprice(); }
     if ('startup' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!S.startup, args: ['--hidden'], path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });
     if ('logPath' in patch || 'logOn' in patch) { if (S.logOn) log.start(S.logPath); else log.stop(); } all('settings', S); return { settings: S, logOk: !!log.timer };
   });
@@ -350,8 +350,9 @@ app.whenReady().then(async () => {
   leagues = store.read('ligas', []); evals = store.read('avaliacoes', []); bookmarks = store.read('favoritos', []);
   learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch }); { const d = store.read('limite', {}); for (const k in trade.lim) trade.lim[k].load(d[k]); } trade.onUse = d => { store.later('limite', () => d); send(homeWin, 'use'); };
   exchange = new Exchange({ fetch: httpFetch, load: l => store.read('cambio-' + l), save: (l, d) => store.write('cambio-' + l, d), onChange: exchangeChanged }); if (S.league) exchange.setLeague(S.league);
-  setLang(S.language); stash = new Stash({ dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
-  ritual = new Stash({ engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
+  setLang(S.language); sales = new Sales({ read: l => store.read('vendidos-' + l), write: (l, d) => store.later('vendidos-' + l, () => d) });
+  stash = new Stash({ sales, rateOf, dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
+  ritual = new Stash({ sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
   profit = new Profit({ inflate: b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))), settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
   boots = new Boots({ settings: () => S, builds: () => profit.stored(), read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'boots', d) });
   craft = new Craft({ read: () => store.read('oficina'), write: d => store.write('oficina', d), exchange, parse: parseItem, update: d => send(homeWin, 'craft', d) });

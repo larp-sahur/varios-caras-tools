@@ -147,3 +147,11 @@ function nodeCard(n, refresh) {
   return h('div', null, n.boss.length ? h('div', { style: 'line-height:1.45' }, h('b', null, n.boss.join(', '))) : null, n.how && h('p', { class: 'dim', style: 'margin:5px 0;line-height:1.45' }, tr(n.how)), n.note && h('p', { style: 'margin:5px 0;line-height:1.45' }, tr(n.note)),
     n.common ? h('p', { class: 'dim', style: 'line-height:1.45' }, tr('Regular map. No exclusive loot found for this boss: it uses the core drop pool.')) : null, n.drops.length ? h('div', { style: 'margin-top:10px' }, n.drops.map(row)) : null);
 }
+
+/** Como estimar o preço dos únicos: vale para Stash value e Ritual value. */
+const priceBy = (v, after) => h('label', { class: 'row sm dim', style: 'gap:8px;flex-wrap:wrap' }, tr('Price uniques by'), select([['cheap', tr('Cheapest listings')], ['sold', tr('Last 10 sold')]], v || 'cheap', async x => { await api.call('settings', { priceBy: x }); after(x); }, { 'aria-label': tr('Price uniques by'), style: 'padding:4px 8px' }));
+/** As duas estimativas de um único, para comparar. */
+function twoPrices(x, r) {
+  const s = x.sold, c = x.cheap === null || x.cheap === undefined ? null : [tr('Cheapest listings: '), money(x.cheap, r), x.listings ? tr(' ({0} for sale)', nf(x.listings)) : ''], v = !s ? null : s.n ? [tr('Last sold: '), money(s.ex, r), s.n > 1 ? [' (', tr('{0} seen, ', s.n), money(s.lo, r), tr(' to '), money(s.hi, r), ')'] : tr(' (1 seen)')] : s.watching ? tr('Last sold: none seen yet, watching {0} listings', s.watching) : null;
+  return [c, c && v ? h('br') : null, v];
+}

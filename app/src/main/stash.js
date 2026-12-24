@@ -3,6 +3,7 @@
 const { Worker } = require('worker_threads'), path = require('path'), fs = require('fs');
 const { nativeImage } = require('electron');
 const { tr } = require('../core/i18n'); const Scan = require('./scan'), G = require('../core/gamedata'); const { CELL, HEIGHTS } = require('../core/slots');
+const { Sales } = require('../core/sales');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const VARIANT = /^(Runeforged|Runemastered|Refined) /;
 
@@ -70,15 +71,16 @@ class Stash {
   }
 
   // ---------- preços
-  #price(r) { const it = G.items[r.key], ex = it.x ? this.exchange.price(it.x)?.ex ?? null : null, m = this.prices.get(this.settings().league + '|' + it.n + '|' + (it.b || '')); return { ex, market: m && Date.now() - m.at < 30 * 60e3 ? m : null }; }
+  #price(r) { const it = G.items[r.key], ex = it.x ? this.exchange.price(it.x)?.ex ?? null : null, m = this.prices.get(this.settings().league + '|' + it.n + '|' + (it.b || '')); const sold = !it.x && it.s === 'U' && this.sales ? this.sales.last(this.settings().league, Sales.key(it), this.rateOf) : null, live = m && Date.now() - m.at < 30 * 60e3 ? m : null, by = this.settings().priceBy === 'sold' && sold?.ok ? 'sold' : 'cheap'; return { ex, market: live, sold, by, unit: ex ?? (by === 'sold' ? sold.ex : live?.ex ?? null) }; }
   view() {
-    const rate = this.exchange.rates(), rows = this.rows.map(r => { const it = G.items[r.key], p = this.#price(r), kind = this.#kind(r), unit = p.ex ?? p.market?.ex ?? null; return { ...r, kind, n: it.n, p: it.p, base: it.s === 'U' ? it.b : null, icon: G.iconUrl(it), options: r.options.map(k => ({ k, n: G.items[k].n, p: G.items[k].p })), ex: p.ex, market: p.market?.ex ?? null, checked: !!p.market, marketable: kind !== 'gear' && (kind === 'unique' || !!it.t), listings: p.market?.total, low: p.market?.low ?? null, url: p.market?.url || null, value: unit === null ? null : unit * r.qty }; });
+    const rate = this.exchange.rates(), rows = this.rows.map(r => { const it = G.items[r.key], p = this.#price(r), kind = this.#kind(r), unit = p.unit; return { ...r, kind, n: it.n, p: it.p, base: it.s === 'U' ? it.b : null, icon: G.iconUrl(it), options: r.options.map(k => ({ k, n: G.items[k].n, p: G.items[k].p })), ex: p.ex, market: p.ex === null ? (p.by === 'sold' ? p.sold.ex : p.market?.ex ?? null) : p.market?.ex ?? null, by: p.by, cheap: p.market?.ex ?? null, sold: p.sold, checked: !!p.market, marketable: kind !== 'gear' && (kind === 'unique' || !!it.t), listings: p.market?.total, low: p.market?.low ?? null, url: p.market?.url || null, value: unit === null ? null : unit * r.qty }; });
     const sum = f => rows.filter(r => r.on).reduce((a, r) => a + (f(r) ?? 0) * r.qty, 0); const todo = this.#todo().filter(k => !this.running || this.want.has(k));
-    return { rows, note: this.note || null, unknown: this.unknown, rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), missing: this.#todo().filter(k => this.#price({ key: k }).ex === null).length, noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, left: todo.length, wait: this.wait || 0 };
+    return { rows, note: this.note || null, unknown: this.unknown, rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), missing: this.#todo().filter(k => this.#price({ key: k }).ex === null).length, noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, priceBy: this.settings().priceBy === 'sold' ? 'sold' : 'cheap', left: todo.length, wait: this.wait || 0 };
   }
   #todo() { const m = new Map(); for (const r of this.rows) { const it = G.items[r.key], k = this.#kind(r); if (!r.on || k === 'gear' || (k === 'currency' && !it.t)) continue; const p = this.#price(r); if (!p.market) { const v = (p.ex ?? 1e9) * r.qty; m.set(r.key, Math.max(m.get(r.key) || 0, v)); } } return [...m].sort((a, b) => b[1] - a[1]).map(x => x[0]); }
   /** Só a pedido: consulta o site item a item, deixando vaga para as buscas do usuário. `only`: 'missing' (sem preço no câmbio), o id de uma linha, ou tudo. */
   market(on, only) {
+    if (on && only === 'again') { this.trade.cache?.clear(); for (const r of this.rows) if (this.#kind(r) === 'unique') this.prices.delete(this.#id(G.items[r.key])); only = 'missing'; }
     if (!on) { this.want.clear(); this.run++; this.running = false; this.wait = 0; return this.view(); } const row = this.rows.find(r => r.id === only); for (const k of row ? [row.key] : this.#todo()) if (row || only !== 'missing' || this.#price({ key: k }).ex === null) this.want.add(k); if (this.running || !this.want.size) return this.view(); const id = ++this.run; this.running = true;
     (async () => {
       let bad = 0; const failed = new Set();
