@@ -1374,5 +1374,6 @@
  "just added": "recém-adicionada",
  "Remove {0}": "Remover {0}",
  "Clear results": "Limpar resultados",
- "Copy the account name there too and the build gets that name.": "Copie também o nome da conta e a build recebe esse nome."
+ "Copy the account name there too and the build gets that name.": "Copie também o nome da conta e a build recebe esse nome.",
+ "These results are from “{0}”. Analyze again to use “{1}”.": "Estes resultados são de “{0}”. Analise de novo para usar “{1}”."
 }
