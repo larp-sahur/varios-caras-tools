@@ -1001,5 +1001,17 @@
  "Forgemarks and Bloodmarks": "Forgemarks e Bloodmarks",
  "Fragments and keys": "Fragmentos e chaves",
  "Lineage support gems": "Gemas de suporte de linhagem",
- "Legacies": "Legados"
+ "Legacies": "Legados",
+ "By category": "Por categoria",
+ "no listings found": "nenhum anúncio encontrado",
+ "not scanned yet": "ainda não varrido",
+ "Choose at least one category above.": "Escolha pelo menos uma categoria acima.",
+ "Press “Scan trade site” to fill in prices and the exact items for sale.": "Aperte “Varrer o trade” para ver os preços e os itens exatos à venda.",
+ "Up to 3 bases per category, best margin first. Green profit passes your limits. Hover an item to see its full card.": "Até 3 bases por categoria, da melhor margem para a pior. Lucro em verde passa nos seus limites. Passe o mouse em um item para ver o cartão completo.",
+ "No listing found with these filters.": "Nenhum anúncio encontrado com esses filtros.",
+ "Scan the trade site to see prices and the exact item for sale.": "Varra o trade para ver os preços e o item exato à venda.",
+ "Example of the finished item, for sale now": "Exemplo do item pronto, à venda agora",
+ "Exact item to buy": "Item exato para comprar",
+ "Bases to start from": "Bases para começar",
+ "craft budget": "orçamento de craft"
 }

@@ -1,6 +1,6 @@
 'use strict';
 // Controla a varredura do mercado e junta as oportunidades. Sem dependência do Electron: a prévia web usa o mesmo arquivo.
-const P = require('../core/profit'), G = require('../core/gamedata');
+const P = require('../core/profit'), G = require('../core/gamedata'); const { toEx } = require('../core/estimate');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const DEF = { capital: 75, reserve: 25, perOp: 15, risk: 'medium', groups: P.MARKETS.map(m => m[0]), minRoi: 15 };
 class Profit {
@@ -11,10 +11,11 @@ class Profit {
   find() { this.on = true; return this.view(); }
   view() {
     this.#load(); if (!this.on) return { idle: true, cfg: { ...DEF, ...(this.settings().profit || {}) }, markets: P.MARKETS, ops: [], running: false }; const cfg = this.#cfg(), rates = this.exchange.rates(), list = P.targets(cfg.groups), now = Date.now(), fresh = Object.fromEntries(Object.entries(this.results).filter(([, s]) => now - s.at < 24 * 36e5)); const ops = [...P.exchangeOps(this.exchange, cfg), ...P.listingOps(fresh, list, cfg)].map(o => ({ ...o, url: this.results[o.target]?.url })), pl = rates ? P.plan(ops, cfg, rates.divine) : null;
-    const slim = o => ({ ...o, item: undefined, icon: G.iconUrl(o.item || G.items.find(i => i.n === o.title && i.i)), c: o.item?.c, p: o.item?.p, key: o.item?.x?.[0], score: P.score(o) }); const todo = this.#todo(list);
-    return { cfg: { ...DEF, ...(this.settings().profit || {}) }, rates, ops: ops.map(slim).sort((a, b) => b.score - a.score || (b.room || 0) - (a.room || 0)), plan: pl && { ...pl, rows: pl.rows.map(r => ({ ...r, o: slim(r.o) })) }, scanned: list.filter(t => fresh[t.id]).length, total: list.length, left: todo.length, oldest: Math.min(now, ...list.map(t => fresh[t.id]?.at || now)), running: this.running, wait: this.wait, error: this.error, hours: Object.keys(this.exchange.hours).length, markets: P.MARKETS };
+    const lst = l => ({ ...l, ex: toEx(l.price, this.rateOf), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n });
+    const slim = o => ({ ...o, item: undefined, s: o.s && { ...o.s, top: (o.s.top || []).map(lst) }, icon: G.iconUrl(o.item || G.items.find(i => i.n === o.title && i.i)) || (o.type === 'base' && o.s?.top?.[0]?.icon) || null, c: o.item?.c || (o.type === 'base' ? G.find(o.title, 'I')?.c : undefined), p: o.item?.p, key: o.item?.x?.[0], score: o.conf ? P.score(o) : 0 }); const todo = this.#todo(list);
+    return { cfg: { ...DEF, ...(this.settings().profit || {}) }, rates, ops: ops.map(slim).sort((a, b) => b.score - a.score || (b.room || 0) - (a.room || 0)), plan: pl && { ...pl, rows: pl.rows.map(r => ({ ...r, o: slim(r.o) })) }, cats: P.byCategory(fresh, list, cfg).map(x => ({ ...x, bases: x.bases.map(o => slim({ ...o, url: this.results[o.target]?.url })), items: x.items.map(o => slim({ ...o, url: this.results[o.target]?.url })) })), scanned: list.filter(t => fresh[t.id]).length, total: list.length, left: todo.length, oldest: Math.min(now, ...list.map(t => fresh[t.id]?.at || now)), running: this.running, wait: this.wait, error: this.error, hours: Object.keys(this.exchange.hours).length, markets: P.MARKETS };
   }
-  #todo(list) { const old = Date.now() - 45 * 60e3; return list.filter(t => !(this.results[t.id]?.at > old)); }
+  #todo(list) { const old = Date.now() - 45 * 60e3; return list.filter(t => { const s = this.results[t.id]; return !(s?.at > old) || (s.n && !s.top); }); }
   stop() { this.run++; this.running = false; this.wait = 0; }
   scan(on, force) {
     this.#load(); if (!on) { this.stop(); return this.view(); } if (this.running) return this.view(); this.on = true; const id = ++this.run, league = this.league; this.running = true; this.error = null; const list = P.targets(this.#cfg().groups), queue = force ? [...list] : this.#todo(list);
