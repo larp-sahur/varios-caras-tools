@@ -38,6 +38,7 @@ function rates(hours, upTo = Infinity) {
 
 /** Mediana ponderada; horas recentes pesam mais (meia-vida de 2 h) e param quando há volume suficiente. */
 function price(hours, ids, span = 24) {
+  if (!ids?.length) return null; // item que não é negociado na troca de moedas
   const keys = Object.keys(hours).map(Number).sort((a, b) => b - a); if (!keys.length) return null;
   const now = rates(hours); if (!now) return null;
   if (ids.includes(EX)) return { ex: 1, traded: null, newest: keys[0] };

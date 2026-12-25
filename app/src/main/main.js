@@ -164,7 +164,7 @@ async function fetchMore(key, from, own) {
   const it = own ? state.item : null;
   if (rows.length) { for (const l of rows) { const ex = toEx(l.price, rateOf); const k = it ? learnKey(it) : null; if (ex && k && !l.gone && ['rare', 'magic', 'unique'].includes(it.rarity)) learner.add({ i: l.id, l: S.league, k, p: ex, t: Date.now(), f: features(l.mods, l.ext, G.idToStat) }); } store.later('aprendizado', () => learner.dump()); }
   const est = estimate(q.rows, q.model, rateOf);
-  if (it && from === 0 && state.worth) worth.note(state.worth, est, q.s);
+  if (it && from === 0 && state.worth) worth.note(state.worth, q.model.mode, est, q.s);
   if (it && from === 0 && est) addEval({ name: it.uniq?.n || it.name || it.baseRef, base: it.baseRef, rarity: it.rarity, icon: G.iconUrl(it.uniq || it.info), ex: est.mid, low: est.low, high: est.high, level: est.level, text: it.raw });
   return { key, total: q.s.total, url: q.s.url, shown: from + rows.length, max: q.s.ids.length, rows: q.rows.map(l => ({ ...l, ex: toEx(l.price, rateOf), sim: similarity(l, q.model), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n })), estimate: est, rates: exchange.rates() };
 }
@@ -331,7 +331,7 @@ function ipc() {
   h('alerts', () => alView(alerts.view())); h('alertAdd', o => { if (!S.league) throw new Error(tr('Choose a league at the top of the main window.')); const id = alerts.add(o || {}); return { id, d: alView(alerts.view()) }; }); h('alertOp', (id, op, v) => alView(alerts.op(id, op, v)));
   h('alertCard', (id, op) => { const c = alCards.find(x => x.id === id); if (!c) return false; if (op === 'copy') clipboard.writeText(c.whisper || ''); if (op === 'site' && c.url) shell.openExternal(c.url); if (op === 'open') openAlert(c.of); alCards = alCards.filter(x => x !== c); syncTrades(true); return true; });
   h('chars', () => chars.list()); h('char', id => chars.one(id)); h('charName', (id, n) => chars.rename(id, n)); h('charFav', (id, v) => chars.fav(id, v)); h('charDrop', id => chars.drop(id)); h('charUpdate', async (id, force) => { const x = await readClip(), r = await chars.update(id, x, !!force); return { ...r, link: r.why === 'none' && /poe\.ninja/.test(x) }; }); h('charSimilar', (id, i) => chars.similar(id, i)); h('charAdd', async t => { const x = typeof t === 'string' ? t : await readClip(), r = await chars.add(x); return { ...r, link: !r.n && !r.bad && /poe\.ninja/.test(x) }; });
-  h('worth', (op, id, set, sp) => (op === 'stop' ? (worth.stop(), worth.view(id, set, sp)) : op === 'all' ? worth.start(id, set, sp) : worth.view(id, set, sp)));
+  h('worth', (op, id, set, sp) => (op === 'stop' ? (worth.stop(), worth.view(id, set, sp)) : op === 'quick' || op === 'broad' ? worth.start(id, set, sp, op) : worth.view(id, set, sp)));
   h('charPrice', async (id, item, mode) => { const it = chars.one(id)?.items[item]; if (!it) return false; const { gameText } = require('../core/character'), ok = openItem(gameText(it.card, await weapon(it)), ['quick', 'broad', 'inspect'].includes(mode) ? mode : 'quick'); if (ok) state.worth = require('./worth').keyOf(it); pinned = false; placePopup(); pinned = true; showPopup(); send(popup, 'pinned', true); return ok; });
   h('charCmp', async (id, cards) => {
     const c = chars.one(id); if (!c || !Array.isArray(cards)) return null; const { slotsOf } = require('../core/character'), worn = c.slots[0]?.slots || {}, code = chars.code(id); let r = null, why = code ? '' : 'code';
