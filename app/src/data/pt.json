@@ -1261,11 +1261,8 @@
  "Currency rates": "Cotação de moedas",
  "Market search": "Busca no mercado",
  "Simulating crafts.": "Simulando os crafts.",
- "Find what to craft ({0} searches)": "Achar o que craftar ({0} buscas)",
- "Find what to craft": "Achar o que craftar",
  "Include common items ({0} searches)": "Incluir itens comuns ({0} buscas)",
  "Common items in {0} of {1} categories": "Itens comuns em {0} de {1} categorias",
- "What to craft": "O que craftar",
  "My crafts ({0})": "Meus crafts ({0})",
  "no price for the base": "sem preço para a base",
  "too rare to craft": "raro demais para craftar",
@@ -1288,7 +1285,6 @@
  "The button looks for three things on the trade site:": "O botão procura três coisas no site de trade:",
  "which boots and modifiers show up in expensive listings and not in cheap ones;": "quais botas e modificadores aparecem nos anúncios caros e não nos baratos;",
  "what it costs, on average, to turn one of those bases into boots people pay for.": "quanto custa, em média, transformar uma dessas bases em uma bota que vende.",
- "What is rising needs a second reading at least 12 hours later. Streamer builds, added in “What to craft”, give an early signal.": "O que está subindo precisa de uma segunda leitura pelo menos 12 horas depois. Builds de streamers, adicionadas em “O que craftar”, dão um sinal antecipado.",
  "In expensive boots": "Nas botas caras",
  "In cheap boots": "Nas baratas",
  "Left the market": "Saiu do mercado",
@@ -1588,5 +1584,12 @@
  "From equipment": "Do equipamento",
  "Calculated by Path of Building when the code was made. The numbers depend on the options used there.": "Calculado pelo Path of Building quando o código foi feito. Os números dependem das opções usadas lá.",
  "Back": "Voltar",
- "Searches happen only after something you do, or for alerts you turned on. Searches by the app in the last 5 minutes: {0}.": "As buscas só acontecem depois de uma ação sua, ou pelos avisos que você ligou. Buscas do app nos últimos 5 minutos: {0}."
+ "Searches happen only after something you do, or for alerts you turned on. Searches by the app in the last 5 minutes: {0}.": "As buscas só acontecem depois de uma ação sua, ou pelos avisos que você ligou. Buscas do app nos últimos 5 minutos: {0}.",
+ "What is rising needs a second reading at least 12 hours later. Streamer builds, added in “Findings”, give an early signal.": "O que está subindo precisa de uma segunda leitura pelo menos 12 horas depois. Builds de streamers, adicionadas em “Achados”, dão um sinal antecipado.",
+ "Search all": "Buscar tudo",
+ "Findings": "Achados",
+ "Uses {0} searches": "Usa {0} buscas",
+ "Add to favorites": "Favoritar",
+ "Remove from favorites": "Tirar dos favoritos",
+ "Socketed": "Encaixado"
 }

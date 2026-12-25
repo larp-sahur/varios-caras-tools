@@ -96,3 +96,4 @@ body.home{grid-template-columns:minmax(0,1fr)}.top>*{flex:none}.top>#rate,.top>#
 .gslot{display:flex;align-items:center;gap:10px;min-height:66px;min-width:0;text-align:left;padding:8px 10px;white-space:normal}.gslot:disabled{justify-content:center;opacity:.55}.gslot .gn{display:grid;min-width:0;flex:1}.gslot .ii{flex:none;object-fit:contain}
 .gemg{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));align-items:start;margin-top:4px}
 #chc .cm{grid-template-columns:minmax(0,1fr)}#chc .ct{text-align:center;font-size:12.5px}#chc .ct:empty,#chc .cr:empty{display:none}#chc .cr{grid-column:1}
+.gsoc{position:relative;margin-right:8px;flex:none;display:grid;place-items:center}.gr{position:absolute;right:-7px;bottom:-5px;top:-5px;display:flex;flex-direction:column;flex-wrap:wrap-reverse;justify-content:flex-end;gap:1px}.gr .ii,.gemp{width:20px;height:20px;border-radius:50%;background:#0a0d0ed9;box-shadow:0 0 0 1px rgba(255,255,255,.28)}

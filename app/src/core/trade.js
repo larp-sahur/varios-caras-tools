@@ -44,7 +44,7 @@ class Trade {
     const ids = search.ids.slice(from, from + Math.min(n, 10));
     if (!ids.length) return [];
     const d = await this.#json('fetch', `${BASE}/api/trade2/fetch/${ids.join(',')}?query=${search.id}&realm=poe2`, null, search.why);
-    return d.result.filter(Boolean).map(parseListing);
+    const l = d.result.filter(Boolean).map(parseListing); this.onListings?.(l); return l;
   }
   /** Uso do limite nos últimos 5 minutos. */
   usage() { const t = this.now(), w = k => this.lim[k].waitMs(); return { left: Object.fromEntries(Object.keys(this.lim).map(k => [k, this.lim[k].left()])), wait: Math.ceil(Math.max(w('search'), w('fetch'), w('exchange')) / 1000), searches: this.used.filter(u => u.kind !== 'fetch' && t - u.at < 3e5).length, last: this.used.filter(u => u.kind !== 'fetch').slice(0, 8) }; }

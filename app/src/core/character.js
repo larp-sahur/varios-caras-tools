@@ -45,13 +45,20 @@ function similar(it) {
   if (it.uniq) return { name: it.uniq, baseRef: it.base, title: it.uniq, cat: null, stats: [] }; const stats = []; for (const m of it.card.mods) { if (!['explicit', 'fractured', 'desecrated', 'crafted', 'implicit'].includes(m.type)) continue; const s = matchStat(m.text); if (!s || s.negate || s.option !== undefined || !s.rolls.length) continue; const t = m.type === 'implicit' ? 'implicit' : 'explicit', types = s.st.t; if (!types[t]) continue; const v = s.rolls.reduce((a, q) => a + q.v, 0) / s.rolls.length; stats.push({ on: m.type !== 'implicit' && stats.filter(x => x.on).length < 4, ref: s.st.r, text: s.st.r, types: { [t]: types[t] }, type: t, min: String(v > 3 ? Math.floor(v * 0.85) : v) }); }
   return { name: null, baseRef: '', title: it.card.name || it.card.type, cat: CATEGORY[it.cls] || null, stats };
 }
+const gemIcon = n => G.iconUrl(G.find(n, 'G'));
+/** Ícones atuais: um personagem importado antes de a imagem existir também passa a mostrá-la. */
+function fresh(c) {
+  const item = it => { const u = it.uniq && (G.byName.en.get(it.uniq) || []).find(i => i.s === 'U'); return { ...it, card: { ...it.card, icon: G.iconUrl(u || G.find(it.base, 'I')) || it.card.icon, socketed: it.card.socketed.map(s => ({ ...s, icon: G.iconUrl(G.find(s.n, 'I')) || s.icon })) } }; };
+  return { ...c, icon: gemIcon(c.skill), items: Object.fromEntries(Object.entries(c.items).map(([k, v]) => [k, item(v)])), skills: c.skills.map(s => ({ ...s, groups: s.groups.map(g => ({ ...g, gems: g.gems.map(x => ({ ...x, icon: gemIcon(x.n) || x.icon })) })) })) };
+}
 class Characters {
   constructor({ inflate, read: get, write }) { this.inflate = inflate; this.get = get; this.write = write; this.l = null; }
   #all() { return (this.l ??= this.get() || []); }
-  list() { return this.#all().map(({ id, name, cls, asc, level, skill, icon, at }) => ({ id, name, cls, asc, level, skill, icon, at })); }
-  one(id) { return this.#all().find(c => c.id === id) || null; }
-  async add(text) { const { chars, bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate), l = this.#all(); for (const c of chars) { const o = l.find(x => x.id === c.id); if (o && !c.name) c.name = o.name; } this.l = [...chars, ...l.filter(x => !chars.some(c => c.id === x.id))].slice(0, 60); if (chars.length) this.write(this.l); return { list: this.list(), id: chars[0]?.id || null, n: chars.length, bad }; }
-  rename(id, n) { const c = this.one(id); if (c) { c.name = String(n || '').trim().slice(0, 40); this.write(this.l); } return this.list(); }
+  list() { return this.#all().map(({ id, name, cls, asc, level, skill, at, fav }) => ({ id, name, cls, asc, level, skill, icon: gemIcon(skill), at, fav: !!fav })).sort((a, b) => b.fav - a.fav); }
+  one(id) { const c = this.#all().find(x => x.id === id); return c ? fresh(c) : null; }
+  fav(id, v) { const c = this.#all().find(x => x.id === id); if (c) { c.fav = !!v; this.write(this.l); } return this.list(); }
+  async add(text) { const { chars, bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate), l = this.#all(); for (const c of chars) { const o = l.find(x => x.id === c.id); if (o) { c.name ||= o.name; c.fav = o.fav; } } this.l = [...chars, ...l.filter(x => !chars.some(c => c.id === x.id))]; for (let i = this.l.length - 1; i >= 0 && this.l.length > 60; i--) if (!this.l[i].fav) this.l.splice(i, 1); if (chars.length) this.write(this.l); return { list: this.list(), id: chars[0]?.id || null, n: chars.length, bad }; }
+  rename(id, n) { const c = this.#all().find(x => x.id === id); if (c) { c.name = String(n || '').trim().slice(0, 40); this.write(this.l); } return this.list(); }
   drop(id) { this.l = this.#all().filter(c => c.id !== id); this.write(this.l); return this.list(); }
   similar(id, item) { const it = this.one(id)?.items[item]; return it ? similar(it) : null; }
 }
