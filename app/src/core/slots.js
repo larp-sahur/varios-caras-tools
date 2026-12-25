@@ -78,7 +78,7 @@ function findGrid(data, W, H, cols, rows, cell) {
  * Acha uma grade em qualquer lugar da tela inteira, sem marcação: o jogo desenha a casa sempre do mesmo tamanho para cada altura de tela.
  * Faixas da altura da janela procuram as linhas em pé; para as melhores, as linhas deitadas dizem onde ela começa.
  */
-function locate(data, W, H, cols, rows, cell = H * CELL) {
+function locate(data, W, H, cols, rows, cell = H * CELL, ritual = true) {
   const st = Math.max(2, Math.round(cell / 26)), off = Math.max(2, Math.round(cell * 0.057)), at = (x, y) => { const k = (y * W + x) * 4; return data[k] + data[k + 1]; }, clip = d => (d > 0 ? Math.min(d, 30) : Math.max(d, -10) * 0.5);
   const bh = cell / 2, nb = Math.floor(H / bh), V = []; for (let b = 0; b < nb; b++) { const o = new Float32Array(W), y0 = Math.floor(b * bh), y1 = Math.floor((b + 1) * bh); let c = 0; for (let y = y0; y < y1; y += st, c++) for (let x = off; x < W - off; x++) o[x] += clip(at(x, y) - Math.max(at(x - off, y), at(x + off, y))); for (let x = 0; x < W; x++) o[x] /= c; V.push(o); }
   const need = Math.round(rows * 2) - 1, cand = []; for (let b = 0; b + need <= nb; b++) { const L = new Float32Array(W); for (let k = 0; k < need; k++) for (let x = 0; x < W; x++) L[x] += V[b + k][x] / need; const by = []; comb(L, cell, cols, by); by.sort((x, y) => y.s - x.s); for (const r of by.slice(0, 3)) cand.push({ s: r.s, x: r.o, b }); }
@@ -90,18 +90,36 @@ function locate(data, W, H, cols, rows, cell = H * CELL) {
     const cw = gx.c, ch = gy.c, ox = gx.o - Math.floor(gx.o / cw) * cw, oy = gy.o - Math.floor(gy.o / ch) * ch, NX = Math.floor((W - ox) / cw), NY = Math.floor((H - oy) / ch); if (NX < cols || NY < rows) continue;
     const edge = (x, y, vert) => { const len = vert ? ch : cw; let n = 0; for (let part = 0; part < 6; part++) { let top = 0; for (const e of [-1, 0, 1]) { let t = 0, k = 0; for (let q = 0.1 + part * 0.13; q < 0.23 + part * 0.13; q += 0.032, k++) { const px = Math.round(vert ? x + e : x + q * len), py = Math.round(vert ? y + q * len : y + e); if (px < off || py < off || px >= W - off || py >= H - off) continue; const v = at(px, py), a = vert ? at(px - off, py) : at(px, py - off), b = vert ? at(px + off, py) : at(px, py + off); t += Math.min(60, v - (a + b) / 2); } top = Math.max(top, t / k); } if (top > 7) n++; } return n / 6; };
     const P = Array.from({ length: NY }, () => new Float32Array(NX)), C = Array.from({ length: NY }, () => new Uint8Array(NX)), Ev = Array.from({ length: NY }, (_, r) => Float32Array.from({ length: NX + 1 }, (_, q) => edge(ox + q * cw, oy + r * ch, true))), Eh = Array.from({ length: NY + 1 }, (_, r) => Float32Array.from({ length: NX }, (_, q) => edge(ox + q * cw, oy + r * ch, false)));
-    for (let r = 0; r < NY; r++) for (let q = 0; q < NX; q++) { let blue = 0; for (let a = 1; a < 10; a++) for (let b = 1; b < 10; b++) { const k = (Math.floor(oy + (r + a / 10) * ch) * W + Math.floor(ox + (q + b / 10) * cw)) * 4, R = data[k], G = data[k + 1], B = data[k + 2]; if ((B > R * 2 + 12 && B > G * 2 + 12 && B < 75) || (G > R * 3 + 10 && G > B * 3 + 10 && G < 75)) blue++; } const e = [Ev[r][q], Ev[r][q + 1], Eh[r][q], Eh[r + 1][q]].sort((x, y) => x - y); C[r][q] = blue > 12 ? 1 : 0; P[r][q] = blue > 12 ? 1 : Math.min(1, (e[1] + e[2] + e[3]) / 2.4); }
+    for (let r = 0; r < NY; r++) for (let q = 0; q < NX; q++) { let blue = 0; for (let a = 1; a < 10; a++) for (let b = 1; b < 10; b++) { const k = (Math.floor(oy + (r + a / 10) * ch) * W + Math.floor(ox + (q + b / 10) * cw)) * 4, R = data[k], G = data[k + 1], B = data[k + 2]; if ((B > R * 2 + 12 && B > G * 2 + 12 && B < 75) || (G > R * 3 + 10 && G > B * 3 + 10 && G < 75) || (!ritual && R > G * 3 + 10 && R > B * 3 + 10 && R < 90)) blue++; } const e = [Ev[r][q], Ev[r][q + 1], Eh[r][q], Eh[r + 1][q]].sort((x, y) => x - y); C[r][q] = blue > 12 ? 1 : 0; P[r][q] = blue > 12 ? 1 : Math.min(1, (e[1] + e[2] + e[3]) / 2.4); }
     const sum = (q, r, w, h) => { let t = 0; for (let b = r; b < r + h; b++) for (let a = q; a < q + w; a++) if (a >= 0 && b >= 0 && a < NX && b < NY) t += P[b][a]; return t; };
     for (let r = 0; r + rows <= NY; r++) for (let q = 0; q + cols <= NX; q++) {
       const ins = sum(q, r, cols, rows), ring = sum(q - 1, r - 1, cols + 2, rows + 2) - ins, // o jogo sempre enche a janela a partir do canto de cima, à esquerda: ali há um item, e fora dali não
-        first = C[r][q] && !(q && C[r][q - 1]) && !(r && C[r - 1][q]) ? 0.25 : 0, v = ins / (cols * rows) - ring / (2 * (cols + rows)) * 0.5 + first; if (!best || v > best.score) best = { x: ox + q * cw, y: oy + r * ch, w: cw * cols, h: ch * rows, cols, rows, score: v, full: ins / (cols * rows), cell, edge }; }
+        first = ritual && C[r][q] && !(q && C[r][q - 1]) && !(r && C[r - 1][q]) ? 0.25 : 0, v = ins / (cols * rows) - ring / (2 * (cols + rows)) * 0.5 + first; if (!best || v > best.score) best = { x: ox + q * cw, y: oy + r * ch, w: cw * cols, h: ch * rows, cols, rows, score: v, full: ins / (cols * rows), cell, edge }; }
     if (best) all.push(best);
   }
   // acerto fino: o deslocamento em que mais bordas caem em cima de uma linha
   const tune = ({ edge, ...b }) => { const cw = b.w / cols, ch = b.h / rows, R = Math.ceil(cell * 0.18), at0 = [0, 0]; for (const ax of [0, 1]) { let top = -1; const l = []; for (let d = -R; d <= R; d++) { const [dx, dy] = ax ? [at0[0], d] : [d, 0]; let t = 0; for (let r = 0; r < rows; r++) for (let q = 0; q <= cols; q++) t += edge(b.x + dx + q * cw, b.y + dy + r * ch, true); for (let r = 0; r <= rows; r++) for (let q = 0; q < cols; q++) t += edge(b.x + dx + q * cw, b.y + dy + r * ch, false); if (t > top + 0.01) { top = t; l.length = 0; } if (t > top - 0.01) l.push(d); } at0[ax] = l.reduce((p, q) => p + q, 0) / l.length; } return { ...b, x: b.x + at0[0], y: b.y + at0[1] }; };
   // entre as melhores, decide quem tem itens emoldurados no lugar certo: outra grade da tela não tem
-  const pic = all.length ? new Pic(data, W, H) : null; best = null; for (const b of all.sort((x, y) => y.score - x.score).slice(0, 4)) { let g = tune(b), f = frames(pic, g, occupied(pic, g)); if (f.length + f.taken.length < 2) { const { x, y, w, h } = align(pic, g); g = { ...g, x, y, w, h }; f = frames(pic, g, occupied(pic, g)); } const n = [...f, ...f.taken].reduce((a, x) => a + x.w * x.h, 0); g.items = n; g.score += Math.min(1, n / 8); if (!best || g.score > best.score) best = g; }
+  const pic = all.length ? new Pic(data, W, H) : null; best = null; for (const b of all.sort((x, y) => y.score - x.score).slice(0, 4)) { let g = tune(b); if (!ritual) { if (!best || g.score > best.score) best = g; continue; } let f = frames(pic, g, occupied(pic, g)); if (f.length + f.taken.length < 2) { const { x, y, w, h } = align(pic, g); g = { ...g, x, y, w, h }; f = frames(pic, g, occupied(pic, g)); } const n = [...f, ...f.taken].reduce((a, x) => a + x.w * x.h, 0); g.items = n; g.score += Math.min(1, n / 8); if (!best || g.score > best.score) best = g; }
   return best;
+}
+
+/**
+ * Lugar padrão das janelas do jogo, em pixels de uma tela de 1080: o baú fica preso à borda esquerda e o inventário à direita, e tudo cresce com a altura.
+ * Medido em capturas reais; `snap` confere e acerta os últimos pixels.
+ */
+const SPOT = { stash: [17, 124.5, 12, 12], quad: [17, 124.5, 24, 24], inventory: [-649, 588.5, 12, 5], special: [17, 124.5, 12, 12] };
+function spot(type, W, H) { const s = SPOT[type]; if (!s) return null; const k = H / 1080, w = CELL * H * 12; return { x: s[0] < 0 ? W + s[0] * k : s[0] * k, y: s[1] * k, w, h: w * (type === 'inventory' ? 5 / 12 : 1), cols: s[2], rows: s[3] }; }
+/** A grade está mesmo no lugar padrão? Devolve a posição exata, ou null se a janela não está ali (outra interface, fechada). */
+function snap(data, W, H, type) {
+  const s = spot(type, W, H); if (!s || type === 'special') return s; const cell = s.w / s.cols, m = Math.ceil(H * CELL * 0.6), x0 = Math.max(0, Math.floor(s.x - m)), y0 = Math.max(0, Math.floor(s.y - m)), x1 = Math.min(W, Math.ceil(s.x + s.w + m)), y1 = Math.min(H, Math.ceil(s.y + s.h + m)), w = x1 - x0, h = y1 - y0; if (w < s.w || h < s.h) return null;
+  const d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) d.set(data.subarray(((y0 + y) * W + x0) * 4, ((y0 + y) * W + x1) * 4), y * w * 4);
+  const g = locate(d, w, h, s.cols, s.rows, cell, false); if (!g || g.full < 0.55) return null; const x = g.x + x0, y = g.y + y0; return Math.abs(x - s.x) < H * CELL * 0.45 && Math.abs(y - s.y) < H * CELL * 0.45 ? { ...g, x, y } : null;
+}
+/** Procura a janela no lado da tela em que ela abre. */
+function seek(data, W, H, type, cell = H * CELL) {
+  const s = SPOT[type]; if (!s || type === 'special') return null; const x0 = type === 'inventory' ? Math.floor(W * 0.45) : 0, x1 = type === 'inventory' ? W : Math.min(W, Math.ceil(Math.max(W * 0.55, cell * 13.5))), w = x1 - x0, d = new Uint8Array(w * H * 4); for (let y = 0; y < H; y++) d.set(data.subarray((y * W + x0) * 4, (y * W + x1) * 4), y * w * 4);
+  const g = locate(d, w, H, s[2], s[3], type === 'quad' ? cell / 2 : cell, false); return g && g.full > 0.6 ? { ...g, x: g.x + x0 } : null;
 }
 
 // ---------- leitura
@@ -249,4 +267,4 @@ const FJ = []; for (const z of [-0.06, 0, 0.06]) for (const dx of [-0.08, 0, 0.0
 function ncc(v, t) { let mu = 0, sw = 0; const { idx, w, d } = t; for (let k = 0; k < idx.length; k++) { mu += v[idx[k]] * w[k]; sw += w[k]; } mu /= sw; let s = 0, q = 0; for (let k = 0; k < idx.length; k++) { const e = v[idx[k]] - mu; s += w[k] * e * d[k]; q += w[k] * e * e; } ncc.gain = Math.sqrt(q / sw); return q > 0 ? s / Math.sqrt(q * t.q) : 0; }
 function alphaTemplate(rgb, al, n, num) { const idx = [], w = [], d = []; let mu = 0, sw = 0; for (let o = 0; o < al.length; o++) { const i = o % n, j = (o / n) | 0; if (al[o] < 0.5 || (num && j < n * 0.36 && i < n * 0.5)) continue; for (let z = 0; z < 3; z++) { idx.push(o * 3 + z); w.push(al[o]); d.push(rgb[o * 3 + z]); mu += rgb[o * 3 + z] * al[o]; sw += al[o]; } } if (!sw) return { idx, w, d, q: 1, sd: 1 }; mu /= sw; let q = 0; for (let k = 0; k < d.length; k++) { d[k] -= mu; q += w[k] * d[k] ** 2; } return { idx: Uint16Array.from(idx), w: Float32Array.from(w), d: Float32Array.from(d), q: q || 1, sd: Math.sqrt(q / sw) || 1 }; }
 
-module.exports = { locate, frames, align, cover, read, refine, free, CELL, HEIGHTS, Pic, template, scan, findGrid, occupied, dims };
+module.exports = { locate, spot, snap, seek, frames, align, cover, read, refine, free, CELL, HEIGHTS, Pic, template, scan, findGrid, occupied, dims };

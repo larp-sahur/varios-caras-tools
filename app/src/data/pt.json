@@ -1855,5 +1855,14 @@
  "Nothing to mark: the app finds the window by itself.": "Nada para marcar: o app acha a janela sozinho.",
  "Ritual is found by itself. For Expedition and Well of Souls, mark the panel once and the app always reads that same spot. You can draw the box on a full-screen screenshot or on the live game. After that, just press the hotkey with the panel open. Images stay on your computer and aren't saved.": "O Ritual é achado sozinho. Para Expedition e Well of Souls, marque o painel uma vez e o app sempre lê aquele mesmo ponto. Você pode desenhar a caixa num print da tela inteira ou no jogo aberto. Depois é só apertar o atalho com o painel aberto. As imagens ficam no seu computador e não são salvas.",
  "No items recognized. Move the mouse off the items and read again.": "Nenhum item reconhecido. Tire o mouse de cima dos itens e leia de novo.",
- "Your mouse was over an item, and its tooltip can hide others. If something is missing, move the mouse off the items and press {0} again.": "O mouse estava em cima de um item, e a descrição dele pode esconder outros. Se faltar algo, tire o mouse de cima dos itens e aperte {0} de novo."
+ "Your mouse was over an item, and its tooltip can hide others. If something is missing, move the mouse off the items and press {0} again.": "O mouse estava em cima de um item, e a descrição dele pode esconder outros. Se faltar algo, tire o mouse de cima dos itens e aperte {0} de novo.",
+ "The Well of Souls panel wasn’t found. Open it with the options revealed and try again.": "O painel do Well of Souls não foi encontrado. Abra o painel com as opções reveladas e tente de novo.",
+ "The Expedition reward list wasn’t found. Open it and try again.": "A lista de recompensas da Expedition não foi encontrada. Abra a lista e tente de novo.",
+ "The app found the {0} panel by itself. If the box is wrong, draw a new one.": "O app achou o painel {0} sozinho. Se a caixa estiver errada, desenhe outra.",
+ "Your marked area is used only if it isn’t found.": "A área que você marcou só é usada se ele não for achado.",
+ "Mark by hand": "Marcar à mão",
+ "Adjust by hand": "Ajustar à mão",
+ "Only if the lines don’t match the slots": "Só se as linhas não baterem com os espaços",
+ "Fixed position: the app already knows where this window is.": "Posição fixa: o app já sabe onde fica esta janela.",
+ "Just press the hotkey with the window open: the app knows where each one is. Images stay on your computer and aren’t saved.": "É só apertar o atalho com a janela aberta: o app sabe onde fica cada uma. As imagens ficam no seu computador e não são salvas."
 }

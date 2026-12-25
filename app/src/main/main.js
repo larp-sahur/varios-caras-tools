@@ -188,13 +188,19 @@ const syncMarket = () => { if (S.league) return exchange.sync(S.historyDays).cat
 let scanBusy = false, scanSince = 0;
 const gameDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 let lastRead = null, regionImg = null;
+const cropTo = (img, r) => { const { width: w, height: h } = img.getSize(); return img.crop({ x: Math.round(r.x * w), y: Math.round(r.y * h), width: Math.max(8, Math.round(r.w * w)), height: Math.max(8, Math.round(r.h * h)) }); };
 async function scan(kind) {
-  if (scanBusy) return; const again = lastRead?.kind === kind && scanWin.isVisible() && Date.now() - lastRead.at < 2 * 60e3 ? lastRead : null; lastRead = null; const region = S.regions[kind]; if (!region && kind !== 'ritual') return pickRegion(kind);
+  if (scanBusy) return; const again = lastRead?.kind === kind && scanWin.isVisible() && Date.now() - lastRead.at < 2 * 60e3 ? lastRead : null; lastRead = null; let region = again?.region || S.regions[kind];
   scanBusy = true; const d = gameDisplay();
   try {
     hidePopup(); if (!again && scanWin.isVisible()) { scanWin.hide(); await new Promise(r => setTimeout(r, 60)); }
-    diag('leitura', kind); if (kind === 'ritual') { if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } const full = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); await readRitual(full); return; }
-    const img = again ? null : await Scan.capture(d, region); showScan(d, { kind, region, busy: true, labels: [] });
+    diag('leitura', kind); let img = null; if (!again) {
+      if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } const full = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); if (kind === 'ritual') { await readRitual(full); return; }
+      // o painel é achado pelo desenho; a área marcada à mão só vale quando ele não aparece
+      const auto = Scan.panel(kind, full); region = auto || region; diag('leitura', kind, auto ? 'painel achado' : region ? 'área marcada' : 'painel não achado'); if (!region) { region = { x: 0.3, y: 0.08, w: 0.4, h: 0.05 }; throw new Error(kind === 'well' ? tr('The Well of Souls panel wasn’t found. Open it with the options revealed and try again.') : tr('The Expedition reward list wasn’t found. Open it and try again.')); }
+      img = cropTo(full, region);
+    }
+    showScan(d, { kind, region, busy: true, labels: [] });
     let gone = false; const { labels, title } = await readArea(kind, img, region, again, labels => { if (!scanWin.isVisible()) { gone = true; return false; } send(scanWin, 'scan', { kind, region, busy: true, labels, rates: exchange.rates() }); return true; });
     if (gone || !scanWin.isVisible()) { lastRead = null; return; } // fechou a leitura: não reabre nem busca mais
     showScan(d, { kind, region, labels, title, rates: exchange.rates() }); scanSince = Date.now();
@@ -211,12 +217,12 @@ async function readRitual(img, loose) {
 async function readArea(kind, img, region, again, step) {
   const labels = []; let title = '';
   if (kind === 'expedition') {
-    const rows = await Scan.readRewards(img); for (const r of rows) { const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.length ? '' : tr('No rewards recognized in that area.');
+    const rows = await Scan.readRewards(img, region?.bars); for (const r of rows) { const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.length ? '' : tr('No rewards recognized in that area.');
   } else {
     const mods = again ? again.mods : (await Scan.readMods(img)).slice(0, 4); if (!mods.length) title = tr('No modifiers recognized in that area.');
     const fresh = state.item && Date.now() - state.at < 10 * 60e3 && ['rare', 'magic'].includes(state.item.rarity) ? state : null;
     if (mods.length && !fresh) title = tr('Price check the item first (Ctrl+D) to see its price with each option.');
-    if (mods.length && fresh && !again) { lastRead = { kind, mods, at: Date.now() }; title = tr('Press {0} again to look up prices. Uses {1} searches.', S.keys.well || tr('the hotkey'), mods.length); }
+    if (mods.length && fresh && !again) { lastRead = { kind, mods, region, at: Date.now() }; title = tr('Press {0} again to look up prices. Uses {1} searches.', S.keys.well || tr('the hotkey'), mods.length); }
     for (const o of mods) {
       const lab = { box: o.box, text: o.text, ex: null, note: fresh && !again ? '?' : undefined }; labels.push(lab); if (!fresh || !again) continue;
       const st = o.mod.st, ids = [...new Set([...(st.t.desecrated || []), ...(st.t.explicit || [])])], f = F.rollFilter({ ref: st.r, ids, value: o.mod.value, negate: o.mod.negate, option: o.mod.option, type: 'desecrated', text: o.text }, 20); f.on = true;
@@ -354,8 +360,8 @@ function ipc() {
   h('scan', kind => { if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.')); homeWin.hide(); setTimeout(() => scan(kind), 700); return true; });
   // marcação em cima de um print da tela inteira
   const pickImage = async data => { let img; if (data) img = nativeImage.createFromBuffer(Buffer.from(data)); else { const r = await dialog.showOpenDialog(homeWin, { filters: [{ name: 'PNG, JPG', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'] }); if (!r.filePaths[0]) return null; img = nativeImage.createFromPath(r.filePaths[0]); } if (img.isEmpty()) throw new Error(tr("Couldn't open that image. Use PNG or JPG.")); return img; };
-  h('regionShot', async data => { const img = await pickImage(data); if (!img) return null; regionImg = img; const { width: w, height: hh } = img.getSize(), ds = screen.getAllDisplays().map(d => [Math.round(d.size.width * d.scaleFactor), Math.round(d.size.height * d.scaleFactor)]); const fits = ds.some(([a, b]) => Math.abs(w / hh / (a / b) - 1) < 0.012), small = w > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; return { url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), w, h: hh, fits, screen: ds[0].join('×') }; });
-  h('regionTest', async (kind, r) => { if (!regionImg || !['expedition', 'well'].includes(kind)) throw new Error(tr('Open a screenshot first.')); const { width: w, height: hh } = regionImg.getSize(), out = await readArea(kind, regionImg.crop({ x: Math.round(r.x * w), y: Math.round(r.y * hh), width: Math.max(8, Math.round(r.w * w)), height: Math.max(8, Math.round(r.h * hh)) }), r, null); lastRead = null; if (kind === 'well' && out.labels.length) out.title = ''; return { ...out, rates: exchange.rates() }; });
+  h('regionShot', async (data, kind) => { const img = await pickImage(data); if (!img) return null; regionImg = img; const { width: w, height: hh } = img.getSize(), ds = screen.getAllDisplays().map(d => [Math.round(d.size.width * d.scaleFactor), Math.round(d.size.height * d.scaleFactor)]); const fits = ds.some(([a, b]) => Math.abs(w / hh / (a / b) - 1) < 0.012), small = w > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; return { url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), w, h: hh, fits, auto: Scan.panel(kind, img), screen: ds[0].join('×') }; });
+  h('regionTest', async (kind, r) => { if (!regionImg || !['expedition', 'well'].includes(kind)) throw new Error(tr('Open a screenshot first.')); const out = await readArea(kind, cropTo(regionImg, r), r, null); lastRead = null; if (kind === 'well' && out.labels.length) out.title = ''; return { ...out, rates: exchange.rates() }; });
   // aba Ritual
   h('ritual', () => ritual.shot()); h('ritualFrom', async data => { const img = await pickImage(data); return !!img && !!(await readRitual(img, true)); }); h('ritualSet', (id, p) => ritual.set(id, p)); h('ritualAdd', (id, k) => ritual.add(id, k)); h('ritualMarket', (on, only) => ritual.market(on, only));
   h('regionSet', (kind, r) => { const n = { ...S.regions }; if (r) n[kind] = { x: +r.x, y: +r.y, w: +r.w, h: +r.h }; else delete n[kind]; S.regions = n; saveSettings(); all('settings', S); return true; });

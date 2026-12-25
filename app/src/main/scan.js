@@ -4,7 +4,7 @@ const { tr } = require('../core/i18n');
 const { desktopCapturer, nativeImage } = require('electron');
 const fs = require('fs'), path = require('path');
 const { matchItem, matchMod } = require('../core/rewards');
-const G = require('../core/gamedata');
+const G = require('../core/gamedata'), Panels = require('../core/panels');
 
 async function capture(display, region) {
   const W = Math.round(display.size.width * display.scaleFactor), H = Math.round(display.size.height * display.scaleFactor);
@@ -30,17 +30,26 @@ async function reader(langs, params) {
   const { createWorker } = require('tesseract.js'); const fix = e => (e instanceof Error ? e : new Error(tr('The text reader failed: {0}', String(e || '?').split('\n')[0].slice(0, 160))));
   try { const w = await createWorker(langs, 1, { langPath: path.join(__dirname, '..', 'data', 'tess'), gzip: true, cacheMethod: 'none', errorHandler: () => {} }); await w.setParameters(params); return { recognize: (...a) => w.recognize(...a).catch(e => { throw fix(e); }), terminate: () => w.terminate() }; } catch (e) { throw fix(e); }
 }
-let worker = null;
+let worker = null; const words = () => (worker ??= reader(['eng', 'por'], { tessedit_pageseg_mode: '6' }).catch(e => { worker = null; throw e; }));
 async function ocr(img) {
-  if (!worker) worker = reader(['eng', 'por'], { tessedit_pageseg_mode: '6' }).catch(e => { worker = null; throw e; });
-  const w = await worker, { png, k } = prepare(img); const { data } = await w.recognize(png, {}, { blocks: true, text: true });
+  const w = await words(), { png, k } = prepare(img); const { data } = await w.recognize(png, {}, { blocks: true, text: true });
   const lines = []; for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) lines.push({ text: l.text.trim(), conf: l.confidence, x: l.bbox.x0 / k, y: l.bbox.y0 / k, w: (l.bbox.x1 - l.bbox.x0) / k, h: (l.bbox.y1 - l.bbox.y0) / k });
   return lines.filter(l => l.text.length > 3);
 }
 let digitW = null;
+/** Onde está o painel da Expedition ou do Well of Souls numa imagem da tela inteira, de 0 a 1. */
+function panel(kind, img) { const { data, width: W, height: H } = rgba(img), r = kind === 'expedition' ? Panels.rewards(data, W, H) : kind === 'well' ? Panels.well(data, W, H) : null; return r && { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H, ...(r.bars ? { bars: r.bars.map(b => ({ x: b.x / r.w, y: b.y / r.h, w: b.w / r.w, h: b.h / r.h })) } : {}) }; }
 /** Leitor de números curtos (quantidade da pilha). */
 async function digits() { digitW ??= reader('eng', { tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }).catch(e => { digitW = null; throw e; }); const w = await digitW; return async png => (await w.recognize(png)).data.text.replace(/\D/g, ''); }
-async function readRewards(img) { const { width, height } = img.getSize(); return (await ocr(img)).map(l => ({ l, m: matchItem(l.text) })).filter(x => x.m).map(({ l, m }) => ({ item: m.item, qty: m.qty, score: m.score, text: l.text, box: { x: l.x / width, y: l.y / height, w: l.w / width, h: l.h / height } })); }
+async function readRewards(img, bars) { const { width, height } = img.getSize(); if (bars?.length) return readStrips(img, bars); return (await ocr(img)).map(l => ({ l, m: matchItem(l.text) })).filter(x => x.m).map(({ l, m }) => ({ item: m.item, qty: m.qty, score: m.score, text: l.text, box: { x: l.x / width, y: l.y / height, w: l.w / width, h: l.h / height } })); }
+/** Só os nomes, um embaixo do outro, em preto no branco: escuro sobre papel, sem os símbolos das runas. */
+async function readStrips(img, bars) {
+  const { width, height } = img.getSize(), TH = 56, GAP = 34, cut = bars.map(b => { const c = img.crop({ x: Math.round(b.x * width), y: Math.round((b.y + b.h * 0.08) * height), width: Math.max(8, Math.round(b.w * width)), height: Math.max(8, Math.round(b.h * 0.84 * height)) }); const s = c.getSize(), k = TH / s.height, r = c.resize({ width: Math.max(8, Math.round(s.width * k)), height: TH, quality: 'best' }); return { b, px: Buffer.from(r.toBitmap()), w: r.getSize().width, h: r.getSize().height }; });
+  const W = Math.max(...cut.map(c => c.w)) + 60, H = cut.length * (TH + GAP) + GAP, out = Buffer.alloc(W * H * 4, 255);
+  cut.forEach((c, n) => { const hist = new Uint32Array(256), lum = i => Math.max(c.px[i], c.px[i + 1], c.px[i + 2]); for (let i = 0; i < c.px.length; i += 4) hist[lum(i)]++; const T = c.w * c.h; let lo = 0, hi = 255, a = 0; for (; lo < 254 && (a += hist[lo]) < T * 0.02; lo++); a = 0; for (; hi > lo + 20 && (a += hist[hi]) < T * 0.45; hi--); for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) { const v = Math.max(0, Math.min(255, (lum((y * c.w + x) * 4) - lo) * 255 / Math.max(1, (hi - lo) * 0.92))), o = ((GAP + n * (TH + GAP) + y) * W + 30 + x) * 4; out[o] = out[o + 1] = out[o + 2] = v; } });
+  const w = await words(), { data } = await w.recognize(nativeImage.createFromBitmap(out, { width: W, height: H }).toPNG(), {}, { blocks: true, text: true }), text = cut.map(() => []); for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) { const n = Math.floor(((l.bbox.y0 + l.bbox.y1) / 2 - GAP / 2) / (TH + GAP)); text[n]?.push(l.text.trim()); }
+  return cut.map((c, n) => ({ c, t: text[n].join(' '), m: matchItem(text[n].join(' ')) })).filter(x => x.m).map(({ c, t, m }) => ({ item: m.item, qty: m.qty, score: m.score, text: t, box: { x: c.b.x, y: c.b.y, w: c.b.w, h: c.b.h } }));
+}
 async function readMods(img) {
   const { width, height } = img.getSize(), lines = await ocr(img), out = [];
   for (let i = 0; i < lines.length; i++) { // uma opção pode ocupar duas linhas
@@ -74,4 +83,4 @@ function makeArt(dir, decode, fetch) {
 function artCount(dir) { try { return fs.readdirSync(dir).filter(f => f.startsWith('art_')).length; } catch { return 0; } }
 /** Texto em volta do cursor (dica da node no Atlas). `far` = distância ao cursor, de 0 a 1. */
 async function readAround(img) { const { width, height } = img.getSize(); return (await ocr(img)).map(l => ({ ...l, far: Math.min(1, Math.hypot((l.x + l.w / 2) / width - 0.5, (l.y + l.h / 2) / height - 0.5) * 2) })); }
-module.exports = { digits, rgba, iconItems, allIcons, fileOf, makeArt, artCount, iconFile, capture, readAround, readRewards, readMods, iconState, downloadIcons, ocr };
+module.exports = { panel, digits, rgba, iconItems, allIcons, fileOf, makeArt, artCount, iconFile, capture, readAround, readRewards, readMods, iconState, downloadIcons, ocr };
