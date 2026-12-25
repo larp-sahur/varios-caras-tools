@@ -26,6 +26,15 @@ function toRaw(c) {
   for (const m of c.mods) for (const t of clean(m.text).split('\n')) if (t.trim()) (['enchant', 'rune', 'implicit'].includes(m.type) ? imp : exp).push(({ enchant: '{enchant}', rune: '{enchant}{rune}', fractured: '{fractured}', desecrated: '{desecrated}', crafted: '{crafted}', mutated: '{mutated}' }[m.type] || '') + t.trim());
   return ['Rarity: ' + c.rarity.toUpperCase(), ...(two ? [c.name, c.base || type] : [type]), c.ilvl ? 'Item Level: ' + c.ilvl : '', q ? 'Quality: ' + q[1] : '', c.sockets ? 'Sockets: ' + Array(c.sockets).fill('S').join(' ') : '', ...c.socketed.map(s => 'Rune: ' + s.n), 'Implicits: ' + imp.length, ...imp, ...exp, ...['Corrupted', 'Mirrored', 'Sanctified'].filter(f => c.flags.includes(f))].filter(Boolean).join('\n');
 }
+/** Um item importado como o texto que o Ctrl+C do jogo dá, para passar pela mesma consulta de preço. `w`: números da arma, vindos do motor. */
+function gameText(c, w) {
+  const val = k => c.props.find(p => p[0][0] === k + ': ')?.[1]?.[0], cap = s => s[0].toUpperCase() + s.slice(1), sec = [], two = ['rare', 'unique'].includes(c.rarity) && c.name, p = [];
+  if (val('Quality')) p.push('Quality: ' + val('Quality')); for (const [k, n] of [['Armour', 'Armour'], ['Evasion', 'Evasion Rating'], ['Energy Shield', 'Energy Shield'], ['Runic Ward', 'Runic Ward'], ['Spirit', 'Spirit']]) if (val(k)) p.push(`${n}: ${val(k)}`);
+  if (w?.aps) { for (const k of ['Physical', 'Fire', 'Cold', 'Lightning', 'Chaos']) if (w[k]) p.push(`${k} Damage: ${Math.round(w[k][0])}-${Math.round(w[k][1])}`); if (w.crit) p.push(`Critical Hit Chance: ${w.crit.toFixed(2)}%`); p.push('Attacks per Second: ' + w.aps.toFixed(2)); }
+  sec.push(['Rarity: ' + cap(c.rarity === 'relic' ? 'unique' : c.rarity), ...(two ? [c.name] : []), two ? c.base || c.type : c.type]); if (p.length) sec.push(p); if (c.sockets) sec.push(['Sockets: ' + Array(c.sockets).fill('S').join(' ')]); sec.push(['Item Level: ' + (c.ilvl || 1)]);
+  const g = {}; for (const m of c.mods) (g[['enchant', 'rune', 'implicit'].includes(m.type) ? m.type : 'mods'] ??= []).push(...m.text.split('\n').map(t => t + (m.type === 'explicit' || m.type === 'mutated' ? '' : ` (${m.type})`))); for (const k of ['enchant', 'rune', 'implicit', 'mods']) if (g[k]) sec.push(g[k]);
+  for (const f of ['Corrupted', 'Mirrored', 'Sanctified']) if (c.flags.includes(f)) sec.push([f]); return sec.map(l => l.join('\n')).join('\n--------\n');
+}
 /** Espaços em que um item entra, pela classe, para quando não há motor de cálculo. */
 function slotsOf(card) {
   const k = CATEGORY[(G.find(card.base || card.type, 'I') || baseIn(card.type))?.c] || ''; const f = { 'accessory.amulet': ['Amulet'], 'accessory.ring': ['Ring 1', 'Ring 2'], 'accessory.belt': ['Belt'], 'armour.chest': ['Body Armour'], 'armour.boots': ['Boots'], 'armour.gloves': ['Gloves'], 'armour.helmet': ['Helmet'] }[k];
@@ -95,4 +104,4 @@ class Characters {
   drop(id) { this.l = this.#all().filter(c => c.id !== id); this.write(this.l); return this.list(); }
   similar(id, item) { const it = this.one(id)?.items[item]; return it ? similar(it) : null; }
 }
-module.exports = { Characters, read, readAll, readItem, toRaw, slotsOf, similar };
+module.exports = { Characters, read, readAll, readItem, toRaw, gameText, slotsOf, similar };

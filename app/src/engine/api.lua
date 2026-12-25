@@ -137,6 +137,8 @@ end
 function A.itemInfo(a) local t = B().itemsTab; local it = a.id and t.items[a.id] or new('Item'):Item(a.raw, a.unique and 'UNIQUE' or nil, a.unique); if not it or not it.base then return { bad = true } end if not a.id then it:BuildModList() end return { raw = it:BuildRaw(), cmp = a.nocmp and arr() or itemCompare(it) } end
 -- comparação da busca: o que muda e a lista inteira de números com o item no lugar
 function A.wear(a) local it = new('Item'):Item(a.raw); if not it.base then return { bad = true } end it:BuildModList(); return { cmp = itemCompare(it, true) } end
+-- dano de arma como o jogo mostra, para a consulta de preço de um item importado
+function A.weapon(a) local it = new('Item'):Item(a.raw); if not it.base then return { bad = true } end it:BuildModList(); local w = it.weaponData and it.weaponData[1]; local o = {}; if w then for _, k in ipairs({ 'Physical', 'Fire', 'Cold', 'Lightning', 'Chaos' }) do if (w[k .. 'Max'] or 0) > 0 then o[k] = { w[k .. 'Min'], w[k .. 'Max'] } end end o.aps = w.AttackRate; o.crit = w.CritChance end return o end
 function A.worn() local _, base = calc(); return rowsOf(base) end
 function A.equip(a) local t = B().itemsTab; local s = t.slots[a.slot]; if s then s:SetSelItemId(a.id or 0); t:PopulateSlots() end return done(a) end
 function A.active(a) local s = B().itemsTab.slots[a.slot]; if s then s.active = a.v and true or false; B().itemsTab.activeItemSet[a.slot].active = s.active end return done(a) end

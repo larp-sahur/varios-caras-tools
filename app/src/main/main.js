@@ -15,7 +15,7 @@ const { Store } = require('./store');
 const { LogTail, guess } = require('./logtail');
 const Scan = require('./scan');
 const { Stash } = require('./stash');
-let boots, ritual, sales, chars, building, gauge; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
+let boots, ritual, sales, chars, building, gauge, worth; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
 const { Updater } = require('./updater');
 const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
@@ -128,6 +128,9 @@ async function check(mode) {
   if (busyCopy) return; busyCopy = true;
   try { const text = await copyItem(); diag('atalho', mode, text ? 'item lido' : 'nenhum item'); if (!text) { showPopup(); send(popup, 'empty', {}); return; } openItem(text, mode); showPopup(); } finally { busyCopy = false; }
 }
+/** Arma de um personagem importado: o código não traz o dano, então o motor calcula. */
+async function weapon(it) { if (!/Bow|Mace|Staff|staff|Spear|Sword|Axe|Dagger|Claw|Flail|Talisman/.test(it.cls || '')) return null; gauge ??= newGauge(); return gauge.weapon(it.card); }
+const newGauge = () => new Building({ inflate: unzip, read: () => [], write() {}, diag, tr, icon: () => null, lua: process.env.VC_LUA });
 async function openWiki() {
   if (busyCopy) return; busyCopy = true;
   try { const text = await copyItem(), it = text && parseItem(text), url = it && wiki(it); diag('atalho wiki', url || 'nenhum item'); if (url) return shell.openExternal(url); showPopup(); send(popup, 'empty', text ? { reason: tr('I couldn\'t find this item\'s name.') } : {}); } finally { busyCopy = false; }
@@ -161,6 +164,7 @@ async function fetchMore(key, from, own) {
   const it = own ? state.item : null;
   if (rows.length) { for (const l of rows) { const ex = toEx(l.price, rateOf); const k = it ? learnKey(it) : null; if (ex && k && !l.gone && ['rare', 'magic', 'unique'].includes(it.rarity)) learner.add({ i: l.id, l: S.league, k, p: ex, t: Date.now(), f: features(l.mods, l.ext, G.idToStat) }); } store.later('aprendizado', () => learner.dump()); }
   const est = estimate(q.rows, q.model, rateOf);
+  if (it && from === 0 && state.worth) worth.note(state.worth, est, q.s);
   if (it && from === 0 && est) addEval({ name: it.uniq?.n || it.name || it.baseRef, base: it.baseRef, rarity: it.rarity, icon: G.iconUrl(it.uniq || it.info), ex: est.mid, low: est.low, high: est.high, level: est.level, text: it.raw });
   return { key, total: q.s.total, url: q.s.url, shown: from + rows.length, max: q.s.ids.length, rows: q.rows.map(l => ({ ...l, ex: toEx(l.price, rateOf), sim: similarity(l, q.model), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n })), estimate: est, rates: exchange.rates() };
 }
@@ -327,9 +331,11 @@ function ipc() {
   h('alerts', () => alView(alerts.view())); h('alertAdd', o => { if (!S.league) throw new Error(tr('Choose a league at the top of the main window.')); const id = alerts.add(o || {}); return { id, d: alView(alerts.view()) }; }); h('alertOp', (id, op, v) => alView(alerts.op(id, op, v)));
   h('alertCard', (id, op) => { const c = alCards.find(x => x.id === id); if (!c) return false; if (op === 'copy') clipboard.writeText(c.whisper || ''); if (op === 'site' && c.url) shell.openExternal(c.url); if (op === 'open') openAlert(c.of); alCards = alCards.filter(x => x !== c); syncTrades(true); return true; });
   h('chars', () => chars.list()); h('char', id => chars.one(id)); h('charName', (id, n) => chars.rename(id, n)); h('charFav', (id, v) => chars.fav(id, v)); h('charDrop', id => chars.drop(id)); h('charUpdate', async (id, force) => { const x = await readClip(), r = await chars.update(id, x, !!force); return { ...r, link: r.why === 'none' && /poe\.ninja/.test(x) }; }); h('charSimilar', (id, i) => chars.similar(id, i)); h('charAdd', async t => { const x = typeof t === 'string' ? t : await readClip(), r = await chars.add(x); return { ...r, link: !r.n && !r.bad && /poe\.ninja/.test(x) }; });
+  h('worth', (op, id, set, sp) => (op === 'stop' ? (worth.stop(), worth.view(id, set, sp)) : op === 'all' ? worth.start(id, set, sp) : worth.view(id, set, sp)));
+  h('charPrice', async (id, item, mode) => { const it = chars.one(id)?.items[item]; if (!it) return false; const { gameText } = require('../core/character'), ok = openItem(gameText(it.card, await weapon(it)), ['quick', 'broad', 'inspect'].includes(mode) ? mode : 'quick'); if (ok) state.worth = require('./worth').keyOf(it); pinned = false; placePopup(); pinned = true; showPopup(); send(popup, 'pinned', true); return ok; });
   h('charCmp', async (id, cards) => {
     const c = chars.one(id); if (!c || !Array.isArray(cards)) return null; const { slotsOf } = require('../core/character'), worn = c.slots[0]?.slots || {}, code = chars.code(id); let r = null, why = code ? '' : 'code';
-    if (code) try { gauge ??= new Building({ inflate: unzip, read: () => [], write() {}, diag, tr, icon: () => null, lua: process.env.VC_LUA }); r = await gauge.against(id, code, cards.slice(0, 8)); } catch (e) { diag('comparar', e.message); why = 'engine'; }
+    if (code) try { gauge ??= newGauge(); r = await gauge.against(id, code, cards.slice(0, 8)); } catch (e) { diag('comparar', e.message); why = 'engine'; }
     return { why, base: r?.base || null, items: cards.slice(0, 8).map((x, i) => (r?.l[i]?.cmp || slotsOf(x).map(slot => ({ slot, l: null }))).map(s => ({ slot: s.slot, l: s.l, st: s.st || null, worn: c.items[worn[s.slot]] ? { cls: c.items[worn[s.slot]].cls, card: c.items[worn[s.slot]].card } : null }))) };
   });
   h('building', async (op, a) => { if (op === 'import' && a?.clip) a = { text: await readClip() }; if (op === 'import' && a?.char) { const c = chars.code(a.char); if (!c) throw new Error(tr('This character was imported before this feature existed. Import its code again in Characters first.')); a = { text: c, name: chars.list().find(x => x.id === a.char)?.name }; } if (op === 'export') { const c = await building.run('code', a); clipboard.writeText(c); return c.length; } return building.run(op, a); });
@@ -374,6 +380,7 @@ app.whenReady().then(async () => {
   stash = new Stash({ sales, rateOf, dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
   ritual = new Stash({ sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
   profit = new Profit({ inflate: unzip, settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
+  worth = new (require('./worth').Worth)({ settings: () => S, char: id => chars.one(id), read: k => store.read(k), write: (k, d) => store.later(k, () => d), exchange, trade, rateOf, diag, weapon, update: d => send(homeWin, 'worth', d) });
   boots = new Boots({ settings: () => S, builds: () => profit.stored(), read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'boots', d) });
   craft = new Craft({ read: () => store.read('oficina'), write: d => store.write('oficina', d), exchange, parse: parseItem, update: d => send(homeWin, 'craft', d) });
   let au = null; if (app.isPackaged) try { au = require('electron-updater').autoUpdater; } catch (e) { diag('atualizador', e.message); }

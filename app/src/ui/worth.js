@@ -1,0 +1,32 @@
+'use strict';
+// Characters: valor estimado do equipamento. Nada é buscado sem um clique.
+const WT = { d: null, key: '' }; const wtKey = () => [CH.id, CH.set.slots, CH.set.specs].join('|'), wtArgs = () => [CH.id, CH.set.slots, CH.set.specs];
+async function wtLoad() { const k = wtKey(); let d = null; try { d = await api.call('worth', 'view', ...wtArgs()); } catch { /* sem valores */ } if (k !== wtKey()) return; WT.d = d; WT.key = k; wtDraw(); }
+const wtDo = async op => { try { const d = await api.call('worth', op, ...wtArgs()); if (d) { WT.d = d; WT.key = wtKey(); } } catch (e) { if (WT.d) WT.d.error = e.message; } wtDraw(); };
+api.on('worth', d => { if (WT.d) Object.assign(WT.d, { running: d.running, wait: d.wait, step: d.step, of: d.of, error: d.error }); if (d.tick) return wtDraw(true); if (CH.d) wtLoad(); });
+const wtState = d => d.wait ? tr('Item {0} of {1}, waiting {2} s for the trade site’s limit', Math.min(d.step + 1, d.of), d.of, d.wait) : tr('Item {0} of {1}', Math.min(d.step + 1, d.of), d.of);
+/** Redesenha só as partes do valor, sem mexer no resto da aba. */
+function wtDraw(tick) { const s = $('#wts'); if (tick) { if (s && WT.d) s.textContent = wtState(WT.d); return; } const b = $('#wtb'), i = $('#wti'); if (b) fill(b, wtBar()); if (i) fill(i, wtItem()); }
+const wtOk = () => WT.d && WT.key === wtKey();
+function wtBar() {
+  if (!wtOk()) return null; const d = WT.d, has = d.n > 0, rows = Object.entries(d.items).filter(([, x]) => x.mid || x.runes || x.total === 0).map(([i, x]) => [i, x, (x.mid || 0) + x.runes]).sort((a, b) => b[2] - a[2]);
+  const btn = d.running ? h('button', { class: 'sm', onclick: () => wtDo('stop') }, tr('Stop')) : d.todo ? h('button', { class: 'sm pri', title: tr('Looks for similar items on the trade site. Uses up to {0} trade searches, respecting the site’s limit.', d.q), onclick: () => wtDo('all') }, has || d.none ? tr('Estimate the {0} missing', d.todo) : tr('Estimate the value of all equipment')) : null;
+  return [h('div', { class: 'row wrap', style: 'gap:6px 14px' }, h('span', { class: 'grow', style: 'min-width:200px' }, has || d.runes ? [h('span', { class: 'dim' }, has ? tr('Estimated value') : tr('Runes alone'), ' '), h('b', { style: 'font-size:19px' }, '≈ ', money(d.total, d.rates)), has && h('span', { class: 'dim sm' }, '  ', tr('from '), range(d.low, d.high, d.rates))] : h('span', { class: 'dim' }, tr('How much is this equipment worth?'))), d.running && h('span', { class: 'dim sm', id: 'wts', role: 'status' }, wtState(d)), btn),
+    !d.running && !has && d.todo ? h('div', { class: 'faint sm', style: 'margin-top:4px' }, tr('Uses up to {0} trade searches.', d.q)) : null, S.keys.quick && h('div', { class: 'faint sm', style: 'margin-top:4px' }, tr('Point at an item and press {0} to check its price like in the game.', S.keys.quick)), d.error && h('div', { class: 'err sm', role: 'alert' }, d.error), d.none ? h('div', { class: 'dim sm', style: 'margin-top:4px' }, tr('Not in the total: {0} with nothing similar for sale.', d.none)) : null,
+    rows.length ? h('details', { style: 'margin-top:6px', open: WT.open, ontoggle: e => { WT.open = e.target.open; } }, h('summary', { class: 'sm' }, tr('Value by item')), h('div', { style: 'margin-top:4px' }, rows.map(([i, x, v]) => { const it = CH.d.items[i]; return it && h('button', { class: 'txt', 'data-item': `${CH.id}|${i}`, style: 'display:flex;gap:10px;width:100%;text-align:left;padding:3px 4px;color:var(--ink)', onclick: () => { CH.item = i; drawChars(); } }, h('span', { class: 'grow cut r-' + it.card.rarity }, it.card.name || it.card.type), h('span', { class: 'faint sm' }, x.slot === 'Jewel' ? tr('Jewel') : eqName(x.slot.replace(' Swap', ''))), v ? money(v, d.rates) : h('span', { class: 'faint sm' }, tr('nothing similar'))); }))) : null];
+}
+/** Valor da peça aberta no painel da direita. */
+function wtItem() {
+  const x = wtOk() && WT.d.items[CH.item]; if (!x || (!x.can && !x.runes)) return null; const d = WT.d;
+  return h('div', { class: 'cfi', style: 'padding:10px 12px;margin-top:10px' }, x.mid ? [h('div', null, h('span', { class: 'dim sm' }, tr('Estimated value'), ' '), h('b', null, '≈ ', money(x.mid, d.rates))), h('div', { class: 'dim sm' }, tr('from '), range(x.low, x.high, d.rates)), h('div', { class: 'faint sm', style: 'margin-top:3px' }, tr('{0} similar for sale. Confidence: {1}.', nf(x.total), tr(x.level)), x.wide ? ' ' + tr('Nothing very close, so the search was widened. This one may be worth more.') : '', ' ', tr('Checked {0}.', ago(x.at)))] : x.at ? h('div', { class: 'dim sm' }, x.total ? tr('The similar listings have no usable price.') : tr('Nothing similar for sale. That is common for very good items, so it could be worth a lot.')) : null,
+    x.runes ? h('div', { class: 'dim sm', style: 'margin-top:3px' }, tr('Socketed runes: '), money(x.runes, d.rates)) : null, x.can && h('div', { class: 'row wrap', style: 'gap:6px;margin-top:' + (x.at || x.runes ? 8 : 0) + 'px' }, h('button', { class: 'sm', disabled: x.busy, title: tr('Opens the same price check as in the game'), onclick: () => wtPrice(`${CH.id}|${CH.item}`, 'quick') }, x.busy ? tr('Searching…') : x.at ? tr('Check again') : tr('Estimate value'), S.keys.quick && h('span', { class: 'faint' }, `  ${S.keys.quick}`)), x.url && h('button', { class: 'txt sm', onclick: () => api.call('open', x.url) }, tr('See the similar items'))));
+}
+/** Abre a consulta de preço do jogo para um item importado. */
+const wtPrice = (at, mode) => { const [id, item] = at.split('|'); closeTips(); api.call('charPrice', id, item, mode).catch(e => { if (WT.d) { WT.d.error = e.message; wtDraw(); } }); };
+/** Um atalho como "Ctrl+Shift+D" bate com a tecla apertada? */
+const keyHit = (k, e) => { if (!k) return false; const p = k.split('+'), x = p.pop().toLowerCase(), has = n => p.some(q => n.includes(q)); return (e.key.toLowerCase() === x || e.code.toLowerCase() === 'key' + x) && has(['Ctrl', 'Control', 'CommandOrControl', 'CmdOrCtrl']) === e.ctrlKey && has(['Shift']) === e.shiftKey && has(['Alt']) === e.altKey; };
+// com o app em foco, os atalhos de preço valem para o item sob o mouse (ou o aberto no painel)
+addEventListener('keydown', e => {
+  if (cur !== 'chars' || e.repeat) return; const mode = ['quick', 'broad', 'inspect'].find(m => keyHit(S.keys[m], e)); if (!mode) return;
+  const hot = [...document.querySelectorAll('[data-item]:hover')].at(-1)?.dataset.item || (!CH.all && CH.view === 'gear' && CH.d?.items[CH.item] ? `${CH.id}|${CH.item}` : ''); if (!hot) return; e.preventDefault(); wtPrice(hot, mode);
+});

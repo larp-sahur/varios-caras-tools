@@ -32,6 +32,8 @@ class Building {
     if (!this.open || this.cur !== key) { this.open = false; await this.call('load', { xml: await this.inflate(bytes(code)) }); this.cur = key; this.open = true; }
     const o = []; for (const c of cards) { try { const r = await this.call('wear', { raw: toRaw(c) }); o.push(r.bad ? { bad: true } : { cmp: r.cmp }); } catch (e) { if (!this.open) throw e; o.push({ bad: true }); } } return { base: await this.call('worn'), l: o };
   }
+  /** Números de uma arma importada, que o código não traz. */
+  async weapon(card) { try { return await this.call('weapon', { raw: toRaw(card) }); } catch { return null; } }
   // ---- pedidos da tela
   async run(op, a = {}) {
     if (op === 'list') return { list: this.list(), id: this.cur };
