@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, screen, shell, Tray, Menu, nativeImage, net, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, screen, shell, Tray, Menu, nativeImage, net, dialog, Notification } = require('electron');
 const path = require('path'), fs = require('fs');
 const G = require('../core/gamedata');
 const { tr, setLang } = require('../core/i18n');
@@ -15,7 +15,7 @@ const { Store } = require('./store');
 const { LogTail, guess } = require('./logtail');
 const Scan = require('./scan');
 const { Stash } = require('./stash');
-let boots, ritual, sales; const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
+let boots, ritual, sales, chars; const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
 const { Updater } = require('./updater');
 const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
@@ -36,7 +36,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 
 const DEFAULTS = {
   language: 'en', autoUpdate: true, uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
-  league: '', listing: 'available', quickPct: 10, broadPct: 25, autoSearch: true, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
+  league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
 let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin, regionWin;
@@ -228,8 +228,18 @@ function pickRegion(kind) {
 // ---------- trades
 function onLog(e) { if (e.type !== 'trade') return; trades.unshift({ id: Date.now() + '' + Math.random(), ...e, ts: Date.now() }); trades.length = Math.min(trades.length, 100); all('trades', trades); syncTrades(true); }
 const openTrades = () => trades.filter(t => !t.out && !t.done && Date.now() - t.ts < 15 * 60e3).slice(0, 3);
+// ---------- avisos de item novo
+let alerts, alCards = [];
+/** Item novo numa busca que o usuário mandou acompanhar: notificação do Windows e, com o jogo em foco (que esconde notificações), um cartão pequeno. */
+function onAlert(a, rows, n) {
+  const l = rows[0], p = l.price ? `${l.price.amount} ${{ exalted: 'ex', divine: 'div' }[l.price.currency] || l.price.currency}` : '', name = [l.name, l.type].filter(Boolean).join(', '); diag('aviso', a.label, n, 'novos');
+  if (Notification.isSupported()) { const t = new Notification({ title: n > 1 ? tr('{0} new items: {1}', n, a.label) : tr('New item: {0}', a.label), body: [name, p, l.seller?.split('#')[0]].filter(Boolean).join('\n'), silent: !S.alertSound }); t.on('click', () => openAlert(a.id)); notes.add(t); t.on('close', () => notes.delete(t)); t.show(); }
+  if (S.alertCards && gameActive) { alCards = [{ alert: 1, id: l.id, of: a.id, item: name, price: p, label: n > 1 ? tr('{0}, and {1} more', a.label, n - 1) : a.label, icon: l.card?.icon, url: a.url, whisper: l.whisper, ts: Date.now() }, ...alCards.filter(c => c.of !== a.id)].slice(0, 2); if (S.alertSound) shell.beep(); syncTrades(true); setTimeout(() => syncTrades(), 31e3); }
+}
+const notes = new Set(); const openAlert = id => { showHome(); send(homeWin, 'alertOpen', id); };
+const alView = d => { const rates = exchange.rates(); return { ...d, list: d.list.map(a => ({ ...a, rates, hits: a.hits.map(l => ({ ...l, ex: toEx(l.price, rateOf), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n })) })) }; };
 function syncTrades(fresh) {
-  const o = openTrades(), want = S.tradeCards && o.length && (gameActive || tradeWin.isFocused());
+  alCards = alCards.filter(c => Date.now() - c.ts < 30e3); const o = [...alCards, ...(S.tradeCards ? openTrades() : [])], want = o.length && (gameActive || tradeWin.isFocused());
   if (want) { if (fresh || !tradeWin.isVisible()) { const b = gameDisplay().workArea; tradeWin.setBounds({ x: b.x + 16, y: Math.round(b.y + b.height * 0.32), width: Math.round(340 * zoom()), height: Math.round((24 + o.length * 132) * zoom()) }); send(tradeWin, 'cards', o); if (!tradeWin.isVisible()) tradeWin.showInactive(); } } else if (tradeWin.isVisible()) tradeWin.hide();
 }
 /** Um clique = uma mensagem ou comando no chat. */
@@ -317,6 +327,10 @@ function ipc() {
   h('bookmark', (op, x) => { if (op === 'add') bookmarks.unshift({ id: Date.now() + '', ...x, league: S.league }); else if (op === 'del') bookmarks = bookmarks.filter(b => b.id !== x); store.write('favoritos', bookmarks); return bookmarks; });
   h('clearEvals', () => { evals = []; store.write('avaliacoes', evals); return evals; });
   h('forget', () => { learner = new Learner(); store.write('aprendizado', learner.dump()); return 0; });
+  h('alerts', () => alView(alerts.view())); h('alertAdd', o => { if (!S.league) throw new Error(tr('Choose a league at the top of the main window.')); const id = alerts.add(o || {}); return { id, d: alView(alerts.view()) }; }); h('alertOp', (id, op, v) => alView(alerts.op(id, op, v)));
+  h('alertCard', (id, op) => { const c = alCards.find(x => x.id === id); if (!c) return false; if (op === 'copy') clipboard.writeText(c.whisper || ''); if (op === 'site' && c.url) shell.openExternal(c.url); if (op === 'open') openAlert(c.of); alCards = alCards.filter(x => x !== c); syncTrades(true); return true; });
+  h('chars', () => chars.list()); h('char', id => chars.one(id)); h('charName', (id, n) => chars.rename(id, n)); h('charDrop', id => chars.drop(id)); h('charSimilar', (id, i) => chars.similar(id, i)); h('charAdd', async t => { const x = typeof t === 'string' ? t : await readClip(), r = await chars.add(x); return { ...r, link: !r.n && !r.bad && /poe\.ninja/.test(x) }; });
+  h('tree', () => require('fs').promises.readFile(path.join(__dirname, '..', 'data', 'tree', 'tree.json'), 'utf8').then(JSON.parse));
   h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
   h('update', () => updater.view()); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitFind', () => profit.find()); h('boots', () => boots.view()); h('bootsScan', (on, cats) => boots.scan(on, cats)); h('profitBuilds', (op, a) => (op === 'watch' ? watchBuilds(a) : profit.buildsOp(op, a))); h('profitDeal', (op, a) => profit.deal(op, a)); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force, only) => profit.scan(on, force, only)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashLock', (on, o) => stash.lock(!!on, o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', (on, only) => stash.market(on, only)); h('stashClear', () => stash.clear());
   h('tradeUse', () => trade.usage()); h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
@@ -351,9 +365,11 @@ app.whenReady().then(async () => {
   learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch }); { const d = store.read('limite', {}); for (const k in trade.lim) trade.lim[k].load(d[k]); } trade.onUse = d => { store.later('limite', () => d); send(homeWin, 'use'); };
   exchange = new Exchange({ fetch: httpFetch, load: l => store.read('cambio-' + l), save: (l, d) => store.write('cambio-' + l, d), onChange: exchangeChanged }); if (S.league) exchange.setLeague(S.league);
   setLang(S.language); sales = new Sales({ read: l => store.read('vendidos-' + l), write: (l, d) => store.later('vendidos-' + l, () => d) });
+  alerts = new Alerts({ trade, settings: () => S, read: () => store.read('avisos', []), write: l => store.later('avisos', () => l, 1000), hit: onAlert, update: d => send(homeWin, 'alerts', alView(d)), diag });
+  chars = new Characters({ inflate: unzip, read: () => store.read('personagens', []), write: l => store.later('personagens', () => l, 500) });
   stash = new Stash({ sales, rateOf, dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
   ritual = new Stash({ sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
-  profit = new Profit({ inflate: b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))), settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
+  profit = new Profit({ inflate: unzip, settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
   boots = new Boots({ settings: () => S, builds: () => profit.stored(), read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'boots', d) });
   craft = new Craft({ read: () => store.read('oficina'), write: d => store.write('oficina', d), exchange, parse: parseItem, update: d => send(homeWin, 'craft', d) });
   let au = null; if (app.isPackaged) try { au = require('electron-updater').autoUpdater; } catch (e) { diag('atualizador', e.message); }
@@ -361,7 +377,7 @@ app.whenReady().then(async () => {
   log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess(); if (S.logOn) log.start(S.logPath);
   makeTray();
   if (!process.argv.includes('--hidden')) { homeWin.once('ready-to-show', () => showHome()); setTimeout(() => { if (!homeWin.isVisible()) showHome(); }, 5000).unref?.(); }
-  loadLeagues().catch(e => send(homeWin, 'netError', e.message)); syncMarket(); setInterval(syncMarket, 10 * 60e3); setInterval(() => loadLeagues().catch(() => {}), 3 * 3600e3);
+  alerts.start(); loadLeagues().catch(e => send(homeWin, 'netError', e.message)); syncMarket(); setInterval(syncMarket, 10 * 60e3); setInterval(() => loadLeagues().catch(() => {}), 3 * 3600e3);
   diag('início', app.getVersion(), process.platform, win32 ? 'win32 ok' : 'sem win32'); if (win32) setInterval(pollGame, 120);
   if (DEV && process.env.VC_MOCK) require(path.resolve(process.env.VC_MOCK)).run?.({ app, openItem, showPopup, showHome, onLog, scan, popup, homeWin, scanWin, tradeWin, send, S, exchange, openTrades, Scan, stash, applyLang, showScan, screen, Atlas, nodeView });
 });

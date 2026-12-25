@@ -89,3 +89,10 @@ body.home .nav{height:100%;box-sizing:border-box}@media(max-width:860px){body.ho
 body.home{grid-template-columns:minmax(0,1fr)}.top>*{flex:none}.top>#rate,.top>#lim{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top>#rate{flex-shrink:4}.top>.grow{flex:1 1 0;min-width:0}.top>#league{max-width:260px}.split>*{min-width:0}
 @media(min-width:861px) and (max-width:1240px){.top h1{font-size:25px}.pbody>.split{column-gap:16px}.pfsplit{grid-template-columns:minmax(0,1fr) 290px!important}}
 @media(min-width:861px) and (max-width:1080px){.top>#rate{display:none}.pfsplit{grid-template-columns:minmax(0,1fr) 250px!important}}
+/* personagens */
+.treebox{position:relative;flex:1;min-height:280px;border:1px solid var(--bd);overflow:hidden}
+.doll{display:grid;gap:8px;margin-top:4px;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"w1 he w2" "w1 bo am" "r1 bo r2" "gl be bt"}
+.grow3{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.gslot{display:flex;align-items:center;gap:10px;min-height:66px;min-width:0;text-align:left;padding:8px 10px;white-space:normal}.gslot:disabled{justify-content:center;opacity:.55}.gslot .gn{display:grid;min-width:0;flex:1}.gslot .ii{flex:none;object-fit:contain}
+.gemg{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));align-items:start;margin-top:4px}
+#chc .cm{grid-template-columns:minmax(0,1fr)}#chc .ct{text-align:center;font-size:12.5px}#chc .ct:empty,#chc .cr:empty{display:none}#chc .cr{grid-column:1}

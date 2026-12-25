@@ -1,0 +1,58 @@
+'use strict';
+// Aba Characters: transforma um código do Path of Building em personagem completo (itens, gemas, passivas e números).
+const G = require('./gamedata'), { CATEGORY } = require('./filters'), { matchStat } = require('./parser'), B = require('./builds');
+const { attr, unx, bytes, codes, hash } = B.raw;
+const tag = (x, re) => (x.match(re) || [''])[0], ids = s => String(s || '').split(',').map(x => x.trim()).filter(x => /^\d+$/.test(x));
+const KIND = { rune: 'rune', enchant: 'enchant', implicit: 'implicit', fractured: 'fractured', desecrated: 'desecrated', crafted: 'crafted', mutated: 'mutated' };
+/** Base de um item mágico ou normal, cujo nome vem junto com o prefixo e o sufixo. */
+function baseIn(s) { const w = s.split(' '); for (let n = w.length; n; n--) for (let i = 0; i + n <= w.length; i++) { const b = G.find(w.slice(i, i + n).join(' '), 'I'); if (b) return b; } return null; }
+/** Um item do Path of Building no formato do cartão que o app já desenha. */
+function readItem(body) {
+  const ranges = Object.fromEntries([...body.matchAll(/<ModRange\b[^>]*>/g)].map(m => [attr(m[0], 'id'), +attr(m[0], 'range')])), l = unx(body.replace(/<[^>]*>/g, '')).split('\n').map(x => x.trim()).filter(Boolean), r = (l[0] || '').match(/^Rarity: (\w+)/); if (!r) return null;
+  const rarity = { relic: 'unique' }[r[1].toLowerCase()] || r[1].toLowerCase(), two = ['rare', 'unique'].includes(rarity) && l[2] && !/^[\w ]+: /.test(l[2]), name = two ? l[1] : '', type = (two ? l[2] : l[1] || '').replace(/^Superior /, ''), info = two ? G.find(type, 'I') : baseIn(type), uq = rarity === 'unique' ? (G.byName.en.get(name) || []).find(i => i.s === 'U') : null;
+  const f = k => { const x = l.find(y => y.startsWith(k + ': ')); return x ? x.slice(k.length + 2) : ''; }, at = l.findIndex(x => /^Implicits: \d+/.test(x)), imp = at < 0 ? 0 : +l[at].slice(11), vars = new Set(l.map(x => x.match(/^Selected (?:Alt )?Variant(?: \w+)?: (\d+)/)?.[1]).filter(Boolean)), mods = []; let corrupted = false;
+  if (at >= 0) l.slice(at + 1).forEach((x, i) => {
+    if (/^(Corrupted|Mirrored|Sanctified|Twice Corrupted)$/.test(x)) { if (x === 'Corrupted') corrupted = true; else mods.flag = x; return; } const t = (x.match(/^(\{[^}]*\})+/) || [''])[0], v = t.match(/\{variant:([\d,]+)\}/); if (v && vars.size && !v[1].split(',').some(q => vars.has(q))) return; if (/\{disabled\}/.test(t)) return;
+    const q = +(t.match(/\{range:([\d.]+)/)?.[1] ?? ranges[i + 1] ?? 0.5), text = x.slice(t.length).replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (_, a, b) => String(Math.round((+a + (b - a) * q) * (Number.isInteger(+a) && Number.isInteger(+b) ? 1 : 100)) / (Number.isInteger(+a) && Number.isInteger(+b) ? 1 : 100))); if (!text) return;
+    const k = Object.keys(KIND).find(z => t.includes(`{${z}}`)); mods.push({ type: k || (i < imp ? 'implicit' : 'explicit'), text, id: '', tiers: [] }); });
+  const num = k => { const v = parseFloat(f(k)); return v ? Math.round(v) : 0; }, props = [['Quality', '%'], ['Armour', ''], ['Evasion', ''], ['Energy Shield', ''], ['Runic Ward', ''], ['Spirit', '']].filter(([k]) => num(k)).map(([k, u]) => [[k + ': ', -1], [(k === 'Quality' ? '+' : '') + num(k) + u, 1]]);
+  const runes = l.filter(x => /^Rune: /.test(x)).map(x => x.slice(6)).filter(x => x !== 'None'), lv = num('LevelReq');
+  return { cls: info?.c || '', base: info?.n || type, uniq: uq?.n || null, card: { kw: {}, name, type, base: info?.n || type, rarity, icon: G.iconUrl(uq || info), w: info?.w || 1, h: info?.h || 1, ilvl: num('Item Level'), stack: 0, props, extra: [], reqs: lv ? [[['Level: ', -1], [String(lv), 0]]] : [], skills: [], mods: [...mods], sockets: (f('Sockets').match(/S/g) || []).length, socketed: runes.map(n => ({ n, icon: G.iconUrl(G.find(n, 'I')) })), flavour: '', desc: '', flags: [corrupted && 'Corrupted', mods.flag].filter(Boolean), dps: 0, pdps: 0, edps: 0, note: '', league: '' } };
+}
+/** Todos os conjuntos de um tipo, com o ativo na frente. */
+const sets = (xml, re, act) => { const l = [...xml.matchAll(re)].map((m, i) => ({ id: attr(m[1], 'id') || String(i + 1), title: attr(m[1], 'title'), head: m[1], body: m[2] || '' })), a = l.find((s, i) => s.id === act || String(i + 1) === act) || l[0]; return a ? [a, ...l.filter(x => x !== a)] : []; };
+function gems(body) {
+  return [...body.matchAll(/<Skill\b([^>]*)>([\s\S]*?)<\/Skill>/g)].filter(m => attr(m[1], 'removed') !== 'true').map(m => ({ label: attr(m[1], 'label'), slot: attr(m[1], 'slot'), from: attr(m[1], 'source') ? 1 : 0, on: attr(m[1], 'enabled') !== 'false', gems: [...m[2].matchAll(/<Gem\b([^>]*)>/g)].map(g => { const n = attr(g[1], 'nameSpec'), i = G.find(n, 'G'); return { n: n || attr(g[1], 'skillId'), lvl: +attr(g[1], 'level') || 0, q: +attr(g[1], 'quality') || 0, on: attr(g[1], 'enabled') !== 'false', sup: i ? /Support/.test(i.c) : /Support/.test(attr(g[1], 'gemId') + attr(g[1], 'skillId')), icon: G.iconUrl(i), c: i?.c || 'Active Skill Gem', cor: attr(g[1], 'corrupted') === 'true' }; }).filter(g => g.n) })).filter(s => s.gems.length);
+}
+function spec(m) {
+  const o = tag(m.body, /<AttributeOverride\b[^>]*>/), at = {}; for (const [k, a] of [['strNodes', 'Strength'], ['dexNodes', 'Dexterity'], ['intNodes', 'Intelligence']]) for (const i of ids(attr(o, k))) at[i] = a;
+  const w = n => ids(attr(tag(m.body, new RegExp(`<WeaponSet${n}\\b[^>]*>`)), 'nodes')); return { title: m.title, ver: attr(m.head, 'treeVersion'), nodes: ids(attr(m.head, 'nodes')), w1: w(1), w2: w(2), attrs: at, variants: Object.fromEntries([...m.body.matchAll(/<VariantOverride\b[^>]*>/g)].map(v => [attr(v[0], 'nodeId'), attr(v[0], 'effectId')])), jewels: Object.fromEntries([...m.body.matchAll(/<Socket\b[^>]*>/g)].map(v => [attr(v[0], 'nodeId'), attr(v[0], 'itemId')]).filter(v => v[1] && v[1] !== '0')) };
+}
+function read(xml) {
+  const b = tag(xml, /<Build\b[^>]*>/); if (!/<PathOfBuilding/.test(xml) || !b) return null;
+  const body = (n) => (xml.match(new RegExp(`<${n}\\b[^>]*>[\\s\\S]*?</${n}>`)) || [''])[0], items = {}; const ib = body('Items'); for (const m of ib.matchAll(/<Item\b([^>]*)>([\s\S]*?)<\/Item>/g)) { const it = readItem(m[2]); if (it) items[attr(m[1], 'id')] = it; }
+  const slots = sets(ib, /<ItemSet\b([^>]*)>([\s\S]*?)<\/ItemSet>/g, attr(tag(ib, /<Items\b[^>]*>/), 'activeItemSet')).map(s => ({ title: s.title, slots: Object.fromEntries([...s.body.matchAll(/<Slot\b[^>]*>/g)].map(x => [attr(x[0], 'name'), attr(x[0], 'itemId')]).filter(x => x[0] && items[x[1]])) }));
+  const sb = body('Skills'), ss = sets(sb, /<SkillSet\b([^>]*)>([\s\S]*?)<\/SkillSet>/g, attr(tag(sb, /<Skills\b[^>]*>/), 'activeSkillSet')), tb = body('Tree');
+  const specs = sets(tb, /<Spec\b([^>]*?)(?:\/>|>([\s\S]*?)<\/Spec>)/g, attr(tag(tb, /<Tree\b[^>]*>/), 'activeSpec')).map(spec), asc = attr(b, 'ascendClassName'), stats = {}; for (const m of xml.matchAll(/<PlayerStat\b[^>]*>/g)) { const v = +attr(m[0], 'value'); if (Number.isFinite(v)) stats[attr(m[0], 'stat')] = v; }
+  const skills = (ss.length ? ss : [{ title: '', body: sb }]).map(s => ({ title: s.title, groups: gems(s.body) })), main = skills[0]?.groups[(+attr(b, 'mainSocketGroup') || 1) - 1], first = main?.gems.find(g => !g.sup);
+  if (!Object.keys(items).length && !specs.some(s => s.nodes.length)) return null;
+  return { name: '', cls: attr(b, 'className') || '', asc: asc && asc !== 'None' ? asc : '', level: +attr(b, 'level') || 0, skill: first?.n || '', icon: first?.icon || null, stats, dps: [...xml.matchAll(/<FullDPSSkill\b[^>]*>/g)].map(m => ({ n: attr(m[0], 'stat'), v: +attr(m[0], 'value') || 0 })).filter(x => x.n && x.v), items, slots: slots.length ? slots : [{ title: '', slots: {} }], skills, specs, notes: unx(body('Notes').replace(/<[^>]*>/g, '')).replace(/\^x[0-9A-Fa-f]{6}|\^\d/g, '').trim().slice(0, 20000) };
+}
+/** Lê os códigos de um texto. Um código ruim não derruba os outros. */
+async function readAll(text, inflate) { const out = []; let bad = 0; for (const c of codes(text).slice(0, 10)) { const who = B.whoIs(text.slice(0, text.indexOf(c))); try { const r = read(await inflate(bytes(c))); if (r) out.push({ ...r, id: hash(c), name: who, at: Date.now() }); else bad++; } catch { bad++; } } return { chars: out, bad }; }
+/** Busca pronta para achar no trade um item parecido. Não consulta nada: só preenche os filtros. */
+function similar(it) {
+  if (it.uniq) return { name: it.uniq, baseRef: it.base, title: it.uniq, cat: null, stats: [] }; const stats = []; for (const m of it.card.mods) { if (!['explicit', 'fractured', 'desecrated', 'crafted', 'implicit'].includes(m.type)) continue; const s = matchStat(m.text); if (!s || s.negate || s.option !== undefined || !s.rolls.length) continue; const t = m.type === 'implicit' ? 'implicit' : 'explicit', types = s.st.t; if (!types[t]) continue; const v = s.rolls.reduce((a, q) => a + q.v, 0) / s.rolls.length; stats.push({ on: m.type !== 'implicit' && stats.filter(x => x.on).length < 4, ref: s.st.r, text: s.st.r, types: { [t]: types[t] }, type: t, min: String(v > 3 ? Math.floor(v * 0.85) : v) }); }
+  return { name: null, baseRef: '', title: it.card.name || it.card.type, cat: CATEGORY[it.cls] || null, stats };
+}
+class Characters {
+  constructor({ inflate, read: get, write }) { this.inflate = inflate; this.get = get; this.write = write; this.l = null; }
+  #all() { return (this.l ??= this.get() || []); }
+  list() { return this.#all().map(({ id, name, cls, asc, level, skill, icon, at }) => ({ id, name, cls, asc, level, skill, icon, at })); }
+  one(id) { return this.#all().find(c => c.id === id) || null; }
+  async add(text) { const { chars, bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate), l = this.#all(); for (const c of chars) { const o = l.find(x => x.id === c.id); if (o && !c.name) c.name = o.name; } this.l = [...chars, ...l.filter(x => !chars.some(c => c.id === x.id))].slice(0, 60); if (chars.length) this.write(this.l); return { list: this.list(), id: chars[0]?.id || null, n: chars.length, bad }; }
+  rename(id, n) { const c = this.one(id); if (c) { c.name = String(n || '').trim().slice(0, 40); this.write(this.l); } return this.list(); }
+  drop(id) { this.l = this.#all().filter(c => c.id !== id); this.write(this.l); return this.list(); }
+  similar(id, item) { const it = this.one(id)?.items[item]; return it ? similar(it) : null; }
+}
+module.exports = { Characters, read, readAll, readItem, similar };

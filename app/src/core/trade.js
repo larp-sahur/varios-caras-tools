@@ -13,7 +13,7 @@ class Trade {
   async #json(kind, url, body, why) {
     if (this.lim[kind] && !why) { const e = new Error('Consulta sem pedido do usuário bloqueada'); e.code = 'AUTO'; throw e; }
     const key = kind + url + (body ? JSON.stringify(body) : '');
-    const c = this.cache.get(key); if (c && this.now() - c.t < 5 * 60e3) return c.d;
+    const c = this.cache.get(key); if (c && why !== 'alert' && this.now() - c.t < 5 * 60e3) return c.d;
     const run = () => { if (this.lim[kind]) { this.used.unshift({ at: this.now(), kind, why }); this.used.length = Math.min(this.used.length, 200); } return this.fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) } : { headers: { Accept: 'application/json' } }); };
     const res = this.lim[kind] ? await this.lim[kind].run(run, { maxWait: 15000 }) : await run();
     if (this.lim[kind]) this.onUse?.(Object.fromEntries(Object.keys(this.lim).map(k => [k, this.lim[k].dump()])));

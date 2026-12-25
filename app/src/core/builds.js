@@ -5,7 +5,7 @@ const G = require('./gamedata'), C = require('./craft'), { matchStat } = require
 const LIFE = '+# total maximum Life', RES = '#% total Elemental Resistance';
 const GROUP = { 'armour.helmet': 'helmets', 'armour.chest': 'chests', 'armour.gloves': 'gloves', 'armour.boots': 'boots', 'accessory.ring': 'rings', 'accessory.amulet': 'amulets', 'accessory.belt': 'belts', 'weapon.bow': 'bows', 'armour.quiver': 'quivers', 'weapon.onesword': 'swords', 'weapon.twosword': 'swords' };
 const SKILL = /^#%? to Level of all .*Skills$/, WEAK = /Accuracy|Thorns|Stun|Attributes?\b|Light Radius|to Strength|to Dexterity|to Intelligence|Requirement|Regeneration|Regen|Flask|Charm|per enemy|on Kill|Leech|Presence|Reflect|increased Armour$|Bleeding|Poison on you|Freeze on you|Ignite Duration on you/i;
-const codes = t => [...new Set(String(t || '').match(/eN[A-Za-z0-9+/_-]{300,}={0,2}/g) || [])];
+const codes = t => [...new Set(String(t || '').match(/(?<![A-Za-z0-9+/_-])e[NJFA][A-Za-z0-9+/_-]{300,}={0,2}/g) || [])];
 const bytes = c => { const s = atob(c.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '')); return Uint8Array.from(s, x => x.charCodeAt(0)); };
 const unx = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&');
 const attr = (t, k) => { const m = t.match(new RegExp(`\\s${k}="([^"]*)"`)); return m ? unx(m[1]) : ''; };
@@ -64,4 +64,4 @@ async function simulate(t, N = 2000, pause = () => new Promise(r => setTimeout(r
   const ok = checker(t.goal), out = {}; for (const b of t.bases) { if (!C.BASE.has(b)) continue; let start = t.start || C.make(b, 82); const boots = t.cls === 'Boots'; if (boots && !t.start) { const m = C.M.find(x => x.key === 'P:MovementVelocity' && /35%/.test(x.text)); if (m) start = { ...start, rarity: 'magic', mods: [C.roll(m, () => 0.99)] }; }
     const rs = []; for (const [r, steps] of Object.entries(boots || t.start ? SPEED : WHITE)) { let hit = 0; const use = {}; for (let n = 0; n < N; n++) { if (n % 200 === 0) await pause(); let it = start; for (const s of steps) { const x = C.apply(it, s, {}, R); if (!x) continue; it = x; const nm = C.BY.get(s).name; use[nm] = (use[nm] || 0) + 1; if (it.rarity === 'rare' && ok(C.view(it).mods.map(m => m.text).join('\n'))) { hit++; break; } } } if (hit >= 5) rs.push([r, hit / N, Object.fromEntries(Object.entries(use).map(([k, v]) => [k, v / N]))]); } if (rs.length) out[b] = rs; } return out;
 }
-module.exports = { whoIs, phrase, codes, readItem, readBuild, readAll, targets, simulate, checker, WHITE, SPEED };
+module.exports = { raw: { attr, unx, bytes, codes, hash }, whoIs, phrase, codes, readItem, readBuild, readAll, targets, simulate, checker, WHITE, SPEED };
