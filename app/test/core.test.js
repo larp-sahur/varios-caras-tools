@@ -132,3 +132,12 @@ test('novidades: toda versão lançada tem texto nas duas línguas, e a pergunta
   const a = mk(async () => C.LIST); await a.check(); await tick(); assert.deepEqual(a.view().news.map(e => e.v), ['1.12.0', '1.11.2', '1.11.1', '1.11.0']);
   const b = mk(async () => { throw new Error('sem rede'); }); await b.check(); await tick(); assert.equal(b.view().state, 'found'); assert.equal(b.view().news, null);
 });
+
+test('personagem: habilidade da árvore não é chamada de item, mesmo em quem foi importado antes', () => {
+  const { Characters, read } = require('../src/core/character'), t = require('../src/data/tree/tree.json'), id = Object.keys(t.nodes).find(i => t.nodes[i].k === 'Archon of Chayula'); assert.ok(id); assert.ok(!Object.values(t.nodes).some(n => n.n.includes('[')));
+  const g = (n, src) => `<Skill enabled="true" source="${src}"><Gem nameSpec="${n}" level="20" enabled="true"/></Skill>`, c = read(`<PathOfBuilding2><Build className="Monk" ascendClassName="Acolyte of Chayula" level="90"/><Skills activeSkillSet="1"><SkillSet id="1">${g('Archon of Chayula', 'Tree:' + id)}${g('Spark', 'Item:3:Staff')}${g('Punch', 'Default Attack')}</SkillSet></Skills><Tree activeSpec="1"><Spec treeVersion="0_4" nodes="${id}"></Spec></Tree></PathOfBuilding2>`);
+  const see = x => new Characters({ read: () => [{ ...x, id: 'a' }], write() {} }).one('a').skills[0].groups.map(y => y.from); assert.deepEqual(see(c), ['tree', 'item', '']);
+  const old = JSON.parse(JSON.stringify(c)); old.skills[0].groups.forEach(y => { y.from = 1; }); assert.deepEqual(see(old), ['tree', '', '']);
+});
+
+test('número mostrado: 2.0.0 por dentro é 1.0 na tela, e o atualizador ainda vê como mais nova', () => { const C = require('../src/core/changelog'); assert.deepEqual(['2.0.0', '2.0.1', '2.3.0', '1.16.0', '1.15.1'].map(C.shown), ['1.0', '1.0.1', '1.3', '1.16', '1.15.1']); assert.ok(C.cmp('2.0.0', '1.16.0') > 0); });

@@ -1,10 +1,10 @@
 # Vários Caras Tools
 
-Overlay for Path of Exile 2 on Windows: price checks, item search with the trade site's filters, market history, full item cards, notifications when a new item matches a search, character import from poe.ninja (equipment, gems, passive tree, stats), Profit Finder for item crafting (with a Base Finder for boots, helmets and body armours), crafting emulator and simulator, stash and Ritual value from a screenshot (uniques priced by the cheapest listings or by the last 10 sold the app has seen), Atlas loot, and item tooltips you can lock with Alt, with keyword explanations while you hold Shift. English, with Portuguese as an option.
+Overlay for Path of Exile 2 on Windows: price checks, item search with the trade site's filters, market history, full item cards, notifications when a new item matches a search, character import from poe.ninja (equipment, gems, skill tree, stats), Profit Finder for item crafting (with a Base Finder for boots, helmets and body armours), crafting emulator and simulator, stash and Ritual value from a screenshot (uniques priced by the cheapest listings or by the last 10 sold the app has seen), Atlas loot, and item tooltips you can lock with Alt, with keyword explanations while you hold Shift. English, with Portuguese as an option.
 
 ## Download
 
-**[Download the Windows installer](https://github.com/larp-sahur/varios-caras-tools/releases/latest)**: open the page and get `Varios-Caras-Tools-Setup-x.y.z.exe`.
+**[Download the Windows installer](https://github.com/larp-sahur/varios-caras-tools/releases/latest/download/Varios-Caras-Tools-Setup.exe)**, or see it on the [latest release page](https://github.com/larp-sahur/varios-caras-tools/releases/latest).
 
 Baixe o instalador para Windows no link acima. The app isn't code-signed, so Windows SmartScreen may warn on the first install. After that, the app checks for new versions and asks before downloading or installing one, showing what changed. The full changelog is in Settings and on the [releases page](https://github.com/larp-sahur/varios-caras-tools/releases).
 
@@ -18,6 +18,6 @@ npm test
 npm run dist
 ```
 
-To release, raise `version` in `app/package.json`, add the changes at the top of `app/src/data/changelog.json` (English and Portuguese) and push to `main`. GitHub Actions tests, builds and publishes the installer. More details in [LEIAME.md](app/LEIAME.md) (Portuguese) and credits in [LICENCAS.md](app/LICENCAS.md).
+To release, raise `version` in `app/package.json`, add the changes at the top of `app/src/data/changelog.json` (English and Portuguese) and push to `main`. The number users see is one major version lower (`2.0.0` is shown as 1.0, `2.1.0` as 1.1), because the updater only accepts numbers that grow. GitHub Actions tests, builds and publishes the installer. More details in [LEIAME.md](app/LEIAME.md) (Portuguese) and credits in [LICENCAS.md](app/LICENCAS.md).
 
 Personal project, not affiliated with Grinding Gear Games, PoE Overlay or Craft of Exile.

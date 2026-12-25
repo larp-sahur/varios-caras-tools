@@ -24,7 +24,7 @@ const sets = (xml, re, act) => { const l = [...xml.matchAll(re)].map((m, i) => (
 /** Gema ou, para habilidades de itens e da ascendência, o ícone da habilidade. */
 const gemIcon = n => G.iconUrl(G.find(n, 'G')) || G.skillIcon(n);
 function gems(body) {
-  return [...body.matchAll(/<Skill\b([^>]*)>([\s\S]*?)<\/Skill>/g)].filter(m => attr(m[1], 'removed') !== 'true').map(m => ({ label: attr(m[1], 'label'), slot: attr(m[1], 'slot'), from: attr(m[1], 'source') ? 1 : 0, on: attr(m[1], 'enabled') !== 'false', gems: [...m[2].matchAll(/<Gem\b([^>]*)>/g)].map(g => { const n = attr(g[1], 'nameSpec'), i = G.find(n, 'G'); return { n: n || attr(g[1], 'skillId'), lvl: +attr(g[1], 'level') || 0, q: +attr(g[1], 'quality') || 0, on: attr(g[1], 'enabled') !== 'false', sup: i ? /Support/.test(i.c) : /Support/.test(attr(g[1], 'gemId') + attr(g[1], 'skillId')), icon: gemIcon(n), c: i?.c || 'Active Skill Gem', cor: attr(g[1], 'corrupted') === 'true' }; }).filter(g => g.n) })).filter(s => s.gems.length);
+  return [...body.matchAll(/<Skill\b([^>]*)>([\s\S]*?)<\/Skill>/g)].filter(m => attr(m[1], 'removed') !== 'true').map(m => ({ label: attr(m[1], 'label'), slot: attr(m[1], 'slot'), from: (attr(m[1], 'source').match(/^(Tree|Item):/) || [attr(m[1], 'source')])[1]?.toLowerCase() || (attr(m[1], 'source') ? 1 : 0), on: attr(m[1], 'enabled') !== 'false', gems: [...m[2].matchAll(/<Gem\b([^>]*)>/g)].map(g => { const n = attr(g[1], 'nameSpec'), i = G.find(n, 'G'); return { n: n || attr(g[1], 'skillId'), lvl: +attr(g[1], 'level') || 0, q: +attr(g[1], 'quality') || 0, on: attr(g[1], 'enabled') !== 'false', sup: i ? /Support/.test(i.c) : /Support/.test(attr(g[1], 'gemId') + attr(g[1], 'skillId')), icon: gemIcon(n), c: i?.c || 'Active Skill Gem', cor: attr(g[1], 'corrupted') === 'true' }; }).filter(g => g.n) })).filter(s => s.gems.length);
 }
 function spec(m) {
   const o = tag(m.body, /<AttributeOverride\b[^>]*>/), at = {}; for (const [k, a] of [['strNodes', 'Strength'], ['dexNodes', 'Dexterity'], ['intNodes', 'Intelligence']]) for (const i of ids(attr(o, k))) at[i] = a;
@@ -47,10 +47,16 @@ function similar(it) {
   if (it.uniq) return { name: it.uniq, baseRef: it.base, title: it.uniq, cat: null, stats: [] }; const stats = []; for (const m of it.card.mods) { if (!['explicit', 'fractured', 'desecrated', 'crafted', 'implicit'].includes(m.type)) continue; const s = matchStat(m.text); if (!s || s.negate || s.option !== undefined || !s.rolls.length) continue; const t = m.type === 'implicit' ? 'implicit' : 'explicit', types = s.st.t; if (!types[t]) continue; const v = s.rolls.reduce((a, q) => a + q.v, 0) / s.rolls.length; stats.push({ on: m.type !== 'implicit' && stats.filter(x => x.on).length < 4, ref: s.st.r, text: s.st.r, types: { [t]: types[t] }, type: t, min: String(v > 3 ? Math.floor(v * 0.85) : v) }); }
   return { name: null, baseRef: '', title: it.card.name || it.card.type, cat: CATEGORY[it.cls] || null, stats };
 }
+/** De onde vem uma habilidade que não é gema: 'tree' se um ponto da build a concede, 'item' se está escrita em um item, '' se não dá para saber. */
+let GR = null; const grants = () => { if (!GR) { GR = new Map(); const t = require('../data/tree/tree.json'); for (const i in t.nodes) if (t.nodes[i].k) GR.set(t.nodes[i].k, [...(GR.get(t.nodes[i].k) || []), i]); } return GR; };
+function origin(c, g) {
+  if (!g.from || g.from === 'tree') return g.from || ''; const n = g.gems.find(x => !x.sup)?.n; if (!n) return ''; const ids = grants().get(n) || []; if (ids.length && c.specs.some(s => ids.some(i => s.nodes.includes(i)))) return 'tree';
+  return g.from === 'item' || Object.values(c.items).some(it => it.card.mods.some(m => m.text.includes(n))) ? 'item' : '';
+}
 /** Ícones atuais: um personagem importado antes de a imagem existir também passa a mostrá-la. */
 function fresh(c) {
   const item = it => { const u = it.uniq && (G.byName.en.get(it.uniq) || []).find(i => i.s === 'U'); return { ...it, card: { ...it.card, icon: G.iconUrl(u || G.find(it.base, 'I')) || it.card.icon, socketed: it.card.socketed.map(s => ({ ...s, icon: G.iconUrl(G.find(s.n, 'I')) || s.icon })) } }; };
-  return { ...c, icon: gemIcon(c.skill), items: Object.fromEntries(Object.entries(c.items).map(([k, v]) => [k, item(v)])), skills: c.skills.map(s => ({ ...s, groups: s.groups.map(g => ({ ...g, gems: g.gems.map(x => ({ ...x, icon: gemIcon(x.n) || x.icon })) })) })) };
+  return { ...c, icon: gemIcon(c.skill), items: Object.fromEntries(Object.entries(c.items).map(([k, v]) => [k, item(v)])), skills: c.skills.map(s => ({ ...s, groups: s.groups.map(g => ({ ...g, from: origin(c, g), gems: g.gems.map(x => ({ ...x, icon: gemIcon(x.n) || x.icon })) })) })) };
 }
 class Characters {
   constructor({ inflate, read: get, write }) { this.inflate = inflate; this.get = get; this.write = write; this.l = null; }

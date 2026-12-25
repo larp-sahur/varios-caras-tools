@@ -252,7 +252,7 @@ async function chat(text) {
 }
 
 // ---------- idioma
-function applyLang() { setLang(S.language); for (const [w, f] of [[homeWin, 'home.html'], [popup, 'popup.html'], [scanWin, 'scan.html'], [tradeWin, 'trades.html']]) if (w && !w.isDestroyed()) w.loadFile(path.join(UI, f), { query: { lang: S.language, tab: f === 'home.html' ? 'ajustes' : '' } }); makeTray(); }
+function applyLang() { setLang(S.language); for (const [w, f] of [[homeWin, 'home.html'], [popup, 'popup.html'], [scanWin, 'scan.html'], [tradeWin, 'trades.html']]) if (w && !w.isDestroyed()) w.loadFile(path.join(UI, f), { query: { lang: S.language, tab: '' } }); makeTray(); }
 function makeTray() { if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'data', 'tray.png')).resize({ width: 16, height: 16 })); tray.setToolTip('Vários Caras Tools'); tray.on('click', () => showHome()); } tray.setContextMenu(Menu.buildFromTemplate([{ label: tr('Open Vários Caras Tools'), click: () => showHome() }, { label: tr('Settings'), click: () => showHome('ajustes') }, { type: 'separator' }, { label: tr('Quit'), click: () => app.quit() }])); }
 
 // ---------- stash por imagem
