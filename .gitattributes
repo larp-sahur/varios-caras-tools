@@ -1,1 +1,3 @@
 * -text
+*.exe binary
+app/src/engine/pob/** -text linguist-vendored

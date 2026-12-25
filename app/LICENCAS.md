@@ -4,6 +4,8 @@ Os dados de itens, modificadores e textos do cliente (`src/data`) e as amostras 
 
 - **Exiled Exchange 2**, https://github.com/Kvan7/Exiled-Exchange-2, MIT, derivado do **Awakened PoE Trade**.
 - **Path of Building 2**, https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, MIT, Copyright (c) 2016 David Gowor. Modificadores, essências e bases da aba Craft (`src/data/craft.json`), e textos de palavras-chave, únicos, gemas e runas (`src/data/info.json`).
+- **Motor de cálculo da aba Building** (`src/engine/pob`): código do **Path of Building 2**, https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, licença MIT, Copyright (c) 2016 David Gowor. A licença completa está em `src/engine/pob/LICENSE.md` e a versão usada em `src/engine/pob/VERSION`. Só o cálculo é deles, com a sintaxe convertida por `tools/build-engine.py`; as telas são deste app, que não é afiliado ao projeto.
+- **LuaJIT** (`src/engine/bin`), https://luajit.org, licença MIT, Copyright (C) 2005-2023 Mike Pall. Compilado sem alterações do commit c525bcb9; licença em `src/engine/bin/LUAJIT-COPYRIGHT.txt`.
 - **Árvore de passivas** (`src/data/tree`): export oficial da Grinding Gear Games, https://github.com/grindinggear/poe2-skilltree-export. Dados e arte são da GGG. Este app não é afiliado nem endossado por ela.
 - **RePoE**, https://github.com/repoe-fork/poe2, licença MIT: imagens de itens novos (`src/data/art`), descrições e atributos de itens que faltavam (`src/data/info.json`), extraídos do jogo. A arte é da GGG.
 - **PoE2DB**, https://poe2db.tw: imagens de itens e habilidades muito novos, que ainda não estão nas outras fontes. O app abre a imagem de lá só quando precisa mostrá-la; nada é copiado. A arte é da GGG.

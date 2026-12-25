@@ -43,3 +43,7 @@ Para lançar: aumente `version` no `package.json` (o número mostrado é um a me
 ## Regras
 
 O app não lê a memória do jogo nem altera arquivos. Cada atalho ou botão envia no máximo uma ação ao jogo. Ainda assim, a GGG não garante que ferramentas externas sejam permitidas.
+
+## Aba Building
+
+O cálculo roda num processo à parte (`src/engine/host.lua`, com os pedidos em `src/engine/api.lua`), usando o código do Path of Building 2 em `src/engine/pob`. Para atualizar depois de um patch: atualize o clone do PathOfBuilding-PoE2 e rode `python3 tools/build-engine.py <PathOfBuilding-PoE2>` e `python3 tools/build-info.py` dentro de `app/`. No Linux, para desenvolver, instale o `luajit`.

@@ -152,3 +152,12 @@ test('personagens: importar outro nunca substitui; o mesmo código não repete n
   const code = i => z.deflateSync(`<PathOfBuilding2><Build className="Monk" level="${i}"/><Tree activeSpec="1"><Spec treeVersion="0_4" nodes="${Array.from({ length: 90 }, (_, k) => (k + 7) * (i + 3) * 911 % 65521).join()}"></Spec></Tree></PathOfBuilding2>`).toString('base64url');
   let c = mk(); for (let i = 1; i <= 8; i++) { const r = await c.add(code(i)); assert.equal(r.fresh, 1); assert.equal(r.list.length, i); } c = mk(); assert.equal(c.list().length, 8); c.rename(c.list()[0].id, 'Meu'); const r = await c.add('Outro#1234 ' + code(8)); assert.deepEqual([r.fresh, r.same, r.list.length, r.list[0].name], [0, 1, 8, 'Meu']);
 });
+
+test('Building: calcula, desfaz e exporta uma build que volta igual', { skip: process.platform !== 'win32' && require('child_process').spawnSync('luajit', ['-v']).status !== 0 }, async () => {
+  const { Building, toCode } = require('../src/main/building'), z = require('zlib'), b = new Building({ inflate: async x => z.inflateSync(x).toString(), read: () => [], write() {}, diag() {}, icon: () => null, tr: (s, ...a) => s.replace('{0}', a[0]) });
+  try {
+    let s = await b.run('create', { cls: 'Witch', asc: 'Infernalist', level: 70, name: 'Um' }); assert.equal(s.ch.asc, 'Infernalist'); const life = x => x.stats.find(r => /Total Life|Life:/.test(r.l) && r.v).v, l0 = life(s); s = await b.run('level', { v: 90 }); assert.notEqual(life(s), l0); s = await b.run('undo'); assert.equal(life(s), l0);
+    const pw = await b.run('power', { i: 5, depth: 3 }); assert.ok(Array.isArray(pw.l)); s = await b.run('addItem', { raw: 'Rarity: RARE\nBom\nRuby Ring\nItem Level: 80\nImplicits: 0\n+100 to maximum Life' }); assert.equal(s.items.l.length, 1); assert.equal(s.items.l[0].slot, 'Ring 1'); const code = await b.run('code'); s = await b.run('import', { text: 'Ana#1234 ' + code }); assert.equal(s.list.length, 2); assert.ok(s.list.some(x => x.name === 'Ana')); assert.equal(s.level, 70); assert.equal(s.items.l.length, 1);
+    await assert.rejects(b.run('import', { text: 'nada' })); await assert.rejects(b.run('load', { xml: 'x' }));
+  } finally { b.stop(); }
+});
