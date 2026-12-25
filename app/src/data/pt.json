@@ -1788,5 +1788,14 @@
  "Both": "Os dois",
  "Show both builds": "Mostrar as duas builds",
  "Their ascendancies differ, so the drawing shows only the one of {0}. Both are in the list below.": "As ascendências são diferentes, então o desenho mostra só a de {0}. As duas estão na lista abaixo.",
- "Jewel sockets": "Encaixes de joia"
+ "Jewel sockets": "Encaixes de joia",
+ "{0} updated.": "{0} atualizado.",
+ "Level {0} to {1}.": "Nível {0} para {1}.",
+ "Copy the character’s new code first, then press “update”.": "Copie primeiro o código novo do personagem e depois clique em “atualizar”.",
+ "{0} already has this code, so there is nothing to update.": "{0} já está com este código, então não há o que atualizar.",
+ "This code is already saved as {0}, so nothing was changed.": "Este código já está salvo como {0}, então nada mudou.",
+ "The copied code is a {0}, but {1} is a {2}. Press “update” again to replace it anyway.": "O código copiado é de {0}, mas {1} é {2}. Clique em “atualizar” de novo para trocar mesmo assim.",
+ "This character is no longer on the list.": "Este personagem não está mais na lista.",
+ "Replaces this character with the code you copied, keeping its name and favorite": "Troca os dados deste personagem pelos do código copiado, mantendo o nome e a favorita",
+ "update": "atualizar"
 }

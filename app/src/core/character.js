@@ -85,6 +85,12 @@ class Characters {
     if (l.length > 500) for (let i = l.length - 1; i >= 0 && l.length > 500; i--) if (!l[i].fav) l.splice(i, 1);
     if (chars.length) this.write(l); return { list: this.list(), id, n: chars.length, fresh, same: was.length, bad };
   }
+  /** Troca os dados de um personagem pelos de um código novo, no mesmo lugar da lista, com o nome e a favorita que ele já tinha. `why`: none, bad, same, other (já é outro personagem salvo) ou cls (classe diferente, pede confirmação). */
+  async update(id, text, force) {
+    const l = this.#all(), i = l.findIndex(x => x.id === id), { chars: [c], bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate); if (i < 0) return { why: 'gone', list: this.list() }; if (!c) return { why: bad ? 'bad' : 'none' };
+    const old = l[i], same = x => x.id === c.id || (x.stats && sig(x) === sig(c)), o = l.find(x => x !== old && same(x)); if (o) return { why: 'other', who: o.name || [o.skill, o.asc || o.cls].filter(Boolean).join(' ') }; if (old.id === c.id) return { why: 'same' }; if (!force && old.cls && c.cls && old.cls !== c.cls) return { why: 'cls', from: old.cls, to: c.cls };
+    l[i] = { ...c, name: old.name || c.name, fav: old.fav }; this.write(l); return { list: this.list(), id: c.id, from: old.level, to: c.level };
+  }
   rename(id, n) { const c = this.#all().find(x => x.id === id); if (c) { c.name = String(n || '').trim().slice(0, 40); this.write(this.l); } return this.list(); }
   drop(id) { this.l = this.#all().filter(c => c.id !== id); this.write(this.l); return this.list(); }
   similar(id, item) { const it = this.one(id)?.items[item]; return it ? similar(it) : null; }
