@@ -62,7 +62,7 @@ function read(xml) {
   return { name: '', cls: attr(b, 'className') || '', asc: asc && asc !== 'None' ? asc : '', level: +attr(b, 'level') || 0, skill: first?.n || '', icon: first?.icon || null, stats, dps: [...xml.matchAll(/<FullDPSSkill\b[^>]*>/g)].map(m => ({ n: attr(m[0], 'stat'), v: +attr(m[0], 'value') || 0 })).filter(x => x.n && x.v), items, slots: slots.length ? slots : [{ title: '', slots: {} }], skills, specs, notes: unx(body('Notes').replace(/<[^>]*>/g, '')).replace(/\^x[0-9A-Fa-f]{6}|\^\d/g, '').trim().slice(0, 20000) };
 }
 /** Lê os códigos de um texto. Um código ruim não derruba os outros. */
-async function readAll(text, inflate) { const out = []; let bad = 0; for (const c of codes(text).slice(0, 10)) { const who = B.whoIs(text.slice(0, text.indexOf(c))); try { const r = read(await inflate(bytes(c))); if (r) out.push({ ...r, code: c, id: hash(c) + c.length.toString(36), name: who, at: Date.now() }); else bad++; } catch { bad++; } } return { chars: out, bad }; }
+async function readAll(text, inflate) { const out = []; let bad = 0; for (const c of codes(text).slice(0, 10)) { const who = B.charIn(text) || B.whoIs(text.slice(0, text.indexOf(c))); try { const r = read(await inflate(bytes(c))); if (r) out.push({ ...r, code: c, id: hash(c) + c.length.toString(36), name: who, at: Date.now() }); else bad++; } catch { bad++; } } return { chars: out, bad }; }
 /** Busca pronta para achar no trade um item parecido. Não consulta nada: só preenche os filtros. */
 function similar(it) {
   if (it.uniq) return { name: it.uniq, baseRef: it.base, title: it.uniq, cat: null, stats: [] }; const stats = []; for (const m of it.card.mods) { if (!['explicit', 'fractured', 'desecrated', 'crafted', 'implicit'].includes(m.type)) continue; const s = matchStat(m.text); if (!s || s.negate || s.option !== undefined || !s.rolls.length) continue; const t = m.type === 'implicit' ? 'implicit' : 'explicit', types = s.st.t; if (!types[t]) continue; const v = s.rolls.reduce((a, q) => a + q.v, 0) / s.rolls.length; stats.push({ on: m.type !== 'implicit' && stats.filter(x => x.on).length < 4, ref: s.st.r, text: s.st.r, types: { [t]: types[t] }, type: t, min: String(v > 3 ? Math.floor(v * 0.85) : v) }); }
@@ -81,6 +81,7 @@ function fresh(c) {
 }
 /** Mesma build: usado para não repetir quem foi importado antes com o id antigo. */
 const sig = c => JSON.stringify([c.cls, c.asc, c.level, c.specs?.map(s => s.nodes), Object.values(c.items || {}).map(i => i.card.name + i.card.mods.map(m => m.text)), c.skills?.map(s => s.groups.map(g => g.gems.map(x => [x.n, x.lvl, x.q])))]);
+const NAMED = 10 * 60e3;
 class Characters {
   constructor({ inflate, read: get, write }) { this.inflate = inflate; this.get = get; this.write = write; this.l = null; }
   #all() { return (this.l ??= this.get() || []); }
@@ -88,16 +89,19 @@ class Characters {
   one(id) { const c = this.#all().find(x => x.id === id); if (!c) return null; const { code, ...r } = fresh(c); return { ...r, full: !!code }; }
   code(id) { return this.#all().find(x => x.id === id)?.code || null; }
   fav(id, v) { const c = this.#all().find(x => x.id === id); if (c) { c.fav = !!v; this.write(this.l); } return this.list(); }
-  async add(text) { const { chars, bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate), l = this.#all(), was = []; let id = null, fresh = 0;
+  async add(text) { const { chars, bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate), l = this.#all(), was = []; let id = null, fresh = 0; if (chars.length === 1) this.#name(chars[0]);
     // cada código novo entra na lista; um código que já está lá só é aberto, sem mexer no que o usuário salvou
     for (const c of chars) { const o = l.find(x => x.id === c.id || (x.stats && sig(x) === sig(c))); if (o) { was.push(o.id); id ??= o.id; o.code ||= c.code; if (!o.name && c.name) o.name = c.name; } else { l.unshift(c); fresh++; id = c.id; } }
     if (l.length > 500) for (let i = l.length - 1; i >= 0 && l.length > 500; i--) if (!l[i].fav) l.splice(i, 1);
-    if (chars.length) this.write(l); return { list: this.list(), id, n: chars.length, fresh, same: was.length, bad };
+    if (chars.length) this.write(l); if (id) this.last = { id, at: Date.now() }; return { list: this.list(), id, n: chars.length, fresh, same: was.length, bad };
   }
+  /** Endereço da página copiado: dá nome ao personagem recém-importado que está sem nome, ou guarda para o próximo código. Não consulta o site. */
+  page(text) { const n = B.charIn(text); if (!n) return null; const l = this.#all(), c = this.last && Date.now() - this.last.at < NAMED ? l.find(x => x.id === this.last.id && !x.name) : null; if (c) { c.name = n; this.last = null; this.write(l); return { list: this.list(), id: c.id, who: n, named: true }; } this.who = { n, at: Date.now() }; return { list: this.list(), who: n, named: false }; }
+  #name(c) { if (this.who && Date.now() - this.who.at < NAMED) { c.name = this.who.n; } this.who = null; }
   /** Troca os dados de um personagem pelos de um código novo, no mesmo lugar da lista, com o nome e a favorita que ele já tinha. `why`: none, bad, same, other (já é outro personagem salvo) ou cls (classe diferente, pede confirmação). */
   async update(id, text, force) {
     const l = this.#all(), i = l.findIndex(x => x.id === id), { chars: [c], bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate); if (i < 0) return { why: 'gone', list: this.list() }; if (!c) return { why: bad ? 'bad' : 'none' };
-    const old = l[i], same = x => x.id === c.id || (x.stats && sig(x) === sig(c)), o = l.find(x => x !== old && same(x)); if (o) return { why: 'other', who: o.name || [o.skill, o.asc || o.cls].filter(Boolean).join(' ') }; if (old.id === c.id) return { why: 'same' }; if (!force && old.cls && c.cls && old.cls !== c.cls) return { why: 'cls', from: old.cls, to: c.cls };
+    const old = l[i], same = x => x.id === c.id || (x.stats && sig(x) === sig(c)), o = l.find(x => x !== old && same(x)); if (o) return { why: 'other', who: o.name || [o.skill, o.asc || o.cls].filter(Boolean).join(' ') }; if (old.id === c.id) return { why: 'same' }; if (!force && old.cls && c.cls && old.cls !== c.cls) return { why: 'cls', from: old.cls, to: c.cls }; if (!old.name) this.#name(c);
     l[i] = { ...c, name: old.name || c.name, fav: old.fav }; this.write(l); return { list: this.list(), id: c.id, from: old.level, to: c.level };
   }
   rename(id, n) { const c = this.#all().find(x => x.id === id); if (c) { c.name = String(n || '').trim().slice(0, 40); this.write(this.l); } return this.list(); }

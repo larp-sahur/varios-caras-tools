@@ -23,6 +23,8 @@ function readItem(raw) {
 }
 /** Nome de quem é a build, se o usuário copiou a conta ("Zizaran#6796") ou o endereço da página do personagem. O código em si não traz nome. */
 function whoIs(t) { t = String(t || '').trim(); const u = [...t.matchAll(/poe\.ninja\/poe2\/(?:builds\/[^\s?#]*?\/character|profile)\/([^/\s?#]+)/g)].at(-1), a = [...t.matchAll(/(?:^|\s)([^\s#<>]{2,40})#\d{3,5}(?=\s|$)/g)].at(-1); let n = u ? u[1] : a ? a[1] : ''; try { n = decodeURIComponent(n); } catch { /* fica como veio */ } return n.replace(/-\d{3,5}$/, '').slice(0, 40); }
+/** Nome do personagem no endereço da página dele no poe.ninja (…/character/conta/personagem ou …/profile/conta/…/character/personagem). */
+function charIn(t) { const m = [...String(t || '').matchAll(/poe\.ninja\/[^\s?#]*?\/character\/([^/\s?#]+)(?:\/([^/\s?#]+))?/g)].at(-1); if (!m) return ''; let n = m[2] || (/\/profile\//.test(m[0]) ? m[1] : ''); try { n = decodeURIComponent(n); } catch { /* fica como veio */ } return n.trim().slice(0, 40); }
 /** Primeira gema do grupo principal, para reconhecer a build. */
 function mainSkill(xml, b) { const act = attr((xml.match(/<Skills\b[^>]*>/) || [''])[0], 'activeSkillSet'), sets = [...xml.matchAll(/<SkillSet\b([^>]*)>([\s\S]*?)<\/SkillSet>/g)], body = (sets.find(s => attr(s[1], 'id') === act) || sets[0])?.[2] || xml, g = [...body.matchAll(/<Skill\b[^>]*>([\s\S]*?)<\/Skill>/g)][(+attr(b, 'mainSocketGroup') || 1) - 1]; return g ? attr((g[1].match(/<Gem\b[^>]*>/) || [''])[0], 'nameSpec').slice(0, 40) : ''; }
 /** Uma build a partir do XML. */
@@ -64,4 +66,4 @@ async function simulate(t, N = 2000, pause = () => new Promise(r => setTimeout(r
   const ok = checker(t.goal), out = {}; for (const b of t.bases) { if (!C.BASE.has(b)) continue; let start = t.start || C.make(b, 82); const boots = t.cls === 'Boots'; if (boots && !t.start) { const m = C.M.find(x => x.key === 'P:MovementVelocity' && /35%/.test(x.text)); if (m) start = { ...start, rarity: 'magic', mods: [C.roll(m, () => 0.99)] }; }
     const rs = []; for (const [r, steps] of Object.entries(boots || t.start ? SPEED : WHITE)) { let hit = 0; const use = {}; for (let n = 0; n < N; n++) { if (n % 200 === 0) await pause(); let it = start; for (const s of steps) { const x = C.apply(it, s, {}, R); if (!x) continue; it = x; const nm = C.BY.get(s).name; use[nm] = (use[nm] || 0) + 1; if (it.rarity === 'rare' && ok(C.view(it).mods.map(m => m.text).join('\n'))) { hit++; break; } } } if (hit >= 5) rs.push([r, hit / N, Object.fromEntries(Object.entries(use).map(([k, v]) => [k, v / N]))]); } if (rs.length) out[b] = rs; } return out;
 }
-module.exports = { raw: { attr, unx, bytes, codes, hash }, whoIs, phrase, codes, readItem, readBuild, readAll, targets, simulate, checker, WHITE, SPEED };
+module.exports = { raw: { attr, unx, bytes, codes, hash }, whoIs, charIn, phrase, codes, readItem, readBuild, readAll, targets, simulate, checker, WHITE, SPEED };
