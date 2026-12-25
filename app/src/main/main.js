@@ -130,6 +130,7 @@ async function check(mode) {
 }
 /** Arma de um personagem importado: o código não traz o dano, então o motor calcula. */
 async function weapon(it) { if (!/Bow|Mace|Staff|staff|Spear|Sword|Axe|Dagger|Claw|Flail|Talisman/.test(it.cls || '')) return null; gauge ??= newGauge(); return gauge.weapon(it.card); }
+const skillDps = new Map(), gemIcon = n => { const G = require('../core/gamedata'); return G.iconUrl(G.find(n, 'G')) || G.skillIcon(n); };
 const newGauge = () => new Building({ inflate: unzip, read: () => [], write() {}, diag, tr, icon: () => null, lua: process.env.VC_LUA });
 async function openWiki() {
   if (busyCopy) return; busyCopy = true;
@@ -336,6 +337,10 @@ function ipc() {
   h('chars', () => chars.list()); h('char', id => chars.one(id)); h('charName', (id, n) => chars.rename(id, n)); h('charFav', (id, v) => chars.fav(id, v)); h('charDrop', id => chars.drop(id)); h('charUpdate', async (id, force) => { const x = await readClip(), r = await chars.update(id, x, !!force); return { ...r, link: r.why === 'none' && /poe\.ninja/.test(x) }; }); h('charSimilar', (id, i) => chars.similar(id, i)); h('charAdd', async t => { const x = typeof t === 'string' ? t : await readClip(); if (x.length < 600) { const p = chars.page(x); if (p) return p; } const r = await chars.add(x); return { ...r, link: !r.n && !r.bad && /poe\.ninja/.test(x) }; });
   h('worth', (op, id, set, sp) => (op === 'stop' ? (worth.stop(), worth.view(id, set, sp)) : op === 'quick' || op === 'broad' ? worth.start(id, set, sp, op) : worth.view(id, set, sp)));
   h('charPrice', async (id, item, mode) => { const it = chars.one(id)?.items[item]; if (!it) return false; const { gameText } = require('../core/character'), ok = openItem(gameText(it.card, await weapon(it)), ['quick', 'broad', 'inspect'].includes(mode) ? mode : 'quick'); if (ok) state.worth = require('./worth').keyOf(it); pinned = false; placePopup(); pinned = true; showPopup(); send(popup, 'pinned', true); return ok; });
+  h('charDps', async id => { // DPS por habilidade, guardado enquanto o app estiver aberto: o id muda quando o código muda
+    if (skillDps.has(id)) return skillDps.get(id); const code = chars.one(id) && chars.code(id); if (!code) return { why: 'code', l: [] };
+    try { gauge ??= newGauge(); const l = (await gauge.skillDps(id, code)).map(x => ({ ...x, icon: gemIcon(x.gem || x.n) || gemIcon(x.n) })), r = { why: '', l }; if (skillDps.size > 40) skillDps.clear(); skillDps.set(id, r); return r; } catch (e) { diag('dps', e.message); return { why: 'engine', l: [] }; }
+  });
   h('charCmp', async (id, cards) => {
     const c = chars.one(id); if (!c || !Array.isArray(cards)) return null; const { slotsOf } = require('../core/character'), worn = c.slots[0]?.slots || {}, code = chars.code(id); let r = null, why = code ? '' : 'code';
     if (code) try { gauge ??= newGauge(); r = await gauge.against(id, code, cards.slice(0, 8)); } catch (e) { diag('comparar', e.message); why = 'engine'; }
@@ -379,7 +384,7 @@ app.whenReady().then(async () => {
   setLang(S.language); sales = new Sales({ read: l => store.read('vendidos-' + l), write: (l, d) => store.later('vendidos-' + l, () => d) });
   alerts = new Alerts({ trade, settings: () => S, read: () => store.read('avisos', []), write: l => store.later('avisos', () => l, 1000), hit: onAlert, update: d => send(homeWin, 'alerts', alView(d)), diag });
   chars = new Characters({ inflate: unzip, read: () => store.read('personagens', []), write: l => store.write('personagens', l) });
-  building = new Building({ inflate: unzip, read: () => store.read('builds', []), write: l => store.later('builds', () => l, 800), diag, tr, icon: n => { const G = require('../core/gamedata'); return G.iconUrl(G.find(n, 'G')) || G.skillIcon(n); }, lua: process.env.VC_LUA });
+  building = new Building({ inflate: unzip, read: () => store.read('builds', []), write: l => store.later('builds', () => l, 800), diag, tr, icon: gemIcon, lua: process.env.VC_LUA });
   stash = new Stash({ art: makeArt, sales, rateOf, dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
   setTimeout(() => { if (Scan.iconState(path.join(store.dir, 'icones')).have) makeArt().catch(e => diag('artes', e.message)); }, 10e3);
   ritual = new Stash({ art: makeArt, sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });

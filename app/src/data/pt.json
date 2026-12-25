@@ -1833,5 +1833,22 @@
  "The code has no name. To add it, copy the address of the character’s page and press “Import copied code” again.": "O código não traz o nome. Para incluir, copie o endereço da página do personagem e clique em “Importar código copiado” de novo.",
  "For the character’s name, also copy the page’s address and press the button again. The code itself doesn’t include it.": "Para o nome do personagem, copie também o endereço da página e clique no botão de novo. O código em si não traz o nome.",
  "Already taken": "Já levado",
- "Grey: you already took it, so it isn’t counted.": "Cinza: você já levou, então não entra na conta."
+ "Grey: you already took it, so it isn’t counted.": "Cinza: você já levou, então não entra na conta.",
+ "DPS of this skill": "DPS desta habilidade",
+ "{0}/s": "{0}/s",
+ "{0} hit": "{0} de acerto",
+ "1 projectile": "1 projétil",
+ "{0} projectiles": "{0} projéteis",
+ "{0} m radius": "{0} m de raio",
+ "minion: {0}": "lacaio: {0}",
+ "for one of {0}": "valor de um, de {0}",
+ "per use": "por uso",
+ "Mostly damage over time": "Quase todo o dano é ao longo do tempo",
+ "Average hit": "Acerto médio",
+ "Attacks per second": "Ataques por segundo",
+ "Uses per second": "Usos por segundo",
+ "Projectiles": "Projéteis",
+ "Area radius": "Raio da área",
+ "{0} m": "{0} m",
+ "Each skill is calculated on its own, as if it were the main one, so don’t add them up.": "Cada habilidade é calculada sozinha, como se fosse a principal, então não some os valores."
 }

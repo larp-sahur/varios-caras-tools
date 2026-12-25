@@ -198,6 +198,42 @@ function A.anoints() local o = arr() for _, n in pairs(B().spec.tree.nodes) do i
 
 -- ---- gemas
 local function group(i) return B().skillsTab.socketGroupList[i] end
+-- ---- DPS de cada habilidade: a conta da principal repetida para cada gema ativa, sem mudar a build
+local TYPES = { 'Physical', 'Fire', 'Cold', 'Lightning', 'Chaos' }
+local DOTS = { { 'Bleed', 'Physical' }, { 'Ignite', 'Fire' }, { 'BurningGround', 'Fire' }, { 'Poison', 'Chaos' }, { 'CausticGround', 'Chaos' }, { 'Decay', 'Chaos' } }
+local function num(v) return type(v) == 'number' and v == v and v < math.huge and v > 0 and v or 0 end
+local function dmg(actor)
+	local out, sk = actor.output, actor.mainSkill; local sd = sk.skillData or {}; local fl = sk.activeEffect.statSet.skillFlags or {}
+	local hands = arr(); if fl.attack then if fl.weapon1Attack and out.MainHand then hands[#hands + 1] = out.MainHand end if fl.weapon2Attack and out.OffHand then hands[#hands + 1] = out.OffHand end end if #hands == 0 then hands[1] = out end
+	local hit, sum = {}, 0; for _, t in ipairs(TYPES) do local v = 0; for _, h in ipairs(hands) do local cr = num(h.CritChance) / 100; v = v + num(h[t .. 'CritAverage']) * cr + num(h[t .. 'HitAverage']) * (1 - cr) end if #hands == 2 and not sd.combinesHitsWhenDualWielding then v = v / 2 end hit[t] = v; sum = sum + v end
+	local per = sd.showAverage and true or false; local base = num(per and out.AverageDamage or out.TotalDPS); local dps, dot = {}, 0; for _, t in ipairs(TYPES) do dps[t] = sum > 0 and base * hit[t] / sum or 0 end
+	if not per then
+		for _, x in ipairs(DOTS) do local v = num(out['Total' .. x[1] .. 'DPS'] or out[x[1] .. 'DPS']); dps[x[2]] = dps[x[2]] + v; dot = dot + v end
+		local own = num(out.TotalDot); if own > 0 then local q = 0; for _, t in ipairs(TYPES) do q = q + num(out[t .. 'Dot']) end for _, t in ipairs(TYPES) do if q > 0 then dps[t] = dps[t] + own * num(out[t .. 'Dot']) / q end end dot = dot + own end
+	end
+	return { v = num(out.CombinedDPS), hit = base, dot = dot, per = per or nil, types = dps, avg = hit, speed = num(out.HitSpeed or out.Speed), crit = num(out.CritChance), mult = num(out.CritMultiplier), acc = fl.attack and num(out.HitChance) or nil, proj = fl.projectile and num(out.ProjectileCount) or nil, radius = fl.area and num(out.AreaOfEffectRadiusMetres) or nil, attack = fl.attack and true or nil }
+end
+function A.skillDps()
+	local b, o = B(), arr(); local cs = b.calcsTab.calcs; local was = b.mainSocketGroup
+	for i, g in ipairs(b.skillsTab.socketGroupList) do
+		if g.enabled ~= false and g.slotEnabled ~= false then
+			local keep = g.mainActiveSkill; local k, n = 1, 1
+			while k <= n and k <= 8 do
+				b.mainSocketGroup = i; g.mainActiveSkill = k
+				local ok, e = pcall(function()
+					local env = cs.initEnv(b, 'CALCULATOR', { weaponSet = g.usingSkillSet, mainSocketGroup = i }); n = #(g.displaySkillList or {}); local sk = env.player.mainSkill; if not sk or sk.socketGroup ~= g then return end
+					local count, on = cs.getActiveSkillCount(sk); if on == false then return end cs.perform(env, true)
+					local r = dmg(env.player); local m = env.minion and dmg(env.minion); if m and m.v > r.v then r = m; r.minion = StripEscapes((env.minion.minionData or {}).name or '') end
+					local e = sk.activeEffect; r.g = i; r.count = count or 1; r.lvl = e.level; r.n = e.grantedEffect.name; r.gem = e.srcInstance and e.srcInstance.nameSpec or nil; r.part = sk.skillPartName ~= '' and sk.skillPartName or nil; r.trig = sk.infoTrigger ~= '' and sk.infoTrigger or nil
+					if r.v > 0 then o[#o + 1] = r end
+				end)
+				if not ok then o.err = tostring(e) end k = k + 1
+			end
+			g.mainActiveSkill = keep
+		end
+	end
+	b.mainSocketGroup = was; frame(); local e = o.err; o.err = nil; return { l = o, err = e }
+end
 local function proc(g) B().skillsTab:ProcessSocketGroup(g) end
 function A.gems() local o = arr() for id, g in pairs(data.gems) do if g.name and g.grantedEffect and not g.grantedEffect.hidden and not g.grantedEffect.hideFromSideBar and not g.name:match('UNUSED') then o[#o + 1] = { id = id, n = g.name, sup = g.grantedEffect.support and true or false, tags = g.tagString or '', c = g.grantedEffect.color, max = g.naturalMaxLevel, tier = g.Tier } end end table.sort(o, function(x, y) return x.n < y.n end); return o end
 function A.addGroup(a) local t = B().skillsTab; local g = { label = '', enabled = true, gemList = {}, set1 = true, set2 = true, set3 = true }; if a.id then g.gemList[1] = { gemId = a.id, nameSpec = data.gems[a.id].name, level = data.gems[a.id].naturalMaxLevel, quality = 0, qualityId = 'Default', enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1, new = true, statSet = {}, statSetCalcs = {} } end table.insert(t.socketGroupList, g); proc(g); if #t.socketGroupList == 1 or a.main then B().mainSocketGroup = #t.socketGroupList end return done(a) end
