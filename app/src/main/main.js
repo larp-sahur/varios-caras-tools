@@ -17,7 +17,7 @@ const Scan = require('./scan');
 const { Stash } = require('./stash');
 let boots, ritual, sales, chars, building, gauge, worth; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
 const { Updater } = require('./updater');
-const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
+const Value = require('../core/value'); const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
 const DEV = !app.isPackaged;
 // Pasta e identificação sem acento: cabeçalhos HTTP e alguns caminhos do Windows só aceitam ASCII.
@@ -149,7 +149,7 @@ function payload() {
   const o = { item: { name: it.name, base: it.base, baseRef: it.baseRef, uniq: it.uniq?.n, rarity: it.rarity, itemClass: it.itemClass, category: it.category, icon: G.iconUrl(it.uniq || it.info), props: p, flags: it.flags, sockets: it.sockets, note: it.note, unknown: it.unknown,
     mods: it.mods.map(x => ({ text: x.text, type: x.type, tier: x.tier, affix: x.affix, value: x.value, lo: x.lo, hi: x.hi, negate: x.negate })) }, model: m, links: links(it), rates: exchange.rates(), league: S.league, lang: it.lang };
   if (m.exchangeIds) { const pr = exchange.price(m.exchangeIds); o.market = pr && { ...pr, stack: p.stack || 1, series: exchange.series(m.exchangeIds) }; o.marketBusy = !!exchange.busy; }
-  else if (['rare', 'magic', 'unique'].includes(it.rarity) && !it.flags.unidentified) o.instant = learner.predict({ league: S.league, key: learnKey(it), f: features(it.mods, p, G.idToStat) });
+  else if (['rare', 'magic', 'unique'].includes(it.rarity) && !it.flags.unidentified) { const f = features(it.mods, p, G.idToStat), cls = it.uniq ? null : it.category; o.instant = learner.predict({ league: S.league, key: learnKey(it), f, imp: cls ? k => Value.share(k, cls) : null }); if (cls) o.drivers = Value.drivers(learner.of(S.league, learnKey(it)).map(r => ({ p: r.p, f: Value.fold(r.f) })), Value.fold(f)).map(({ k, x, n }) => ({ k, x, n })); }
   if (it.flags.unidentified && it.rarity === 'unique' && !it.uniq) o.candidates = G.items.filter(x => x.s === 'U' && x.b === it.baseRef).map(itemView);
   return o;
 }
@@ -163,12 +163,19 @@ async function fetchMore(key, from, own) {
   const rows = await trade.listings(q.s, from, 10); q.rows.push(...rows.filter(r => !q.rows.some(x => x.id === r.id)));
   if (q.model.groups) q.model.stats = F.groupStats(q.model);
   const it = own ? state.item : null;
-  if (rows.length) { for (const l of rows) { const ex = toEx(l.price, rateOf); const k = it ? learnKey(it) : null; if (ex && k && !l.gone && ['rare', 'magic', 'unique'].includes(it.rarity)) learner.add({ i: l.id, l: S.league, k, p: ex, t: Date.now(), f: features(l.mods, l.ext, G.idToStat) }); } store.later('aprendizado', () => learner.dump()); }
+  learnRows(it, rows);
   const est = estimate(q.rows, q.model, rateOf);
   if (it && from === 0 && state.worth) worth.note(state.worth, q.model.mode, est, q.s);
   if (it && from === 0 && est) addEval({ name: it.uniq?.n || it.name || it.baseRef, base: it.baseRef, rarity: it.rarity, icon: G.iconUrl(it.uniq || it.info), ex: est.mid, low: est.low, high: est.high, level: est.level, text: it.raw });
   return { key, total: q.s.total, url: q.s.url, shown: from + rows.length, max: q.s.ids.length, rows: q.rows.map(l => ({ ...l, ex: toEx(l.price, rateOf), sim: similarity(l, q.model), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n })), estimate: est, rates: exchange.rates() };
 }
+/** O que cada atributo acrescenta: repete a busca sem ele e compara os preços. Só quando o usuário pede, uma busca por atributo. */
+async function probe(model, mid) {
+  const it = state.item, l = Remember.boxes(model).filter(([, b]) => b.on && b.score > 0).sort((a, b) => b[1].score - a[1].score).slice(0, 3), out = []; if (!it || !(mid > 0) || !l.length) return { out, error: '' };
+  for (const [key, b] of l) { b.on = false; let m; try { m = structuredClone(model); } finally { b.on = true; } try { const s = await trade.search(m, S.league, 'check'), rows = await trade.listings(s, 0, 10); learnRows(it, rows); const e = estimate(rows, m, rateOf); if (e) out.push({ key, ex: e.mid, x: mid / e.mid }); } catch (e) { return { out, error: e.message }; } if (state.item !== it) break; }
+  return { out, error: '' };
+}
+function learnRows(it, rows) { if (!rows.length) return; const k = it ? learnKey(it) : null; for (const l of rows) { const ex = toEx(l.price, rateOf); if (ex && k && !l.gone && ['rare', 'magic', 'unique'].includes(it.rarity)) learner.add({ i: l.id, l: S.league, k, p: ex, t: Date.now(), f: features(l.mods, l.ext, G.idToStat) }); } store.later('aprendizado', () => learner.dump()); }
 function addEval(e) { const same = evals.findIndex(x => x.text === e.text && x.league === S.league); if (same >= 0) evals.splice(same, 1); evals.unshift({ ...e, at: Date.now(), league: S.league, rate: exchange.rates()?.divine || null }); evals.length = Math.min(evals.length, 300); store.later('avaliacoes', () => evals); send(homeWin, 'evals', evals); }
 
 // ---------- mercado
@@ -330,8 +337,9 @@ function ipc() {
   h('leagues', loadLeagues);
   h('testKeys', keys => { const bad = {}; const used = {}; for (const [a, k] of Object.entries(keys)) { if (!k) continue; if (used[k]) { bad[a] = tr('already used'); continue; } used[k] = 1; if (Object.values(S.keys).includes(k) && keysOn) continue; try { if (globalShortcut.register(k, () => {})) globalShortcut.unregister(k); else bad[a] = tr('in use by another program'); } catch { bad[a] = tr('invalid'); } } return bad; });
   h('paste', (text, mode) => { const ok = openItem(text, mode); if (!ok) throw new Error(tr('Paste the text of an item copied in game with Ctrl+C.')); pinned = true; showPopup(); send(popup, 'pinned', true); return true; });
-  h('remodel', mode => { if (!state.item) return null; const ls = state.model?.listing; state.model = Remember.build(state.item, mode, S); if (ls) state.model.listing = ls; state.at = Date.now(); return payload(); });
+  h('remodel', (mode, from, reset) => { if (!state.item) return null; const ls = state.model?.listing; if (reset) { S.memo = Remember.forget(state.item, S); saveSettings(); } state.model = Remember.build(state.item, mode, S); if (from && !reset) Remember.carry(state.item, from, state.model, S); if (ls) state.model.listing = ls; state.at = Date.now(); return payload(); });
   h('search', (model, own) => { if (own && state.item) { state.model = model; state.at = Date.now(); const memo = Remember.learn(state.item, model, S); if (memo) S.memo = memo; if (S.remember && model.listing && model.listing !== S.listing) { S.listing = model.listing; all('settings', S); } if (memo || S.remember) saveSettings(); } return doSearch(model, own); });
+  h('probe', (model, mid) => probe(model, mid));
   h('more', (key, from, own) => fetchMore(key, from, own));
   h('bulk', async tag => { const r = await trade.bulk(tag, tag === 'exalted' ? ['divine', 'chaos'] : tag === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'offers'); return { ...r, rows: r.rows.map(x => ({ ...x, ex: toEx({ amount: x.unit, currency: x.currency }, rateOf), icon: G.iconUrl(G.byTag.get(x.currency)) })).sort((a, b) => (a.ex ?? 1e9) - (b.ex ?? 1e9)).slice(0, 20) }; });
   h('market', marketList); h('syncMarket', async () => { const top = () => Math.max(0, ...Object.keys(exchange.hours).map(Number)), was = top(); exchange.error = null; await syncMarket(); return { fresh: top() > was, newest: top(), error: exchange.error || null }; });

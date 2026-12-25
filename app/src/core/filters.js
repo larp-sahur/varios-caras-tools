@@ -2,6 +2,7 @@
 const { tr } = require('./i18n');
 // Transforma um item lido em um modelo de busca editável, com escolhas automáticas.
 const G = require('./gamedata');
+const V = require('./value');
 
 const CATEGORY = { 'Amulet': 'accessory.amulet', 'Ring': 'accessory.ring', 'Belt': 'accessory.belt', 'Body Armour': 'armour.chest', 'Boots': 'armour.boots', 'Gloves': 'armour.gloves', 'Helmet': 'armour.helmet',
   'Shield': 'armour.shield', 'Buckler': 'armour.buckler', 'Focus': 'armour.focus', 'Quiver': 'armour.quiver', 'Bow': 'weapon.bow', 'Crossbow': 'weapon.crossbow', 'Claw': 'weapon.claw', 'Dagger': 'weapon.dagger',
@@ -19,11 +20,6 @@ const STR = { '# to Strength': 1, '# to all Attributes': 1, '# to Strength and I
 const ATTR = { '# to Strength': 1, '# to Dexterity': 1, '# to Intelligence': 1, '# to all Attributes': 3, '# to Strength and Intelligence': 2, '# to Strength and Dexterity': 2, '# to Dexterity and Intelligence': 2 };
 const LOCAL_DEF = /^(#% increased (Armour|Evasion|Energy Shield|Runic Ward)(, | and |\b)|# to (Armour|Evasion Rating|maximum Energy Shield|maximum Runic Ward)$)/;
 const LOCAL_WEAPON = /^(#% increased Physical Damage$|Adds # to # (Physical|Fire|Cold|Lightning|Chaos) Damage$|#% increased Attack Speed$)/;
-
-/** Peso manual de cada atributo na escolha automática. */
-const WEIGHTS = [[/Movement Speed/, 10], [/to Level of all/, 10], [/maximum Life$/, 7], [/to Spirit|increased Spirit/, 8], [/additional (Arrow|Projectile)/, 9], [/Critical (Hit Chance|Damage)/, 7], [/increased (Attack|Cast) Speed/, 7],
-  [/(Spell|Elemental|Physical|Chaos|Fire|Cold|Lightning) Damage/, 6], [/Rarity of Items/, 7], [/maximum (Mana|Energy Shield)/, 5], [/Gain .* Damage as/, 8], [/Leech/, 2.5], [/to (Strength|Dexterity|Intelligence)/, 2], [/per enemy killed/, 1.5], [/Accuracy/, 3], [/Regenerat/, 3], [/(Stun|Ailment) Threshold/, 1.5], [/requirements?$/i, 0.5], [/Light Radius/, 0], [/Thorns/, 1]];
-const weight = ref => { for (const [re, w] of WEIGHTS) if (re.test(ref)) return w; return 3; };
 
 const floor = (v, dp) => (dp ? Math.floor(v * 100) / 100 : Math.floor(v));
 
@@ -47,7 +43,7 @@ function rollFilter(mod, pct) {
  */
 function buildFilters(it, opt = {}) {
   const mode = opt.mode || 'quick';
-  const pct = mode === 'broad' ? (opt.broadPct ?? 25) : (opt.quickPct ?? 10);
+  const pct = mode === 'exact' ? 0 : mode === 'broad' ? (opt.broadPct ?? 25) : (opt.quickPct ?? 10);
   const cat = CATEGORY[it.category] || (/Tablet|Tabuleta/.test(it.itemClass) ? 'map.tablet' : '');
   const m = { mode, lang: it.lang, category: cat, rarity: it.rarity, baseRef: it.baseRef, name: null, useBase: true, stats: [], props: [], misc: {}, listing: opt.listing || 'available', currency: null, tag: null };
   const info = it.info;
@@ -124,7 +120,8 @@ function buildFilters(it, opt = {}) {
     const f = rollFilter(mod, it.rarity === 'unique' ? Math.min(pct, 10) : pct);
     if (covered.has(mod)) f.covered = true;
     if ((weapon && LOCAL_WEAPON.test(mod.ref)) || (armour && LOCAL_DEF.test(mod.ref))) f.covered = true;
-    f.weight = weight(mod.ref);
+    if (p.spirit && mod.ref === '#% increased Spirit') f.covered = true;
+    f.weight = V.interest(mod.ref, it.category);
     m.stats.push(f);
   }
   const mods = m.stats.filter(f => !f.pseudo);
@@ -132,18 +129,13 @@ function buildFilters(it, opt = {}) {
     // versão exata do único: só rolagens variáveis relevantes e mods extras (corrupção, profanado)
     const vary = mods.filter(f => f.roll !== undefined && Math.abs(f.hi - f.lo) / (Math.abs(f.hi) || 1) > 0.08);
     vary.sort((a, b) => b.weight - a.weight);
-    if (mode === 'quick') vary.slice(0, 3).forEach(f => { if (f.roll >= 50) f.on = true; });
+    if (mode === 'quick') vary.slice(0, 3).forEach(f => { if (f.roll >= 50 && f.weight >= 3) f.on = true; });
     mods.forEach(f => { if (f.type === 'enchant' || f.option !== undefined) f.on = true; });
   } else if (it.rarity !== 'normal') {
-    const already = m.stats.filter(f => f.on).length + m.props.filter(f => f.on).length;
-    const cand = mods.filter(f => !f.covered && !['rune', 'implicit'].includes(f.type));
-    const score = f => f.weight * (f.tier ? Math.max(0.3, 1.35 - f.tier * 0.17) : 0.8) * (0.8 + (f.roll ?? 50) / 250);
-    cand.sort((a, b) => score(b) - score(a));
-    const max = cat === 'map.waystone' ? 0 : cat === 'map.tablet' ? 3 : Math.max(1, (mode === 'broad' ? 3 : 5) - already);
-    const thr = cat.startsWith('jewel') || !gear ? 1 : 3.2;
-    cand.slice(0, max).forEach(f => { if (score(f) >= thr) f.on = true; });
-        if (mods.some(f => f.type === 'implicit' && /to Level of all/.test(f.ref))) mods.filter(f => f.type === 'implicit' && /to Level of all/.test(f.ref)).forEach(f => { f.on = true; });
+    if (cat !== 'map.waystone') V.choose(m, it);
   }
+  // igual ao item: todos os modificadores dele, com o valor exato, na mesma base
+  if (mode === 'exact') { m.useBase = !m.misc.mapTier; for (const p of m.props) p.on = false; for (const f of m.stats) f.on = !f.pseudo && !['rune', 'implicit', 'enchant'].includes(f.type); }
   return m;
 }
 

@@ -10,7 +10,7 @@ function toEx(price, rateOf) { if (!price) return null; const r = price.currency
 function similarity(l, model) {
   const on = (model.stats || []).filter(s => s.on && s.value && !s.pseudo && s.option === undefined); const pr = (model.props || []).filter(p => p.on && l.ext?.[p.key]);
   let s = 0, n = 0;
-  for (const f of on) { const m = l.mods.find(x => x.id && f.id.includes(x.id)); if (!m || !m.value) continue; s += ratio(Math.abs(m.value), Math.abs(f.value)); n++; }
+  for (const f of on) { const m = l.mods.find(x => x.id && f.id.includes(x.id)); if (!m || !m.value) continue; const w = f.score ? 0.4 + f.score / 6 : 1; s += w * ratio(Math.abs(m.value), Math.abs(f.value)); n += w; }
   for (const p of pr) { s += ratio(l.ext[p.key], p.value); n++; }
   return n ? s / n : 0.7;
 }
@@ -43,9 +43,9 @@ function features(mods, props, idToStat) {
   for (const k of ['dps', 'pdps', 'edps', 'ar', 'ev', 'es']) if (props?.[k]) f['@' + k] = props[k];
   return f;
 }
-function likeness(a, b) {
+function likeness(a, b, imp) {
   let num = 0, den = 0;
-  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const w = k[0] === '@' ? 2 : 1; den += w; if (a[k] && b[k]) num += w * ratio(a[k], b[k]); }
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const w = k[0] === '@' ? 2 : imp ? imp(k) : 1; den += w; if (a[k] && b[k]) num += w * ratio(a[k], b[k]); }
   return den ? num / den : 0;
 }
 
@@ -53,15 +53,17 @@ class Learner {
   constructor(data) { this.rows = data?.rows || []; this.ids = new Set(this.rows.map(r => r.i)); }
   add(row) { if (this.ids.has(row.i)) { const o = this.rows.find(r => r.i === row.i); o.p = row.p; o.t = row.t; return; } this.rows.push(row); this.ids.add(row.i); if (this.rows.length > 20000) { const d = this.rows.splice(0, 2000); d.forEach(r => this.ids.delete(r.i)); } }
   /** Resposta instantânea, sem consultar o site. null quando não há base suficiente. */
-  predict({ league, key, f, now = Date.now() }) {
+  predict({ league, key, f, imp, now = Date.now() }) {
     const near = [];
-    for (const r of this.rows) { if (r.l !== league || r.k !== key) continue; const age = (now - r.t) / 864e5; if (age > 14) continue; const s = likeness(f, r.f); if (s >= 0.45) near.push([r.p, s ** 3 * 0.5 ** (age / 3), s]); }
+    for (const r of this.rows) { if (r.l !== league || r.k !== key) continue; const age = (now - r.t) / 864e5; if (age > 14) continue; const s = likeness(f, r.f, imp); if (s >= 0.45) near.push([r.p, s ** 3 * 0.5 ** (age / 3), s]); }
     if (near.length < 6) return null;
     near.sort((a, b) => b[1] - a[1]); const top = near.slice(0, 15);
     const sorted = top.map(x => x[0]).sort((a, b) => a - b);
     const best = top.reduce((a, x) => a + x[2], 0) / top.length;
     return { low: sorted[Math.floor(sorted.length * 0.2)], mid: weightedMedian(top.map(x => [x[0], x[1]])), high: sorted[Math.floor(sorted.length * 0.75)], n: top.length, score: Math.round(best * 80), level: best > 0.75 && top.length >= 10 ? 'medium' : 'low', source: 'modelo local' };
   }
+  /** Anúncios vistos deste tipo de item, ainda recentes. */
+  of(league, key, now = Date.now()) { return this.rows.filter(r => r.l === league && r.k === key && r.p > 0 && now - r.t < 14 * 864e5); }
   dump() { return { rows: this.rows }; }
 }
 module.exports = { estimate, similarity, toEx, features, likeness, Learner };
