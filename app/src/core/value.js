@@ -26,7 +26,7 @@ const SLOT = {
   Quiver: [[/Damage with Bow Skills/, 7], [/Attack Speed/, 8], [/^Adds # to #/, 5.5], [/Projectile Speed|Pierce/, 3]],
   Wand: [[/Cast Speed$/, 7.5], [/Critical Hit Chance for Spells/, 7]], Staff: [[/Cast Speed$/, 7.5], [/Critical Hit Chance for Spells/, 7]], Focus: [[/Cast Speed$/, 7.5], [/Critical Hit Chance for Spells/, 7]],
   Sceptre: [[/Allies in your Presence deal/, 6.5], [/Allies in your Presence have #% increased (Attack|Cast) Speed/, 6.5]],
-  TowerAugment: [[/Quantity/, 9], [/Rarity of Items/, 8], [/Rare Monsters/, 8], [/Pack Size/, 7.5], [/Unique Boss|additional/, 7], [/Splinters|Tribute|Experience|Runic/, 6.5], [/Magic Monsters|Gold/, 4], [/./, 5]],
+  TowerAugment: [[/additional random Modifier/, 10], [/four additional Abysses|three additional/, 9.5], [/Verisium Remnant/, 9], [/Effectiveness/, 8.5], [/Quantity|Rarity of Items/, 8], [/Rare Monsters/, 7.5], [/Monster Rarity|additional (Breach|Abysses)/, 7], [/Unique Boss/, 6], [/Splinters|Tribute|Experience|Runic|Pack Size/, 6], [/Gold/, 4], [/Shrine|Essence|Strongbox|Rogue Exile|Azmeri|Summoning Circle|Rare Chest|Magic Monsters/, 2.5], [/./, 4.5]],
 };
 const interest = (ref, cls) => { for (const [re, w] of SLOT[cls] || []) if (re.test(ref)) return w; if (MELEE.test(cls) || cls === 'Bow' || cls === 'Crossbow') { if (/^(#% increased Critical Hit Chance|#% to Critical (Hit Chance|Damage Bonus))/.test(ref)) return 6; if (/^#% increased Elemental Damage with Attacks/.test(ref)) return 7; } for (const [re, w] of COMMON) if (re.test(ref)) return w; return 3.5; };
 
@@ -50,6 +50,7 @@ const LEVELS = [[5, 'key'], [3, 'good'], [0, 'low']], levelOf = s => LEVELS.find
 /** Aproveitamento da rolagem, 0 a 1. */
 function quality(f, cls) {
   const v = Math.abs(f.value ?? 0), t = f.pseudo ? 0 : top(cls)[f.ref]; if (f.ref === '#% total Elemental Resistance') return Math.min(1, v / 100); if (f.ref === '+# total maximum Life') return Math.min(1, v / ((top(cls)['# to maximum Life'] || 150) * 0.95)); if (f.ref === '#% total to Chaos Resistance') return Math.min(1, v / 27); if (f.ref === '+# total to Attributes') return Math.min(1, v / 90);
+  if (/additional random Modifier/.test(f.ref)) return Math.min(1, v / 2); if (cls === 'TowerAugment') return 0.7 + (f.roll ?? 60) * 0.003; // tablets quase só têm um tier: o que muda é a rolagem
   if (t && v) return Math.min(1, v / t); if (f.tier) return Math.max(0.2, 1.15 - f.tier * 0.15); return f.roll !== undefined ? 0.5 + f.roll / 200 : 0.7;
 }
 /**
