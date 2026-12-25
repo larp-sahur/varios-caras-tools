@@ -30,7 +30,7 @@ Onde fica cada coisa: `src/core` tem a lógica (sem Electron, testável), `src/m
 
 ## Atualizações
 
-O app instalado procura versões novas ao abrir e a cada 4 horas, e pergunta se você quer atualizar. Só baixa e instala depois que você aceita.
+O app instalado procura versões novas ao abrir e a cada 4 horas, e pergunta se você quer atualizar. Só baixa e instala depois que você aceita. A pergunta mostra o que mudou, e a lista completa fica em Ajustes. Ao lançar uma versão, escreva as mudanças no topo de `src/data/changelog.json` (inglês e português): o mesmo texto vai para a release no GitHub.
 
 Para lançar: aumente `version` no `package.json` e envie para a branch `main`. O GitHub Actions testa, monta o instalador e publica a versão. Os instaladores precisam estar num repositório público (`build.publish` no `package.json`).
 

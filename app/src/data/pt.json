@@ -1589,5 +1589,11 @@
  "Socketed": "Encaixado",
  "Paste build": "Colar build",
  "Come back and press “Paste build”. If you then copy the account name and press it again, the build gets that name.": "Volte e aperte “Colar build”. Se depois copiar o nome da conta e apertar de novo, a build ganha esse nome.",
- "Repeat with as many as you like. Ten or more give a good picture.": "Repita com quantas quiser. Dez ou mais já dão uma boa ideia."
+ "Repeat with as many as you like. Ten or more give a good picture.": "Repita com quantas quiser. Dez ou mais já dão uma boa ideia.",
+ "Changelog": "Novidades",
+ "Version {0}": "Versão {0}",
+ "See what changed": "Ver o que mudou",
+ "Hide changes": "Esconder mudanças",
+ "Earlier versions": "Versões anteriores",
+ "The app was updated to version {0}.": "O app foi atualizado para a versão {0}."
 }
