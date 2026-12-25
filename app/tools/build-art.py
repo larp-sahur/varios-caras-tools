@@ -24,6 +24,7 @@ for i in items:
     elif dds or (i['s'] == 'G' and skill.get(plain)): far[k] = remote(dds or skill[plain])
     else: miss.append(k)
 # únicos que os dados trazem com a imagem da base
+far.update({"U|Gatecrasher": "@Art/2DItems/Weapons/TwoHandWeapons/Crossbows/Uniques/ImpactCrossbow.webp", "U|Goldshaper": "@Art/2DItems/Weapons/OneHandWeapons/OneHandMaces/Uniques/Goldshaper.webp", "U|Zalatl's Ire": "@Art/2DItems/Offhand/Talismans/Uniques/VaalWolfTalisman.webp"})
 for n in ('CallOfTheBrotherhood', 'WhisperOfTheBrotherhood'): far['U|' + re.sub(r'(?<!^)([A-Z])', r' \1', n).replace('Of The', 'of the')] = f'@Art/2DItems/Rings/Uniques/{n}.webp'
 # habilidades que não são gemas do inventário (de itens, da ascendência): ícone da habilidade
 names = {i['n'] for i in items if i['s'] == 'G'}

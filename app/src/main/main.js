@@ -36,7 +36,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 
 const DEFAULTS = {
   language: 'en', autoUpdate: true, seenVersion: '', uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
-  league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualCols: 12, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
+  league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualSpot: null, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
 const news = require('../core/changelog');
@@ -189,11 +189,11 @@ let scanBusy = false, scanSince = 0;
 const gameDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 let lastRead = null, regionImg = null;
 async function scan(kind) {
-  if (scanBusy) return; const again = lastRead?.kind === kind && scanWin.isVisible() && Date.now() - lastRead.at < 2 * 60e3 ? lastRead : null; lastRead = null; const region = S.regions[kind]; if (!region) return pickRegion(kind);
+  if (scanBusy) return; const again = lastRead?.kind === kind && scanWin.isVisible() && Date.now() - lastRead.at < 2 * 60e3 ? lastRead : null; lastRead = null; const region = S.regions[kind]; if (!region && kind !== 'ritual') return pickRegion(kind);
   scanBusy = true; const d = gameDisplay();
   try {
     hidePopup(); if (!again && scanWin.isVisible()) { scanWin.hide(); await new Promise(r => setTimeout(r, 60)); }
-    diag('leitura', kind); if (kind === 'ritual') { if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } const full = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); await readRitual(full, region); return; }
+    diag('leitura', kind); if (kind === 'ritual') { if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } const full = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); await readRitual(full); return; }
     const img = again ? null : await Scan.capture(d, region); showScan(d, { kind, region, busy: true, labels: [] });
     let gone = false; const { labels, title } = await readArea(kind, img, region, again, labels => { if (!scanWin.isVisible()) { gone = true; return false; } send(scanWin, 'scan', { kind, region, busy: true, labels, rates: exchange.rates() }); return true; });
     if (gone || !scanWin.isVisible()) { lastRead = null; return; } // fechou a leitura: não reabre nem busca mais
@@ -204,8 +204,8 @@ async function scan(kind) {
 const decodeWebp = async b => { const u = await homeWin.webContents.executeJavaScript(`new Promise((ok, no) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); ok(c.toDataURL('image/png')); }; i.onerror = () => no(new Error('webp')); i.src = 'data:image/webp;base64,${b.toString('base64')}'; })`); return Buffer.from(u.split(',')[1], 'base64'); };
 const makeArt = () => Scan.makeArt(path.join(store.dir, 'icones'), decodeWebp, httpFetch);
 /** Ritual: nada por cima do jogo. Captura, abre a aba Ritual e já consulta os itens que só têm preço no site. */
-async function readRitual(img, region) {
-  showHome('ritual'); send(homeWin, 'ritual', { busy: true }); try { const v = await ritual.ritual(img, region, S.ritualCols); send(homeWin, 'ritual', v); ritual.market(true, 'missing'); send(homeWin, 'ritualRows', ritual.view()); return v; } catch (e) { diag('ritual', e.stack || e); send(homeWin, 'ritual', { error: e.message }); return null; }
+async function readRitual(img, loose) {
+  showHome('ritual'); send(homeWin, 'ritual', { busy: true }); try { const v = await ritual.ritual(img, { spot: S.ritualSpot, loose }); if (!loose) { S.ritualSpot = ritual.spot; saveSettings(); } send(homeWin, 'ritual', v); ritual.market(true, 'missing'); send(homeWin, 'ritualRows', ritual.view()); return v; } catch (e) { diag('ritual', e.stack || e); send(homeWin, 'ritual', { error: e.message }); return null; }
 }
 /** Lê uma área e devolve as etiquetas. `img`: a área recortada. */
 async function readArea(kind, img, region, again, step) {
@@ -353,11 +353,11 @@ function ipc() {
   h('tradeUse', () => trade.usage()); h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
   h('scan', kind => { if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.')); homeWin.hide(); setTimeout(() => scan(kind), 700); return true; });
   // marcação em cima de um print da tela inteira
-  h('regionShot', async data => { let img; if (data) img = nativeImage.createFromBuffer(Buffer.from(data)); else { const r = await dialog.showOpenDialog(homeWin, { filters: [{ name: 'PNG, JPG', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'] }); if (!r.filePaths[0]) return null; img = nativeImage.createFromPath(r.filePaths[0]); }
-    if (img.isEmpty()) throw new Error(tr("Couldn't open that image. Use PNG or JPG.")); regionImg = img; const { width: w, height: hh } = img.getSize(), ds = screen.getAllDisplays().map(d => [Math.round(d.size.width * d.scaleFactor), Math.round(d.size.height * d.scaleFactor)]); const fits = ds.some(([a, b]) => Math.abs(w / hh / (a / b) - 1) < 0.012), small = w > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; return { url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), w, h: hh, fits, screen: ds[0].join('×') }; });
+  const pickImage = async data => { let img; if (data) img = nativeImage.createFromBuffer(Buffer.from(data)); else { const r = await dialog.showOpenDialog(homeWin, { filters: [{ name: 'PNG, JPG', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'] }); if (!r.filePaths[0]) return null; img = nativeImage.createFromPath(r.filePaths[0]); } if (img.isEmpty()) throw new Error(tr("Couldn't open that image. Use PNG or JPG.")); return img; };
+  h('regionShot', async data => { const img = await pickImage(data); if (!img) return null; regionImg = img; const { width: w, height: hh } = img.getSize(), ds = screen.getAllDisplays().map(d => [Math.round(d.size.width * d.scaleFactor), Math.round(d.size.height * d.scaleFactor)]); const fits = ds.some(([a, b]) => Math.abs(w / hh / (a / b) - 1) < 0.012), small = w > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; return { url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), w, h: hh, fits, screen: ds[0].join('×') }; });
   h('regionTest', async (kind, r) => { if (!regionImg || !['expedition', 'well'].includes(kind)) throw new Error(tr('Open a screenshot first.')); const { width: w, height: hh } = regionImg.getSize(), out = await readArea(kind, regionImg.crop({ x: Math.round(r.x * w), y: Math.round(r.y * hh), width: Math.max(8, Math.round(r.w * w)), height: Math.max(8, Math.round(r.h * hh)) }), r, null); lastRead = null; if (kind === 'well' && out.labels.length) out.title = ''; return { ...out, rates: exchange.rates() }; });
   // aba Ritual
-  h('ritual', () => ritual.shot()); h('ritualFrom', async r => { if (!regionImg) throw new Error(tr('Open a screenshot first.')); return !!(await readRitual(regionImg, r)); }); h('ritualSet', (id, p) => ritual.set(id, p)); h('ritualAdd', (id, k) => ritual.add(id, k)); h('ritualMarket', (on, only) => ritual.market(on, only));
+  h('ritual', () => ritual.shot()); h('ritualFrom', async data => { const img = await pickImage(data); return !!img && !!(await readRitual(img, true)); }); h('ritualSet', (id, p) => ritual.set(id, p)); h('ritualAdd', (id, k) => ritual.add(id, k)); h('ritualMarket', (on, only) => ritual.market(on, only));
   h('regionSet', (kind, r) => { const n = { ...S.regions }; if (r) n[kind] = { x: +r.x, y: +r.y, w: +r.w, h: +r.h }; else delete n[kind]; S.regions = n; saveSettings(); all('settings', S); return true; });
   h('pickRegion', kind => { homeWin.hide(); pickRegion(kind); return true; });
   h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } if (focusGame()) { if (r) setTimeout(() => scan(kind), 700); } else showHome(); return true; });
@@ -387,7 +387,7 @@ app.whenReady().then(async () => {
   building = new Building({ inflate: unzip, read: () => store.read('builds', []), write: l => store.later('builds', () => l, 800), diag, tr, icon: gemIcon, lua: process.env.VC_LUA });
   stash = new Stash({ art: makeArt, sales, rateOf, dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
   setTimeout(() => { if (Scan.iconState(path.join(store.dir, 'icones')).have) makeArt().catch(e => diag('artes', e.message)); }, 10e3);
-  ritual = new Stash({ art: makeArt, sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
+  ritual = new Stash({ art: makeArt, sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: 12, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
   profit = new Profit({ inflate: unzip, settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
   worth = new (require('./worth').Worth)({ settings: () => S, char: id => chars.one(id), read: k => store.read(k), write: (k, d) => store.later(k, () => d), exchange, trade, rateOf, diag, weapon, update: d => send(homeWin, 'worth', d) });
   boots = new Boots({ settings: () => S, builds: () => profit.stored(), read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'boots', d) });

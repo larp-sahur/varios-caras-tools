@@ -1,7 +1,7 @@
 'use strict';
 // Reconhece itens num print do inventário ou do stash: acha a grade, separa as células ocupadas e
 // compara cada região com a arte dos itens desenhada sobre o fundo azul que o jogo usa.
-const BG = { blue: [2, 2, 43], red: [62, 2, 2], dark: [14, 13, 12] };
+const BG = { blue: [2, 2, 43], green: [3, 43, 3], red: [62, 2, 2], dark: [14, 13, 12] };
 const CELL = 52.667 / 1080, HEIGHTS = [720, 768, 800, 864, 900, 1024, 1050, 1080, 1200, 1440, 1600, 1800, 2160];
 const K = 16; // amostras por célula
 
@@ -56,9 +56,9 @@ function lines(data, W, H, vertical, a0, a1) {
   return out;
 }
 /** Pente de linhas igualmente espaçadas: todas precisam existir, e não pode haver outra logo fora. */
-function comb(L, cell, count) {
+function comb(L, cell, count, by) {
   let best = { s: -1e9, o: 0 }; const span = cell * count, at = p => { const i = Math.round(p); return Math.max(L[i - 1] || 0, L[i] || 0, L[i + 1] || 0); };
-  for (let o = 2; o + span < L.length - 1; o += 0.5) { let s = 0, lo = 1e9; for (let k = 1; k < count; k++) { const v = Math.min(at(o + k * cell), 5); s += v; lo = Math.min(lo, v); } s /= count - 1; const end = Math.max(0, Math.min(at(o), at(o + span), 5)); const out = Math.max(at(o - cell), at(o + span + cell)); s += Math.min(lo, 4) * 0.8 + end * 0.8 - Math.min(out, 5) * 0.5; if (s > best.s) best = { s, o }; }
+  for (let o = 2; o + span < L.length - 1; o += 0.5) { let s = 0, lo = 1e9; for (let k = 1; k < count; k++) { const v = Math.min(at(o + k * cell), 5); s += v; lo = Math.min(lo, v); } s /= count - 1; const end = Math.max(0, Math.min(at(o), at(o + span), 5)); const out = Math.max(at(o - cell), at(o + span + cell)); s += Math.min(lo, 4) * 0.8 + end * 0.8 - Math.min(out, 5) * 0.5; if (s > best.s) best = { s, o }; if (by) { const q = Math.floor((o % cell) / cell * 12); if (!by[q] || s > by[q].s) by[q] = { s, o }; } }
   return best;
 }
 /** Procura uma grade cols×rows. `cell` conhecido (tela cheia) acelera e dá mais certeza. */
@@ -74,50 +74,96 @@ function findGrid(data, W, H, cols, rows, cell) {
   const score = Math.min(best.s, by.s); return { x: best.x, y: by.y, w: best.c * cols, h: by.c * rows, cols, rows, score, cell: best.c, sure: score > 5 };
 }
 
+/**
+ * Acha uma grade em qualquer lugar da tela inteira, sem marcação: o jogo desenha a casa sempre do mesmo tamanho para cada altura de tela.
+ * Faixas da altura da janela procuram as linhas em pé; para as melhores, as linhas deitadas dizem onde ela começa.
+ */
+function locate(data, W, H, cols, rows, cell = H * CELL) {
+  const st = Math.max(2, Math.round(cell / 26)), off = Math.max(2, Math.round(cell * 0.057)), at = (x, y) => { const k = (y * W + x) * 4; return data[k] + data[k + 1]; }, clip = d => (d > 0 ? Math.min(d, 30) : Math.max(d, -10) * 0.5);
+  const bh = cell / 2, nb = Math.floor(H / bh), V = []; for (let b = 0; b < nb; b++) { const o = new Float32Array(W), y0 = Math.floor(b * bh), y1 = Math.floor((b + 1) * bh); let c = 0; for (let y = y0; y < y1; y += st, c++) for (let x = off; x < W - off; x++) o[x] += clip(at(x, y) - Math.max(at(x - off, y), at(x + off, y))); for (let x = 0; x < W; x++) o[x] /= c; V.push(o); }
+  const need = Math.round(rows * 2) - 1, cand = []; for (let b = 0; b + need <= nb; b++) { const L = new Float32Array(W); for (let k = 0; k < need; k++) for (let x = 0; x < W; x++) L[x] += V[b + k][x] / need; const by = []; comb(L, cell, cols, by); by.sort((x, y) => y.s - x.s); for (const r of by.slice(0, 3)) cand.push({ s: r.s, x: r.o, b }); }
+  cand.sort((a, b) => b.s - a.s); let best = null; const seen = [], all = [], mod = v => ((v % cell) + cell) % cell;
+  for (const c of cand) {
+    if (seen.length >= 6) break; best = null; const ph = mod(c.x); if (seen.some(x => Math.min(mod(x - ph), mod(ph - x)) < cell * 0.12)) continue; seen.push(ph);
+    const gx = { o: c.x, c: cell }, gy = { ...comb(lines(data, W, H, false, Math.max(0, Math.floor(c.x)), Math.min(W, Math.ceil(c.x + cell * cols))), cell, rows), c: cell };
+    // as linhas já dizem o encaixe; falta saber quais casas são da janela: as que têm borda ou o fundo colorido de um item
+    const cw = gx.c, ch = gy.c, ox = gx.o - Math.floor(gx.o / cw) * cw, oy = gy.o - Math.floor(gy.o / ch) * ch, NX = Math.floor((W - ox) / cw), NY = Math.floor((H - oy) / ch); if (NX < cols || NY < rows) continue;
+    const edge = (x, y, vert) => { const len = vert ? ch : cw; let n = 0; for (let part = 0; part < 6; part++) { let top = 0; for (const e of [-1, 0, 1]) { let t = 0, k = 0; for (let q = 0.1 + part * 0.13; q < 0.23 + part * 0.13; q += 0.032, k++) { const px = Math.round(vert ? x + e : x + q * len), py = Math.round(vert ? y + q * len : y + e); if (px < off || py < off || px >= W - off || py >= H - off) continue; const v = at(px, py), a = vert ? at(px - off, py) : at(px, py - off), b = vert ? at(px + off, py) : at(px, py + off); t += Math.min(60, v - (a + b) / 2); } top = Math.max(top, t / k); } if (top > 7) n++; } return n / 6; };
+    const P = Array.from({ length: NY }, () => new Float32Array(NX)), C = Array.from({ length: NY }, () => new Uint8Array(NX)), Ev = Array.from({ length: NY }, (_, r) => Float32Array.from({ length: NX + 1 }, (_, q) => edge(ox + q * cw, oy + r * ch, true))), Eh = Array.from({ length: NY + 1 }, (_, r) => Float32Array.from({ length: NX }, (_, q) => edge(ox + q * cw, oy + r * ch, false)));
+    for (let r = 0; r < NY; r++) for (let q = 0; q < NX; q++) { let blue = 0; for (let a = 1; a < 10; a++) for (let b = 1; b < 10; b++) { const k = (Math.floor(oy + (r + a / 10) * ch) * W + Math.floor(ox + (q + b / 10) * cw)) * 4, R = data[k], G = data[k + 1], B = data[k + 2]; if ((B > R * 2 + 12 && B > G * 2 + 12 && B < 75) || (G > R * 3 + 10 && G > B * 3 + 10 && G < 75)) blue++; } const e = [Ev[r][q], Ev[r][q + 1], Eh[r][q], Eh[r + 1][q]].sort((x, y) => x - y); C[r][q] = blue > 12 ? 1 : 0; P[r][q] = blue > 12 ? 1 : Math.min(1, (e[1] + e[2] + e[3]) / 2.4); }
+    const sum = (q, r, w, h) => { let t = 0; for (let b = r; b < r + h; b++) for (let a = q; a < q + w; a++) if (a >= 0 && b >= 0 && a < NX && b < NY) t += P[b][a]; return t; };
+    for (let r = 0; r + rows <= NY; r++) for (let q = 0; q + cols <= NX; q++) {
+      const ins = sum(q, r, cols, rows), ring = sum(q - 1, r - 1, cols + 2, rows + 2) - ins, // o jogo sempre enche a janela a partir do canto de cima, à esquerda: ali há um item, e fora dali não
+        first = C[r][q] && !(q && C[r][q - 1]) && !(r && C[r - 1][q]) ? 0.25 : 0, v = ins / (cols * rows) - ring / (2 * (cols + rows)) * 0.5 + first; if (!best || v > best.score) best = { x: ox + q * cw, y: oy + r * ch, w: cw * cols, h: ch * rows, cols, rows, score: v, full: ins / (cols * rows), cell, edge }; }
+    if (best) all.push(best);
+  }
+  // acerto fino: o deslocamento em que mais bordas caem em cima de uma linha
+  const tune = ({ edge, ...b }) => { const cw = b.w / cols, ch = b.h / rows, R = Math.ceil(cell * 0.18), at0 = [0, 0]; for (const ax of [0, 1]) { let top = -1; const l = []; for (let d = -R; d <= R; d++) { const [dx, dy] = ax ? [at0[0], d] : [d, 0]; let t = 0; for (let r = 0; r < rows; r++) for (let q = 0; q <= cols; q++) t += edge(b.x + dx + q * cw, b.y + dy + r * ch, true); for (let r = 0; r <= rows; r++) for (let q = 0; q < cols; q++) t += edge(b.x + dx + q * cw, b.y + dy + r * ch, false); if (t > top + 0.01) { top = t; l.length = 0; } if (t > top - 0.01) l.push(d); } at0[ax] = l.reduce((p, q) => p + q, 0) / l.length; } return { ...b, x: b.x + at0[0], y: b.y + at0[1] }; };
+  // entre as melhores, decide quem tem itens emoldurados no lugar certo: outra grade da tela não tem
+  const pic = all.length ? new Pic(data, W, H) : null; best = null; for (const b of all.sort((x, y) => y.score - x.score).slice(0, 4)) { let g = tune(b), f = frames(pic, g, occupied(pic, g)); if (f.length + f.taken.length < 2) { const { x, y, w, h } = align(pic, g); g = { ...g, x, y, w, h }; f = frames(pic, g, occupied(pic, g)); } const n = [...f, ...f.taken].reduce((a, x) => a + x.w * x.h, 0); g.items = n; g.score += Math.min(1, n / 8); if (!best || g.score > best.score) best = g; }
+  return best;
+}
+
 // ---------- leitura
 function occupied(pic, g) {
   const cw = g.w / g.cols, ch = g.h / g.rows, out = [];
   for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
-    const x = g.x + c * cw, y = g.y + r * ch; const s = pic.sample(x + cw * 0.08, y + ch * 0.08, cw * 0.84, ch * 0.84, 7, 7); let blue = 0, red = 0, m = 0, q = 0;
-    for (let k = 0; k < 49; k++) { const R = s[k * 3], G = s[k * 3 + 1], B = s[k * 3 + 2], l = (R + G + B) / 3; if (B > R + 14 && B > G + 14 && l < 60) blue++; if (R > G + 18 && R > B + 18 && l < 60) red++; m += l; q += l * l; }
-    m /= 49; const sd = Math.sqrt(Math.max(0, q / 49 - m * m)); out.push({ c, r, bg: blue >= 7 ? 'blue' : red >= 9 ? 'red' : 'dark', busy: blue >= 7 || red >= 9 || sd > 16 || m > 55 });
+    const x = g.x + c * cw, y = g.y + r * ch; const s = pic.sample(x + cw * 0.08, y + ch * 0.08, cw * 0.84, ch * 0.84, 7, 7); let blue = 0, red = 0, green = 0, m = 0, q = 0;
+    for (let k = 0; k < 49; k++) { const R = s[k * 3], G = s[k * 3 + 1], B = s[k * 3 + 2], l = (R + G + B) / 3; if (B > R + 14 && B > G + 14 && l < 60) blue++; if (R > G * 3 + 10 && R > B * 3 + 10 && l < 60) red++; if (G > R * 3 + 8 && G > B * 3 + 8 && l < 60) green++; m += l; q += l * l; }
+    m /= 49; const sd = Math.sqrt(Math.max(0, q / 49 - m * m)); out.push({ c, r, bg: blue >= 7 ? 'blue' : green >= 7 ? 'green' : red >= 9 ? 'red' : 'dark', busy: blue >= 7 || green >= 7 || red >= 9 || sd > 16 || m > 55 });
   }
   return out;
 }
 // ---------- molduras da janela do Ritual
 const SIZES = [[1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [1, 4], [2, 3], [2, 4]];
+// Desenho dos dois enfeites (12×12 no terço do canto), tirado de capturas reais. Vale em laranja, em cinza e por baixo de uma dica.
+const ORN = [
+  [193,181,159,149,142,100,77,65,30,39,36,33,210,220,203,165,171,156,56,38,18,-10,20,-2,178,154,119,129,110,135,77,17,-73,-83,-86,-71,160,89,55,50,127,86,-5,59,-81,-90,-90,-88,118,112,84,19,42,77,36,12,-87,-91,-89,-89,70,31,77,53,15,48,23,19,-91,-92,-91,-85,35,16,-19,32,65,43,-9,10,-89,-87,-77,-55,-23,-27,-45,-37,-36,-25,-20,-31,-75,-55,-58,-64,-20,1,-79,-75,-74,-73,-76,-75,-66,-63,-68,-69,-13,-25,-84,-80,-77,-83,-81,-71,-64,-62,-71,-69,-17,-42,-87,-76,-75,-79,-66,-59,-61,-54,-52,-49,10,-35,-86,-78,-66,-49,-46,-59,-49,-51,-47,-27],
+  [-39,-58,-67,-74,-108,-108,-115,-116,-19,62,164,36,-63,-49,-77,-83,-113,-106,-113,-116,-43,34,157,35,-46,-63,-93,-80,-90,-95,-121,-115,-23,21,111,37,-47,-86,-98,-44,-26,-4,-36,-80,-8,64,131,28,-104,-103,-98,-21,38,105,126,124,33,94,168,38,-108,-109,-96,-22,23,162,176,202,159,151,116,54,-115,-118,-116,-43,-35,174,119,69,151,165,84,50,-121,-117,-116,-74,-59,151,49,58,36,107,114,48,-107,-95,-101,-61,-77,66,79,31,-37,51,45,35,-30,-29,-19,-26,-44,30,77,62,3,17,14,26,36,52,60,48,48,22,10,78,34,19,16,22,-15,-9,-9,-13,-32,-36,-35,-22,4,-4,-2,-10]];
+/** O quanto o canto se parece com o enfeite, de -1 a 1. `near`: tolera a grade um pouco fora do lugar. */
+function orn(pic, g, c, r, end, near) {
+  const w = g.w / g.cols, h = g.h / g.rows, t = ORN[end], o = end ? 0.68 : 0; let top = -1;
+  for (const [dx, dy] of near ? [[0, 0], [-0.03, 0], [0.03, 0], [0, -0.03], [0, 0.03], [-0.03, -0.03], [0.03, 0.03], [-0.03, 0.03], [0.03, -0.03]] : [[0, 0]]) { const s = pic.sample(g.x + (c + o + dx) * w, g.y + (r + o + dy) * h, w * 0.32, h * 0.32, 12, 12); let m = 0, q = 0, d = 0; for (let k = 0; k < 144; k++) m += Math.max(s[k * 3], s[k * 3 + 1]) / 144; for (let k = 0; k < 144; k++) { const v = Math.max(s[k * 3], s[k * 3 + 1]) - m; q += v * v; d += v * t[k]; } if (q > 144) top = Math.max(top, d / 1000 / Math.sqrt(q)); }
+  return top;
+}
 /**
  * Todo equipamento tem um enfeite laranja no canto de cima e outro no de baixo; item adiado tem moldura dourada.
  * Isso diz onde cada item começa e termina, sem depender da arte: um item grande nunca vira vários pequenos.
  */
-function frames(pic, g, cells) {
-  const cw = g.w / g.cols, ch = g.h / g.rows, N = g.cols, box = (c, r, x0, y0, x1, y1) => [0, 1, 2].map(z => pic.mean(z, g.x + (c + x0) * cw, g.y + (r + y0) * ch, g.x + (c + x1) * cw, g.y + (r + y1) * ch)), orange = (p, k) => p[0] > 48 && p[1] > 18 && p[0] > p[1] * k && p[0] > p[2] * 2.6 && p[1] > p[2] * 0.95, gold = p => p[0] > 95 && p[1] > p[0] * 0.58 && p[2] < p[0] * 0.62, grey = (p, min) => p[0] > min && Math.abs(p[0] - p[1]) < 7 && p[2] - p[0] < 16 && p[0] - p[2] < 5;
+function frames(pic, g, cells, fine) {
+  const cw = g.w / g.cols, ch = g.h / g.rows, N = g.cols, box = (c, r, x0, y0, x1, y1) => [0, 1, 2].map(z => pic.mean(z, g.x + (c + x0) * cw, g.y + (r + y0) * ch, g.x + (c + x1) * cw, g.y + (r + y1) * ch)), orange = (p, k) => p[0] > 48 && p[1] > 18 && p[0] > p[1] * k && p[0] > p[2] * 2.6 && p[1] > p[2] * 0.95, gold = p => p[0] > 95 && p[1] > p[0] * 0.58 && p[2] < p[0] * 0.62;
   const near = (f, ...v) => { let b = null; for (const d of [-0.06, -0.03, 0, 0.03, 0.06]) { const q = f(d); if (gold(q)) b = q; } return b; };
-  const info = cells.map(({ c, r }) => { const g1 = box(c, r, 0.03, 0.03, 0.2, 0.1), g2 = box(c, r, 0.03, 0.03, 0.1, 0.2), g3 = box(c, r, 0.8, 0.9, 0.97, 0.97), g4 = box(c, r, 0.9, 0.8, 0.97, 0.97); return { gT: grey(g1, 26) && grey(g2, 26), gB: grey(g3, 13) && grey(g4, 13), T: orange(box(c, r, 0.03, 0.03, 0.2, 0.1), 1.45) && orange(box(c, r, 0.03, 0.03, 0.1, 0.2), 1.65), B: orange(box(c, r, 0.8, 0.9, 0.97, 0.97), 1.65) && orange(box(c, r, 0.9, 0.8, 0.97, 0.97), 1.3), t: !!near(d => box(c, r, 0.3, 0.02 + d, 0.7, 0.05 + d)), l: !!near(d => box(c, r, 0.02 + d, 0.3, 0.05 + d, 0.7)), b: !!near(d => box(c, r, 0.2, 0.95 + d, 0.6, 0.98 + d)), r: !!near(d => box(c, r, 0.95 + d, 0.2, 0.98 + d, 0.6)) }; });
+  const info = cells.map(({ c, r }) => { const z = cells[r * N + c], grey = z.busy && colorless(pic, g, c, r); return { grey, veil: !z.busy, gT: grey && orn(pic, g, c, r, 0, fine) > 0.58, gB: grey && orn(pic, g, c, r, 1, fine) > 0.56, T: orange(box(c, r, 0.03, 0.03, 0.2, 0.1), 1.45) && orange(box(c, r, 0.03, 0.03, 0.1, 0.2), 1.65), B: orange(box(c, r, 0.8, 0.9, 0.97, 0.97), 1.65) && orange(box(c, r, 0.9, 0.8, 0.97, 0.97), 1.3), t: !!near(d => box(c, r, 0.3, 0.02 + d, 0.7, 0.05 + d)), l: !!near(d => box(c, r, 0.02 + d, 0.3, 0.05 + d, 0.7)), b: !!near(d => box(c, r, 0.2, 0.95 + d, 0.6, 0.98 + d)), r: !!near(d => box(c, r, 0.95 + d, 0.2, 0.98 + d, 0.6)) }; });
   /** Alguma das outras casas tem número de pilha: é uma moeda ao lado, não parte do item. */
   const extra = (c, r, w, h) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if ((i || j) && counted(pic, g, c + i, r + j)) return true; return false; };
   const at = (c, r) => (c < N && r < g.rows ? info[r * N + c] : null), out = [], used = new Set(), take = (c, r, w, h, gd) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) used.add((r + j) * N + c + i); out.push({ c, r, w, h, gold: gd }); };
   for (let r = 0; r < g.rows; r++) for (let c = 0; c < N; c++) { const a = at(c, r); if (used.has(r * N + c) || !a.t || !a.l) continue; for (const [w, h] of SIZES) { if (c + w > N || r + h > g.rows) continue; let ok = true; for (let i = 0; i < w && ok; i++) ok = at(c + i, r).t && at(c + i, r + h - 1).b; for (let j = 0; j < h && ok; j++) ok = at(c, r + j).l && at(c + w - 1, r + j).r; if (ok) { take(c, r, w, h, true); break; } } }
+  // uma dica do jogo por cima escurece o canto, mas o desenho ainda dá para ver
+  if (fine) for (const { c, r, busy } of cells) if (!busy) { const a = at(c, r); a.oB = orn(pic, g, c, r, 1, true); a.vB = a.oB > 0.57; a.vT = orn(pic, g, c, r, 0, true) > 0.7; }
   const own = (c, r) => cells[r * N + c], fits = (c, r, w, h, end) => { if (c + w > N || r + h > g.rows || !at(c + w - 1, r + h - 1)[end]) return false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = (r + j) * N + c + i, z = at(c + i, r + j); if (used.has(q) || !own(c + i, r + j).busy || ((i || j) && (z.T || (z.gT && z.grey)))) return false; } return true; };
   // item já levado: a janela o deixa em tons de cinza, com o enfeite cinza. Não entra na conta
-  out.taken = []; for (let r = 0; r < g.rows; r++) for (let c = 0; c < N; c++) { const a = at(c, r); a.grey = own(c, r).busy && colorless(pic, g, c, r); }
+  out.taken = [];
   for (let r = 0; r < g.rows; r++) for (let c = 0; c < N; c++) { const a = at(c, r); if (used.has(r * N + c) || !a.gT || !a.grey) continue; for (const [w, h] of [...SIZES].reverse()) { if (!fits(c, r, w, h, 'gB')) continue; let all = true; for (let j = 0; j < h && all; j++) for (let i = 0; i < w && all; i++) all = at(c + i, r + j).grey; if (!all) continue; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) used.add((r + j) * N + c + i); out.taken.push({ c, r, w, h }); break; } }
   // a cor do próprio item pode imitar o enfeite de baixo: primeiro os que só têm um tamanho possível, depois o maior que explica as casas em volta
   let left = []; for (let r = 0; r < g.rows; r++) for (let c = 0; c < N; c++) if (!used.has(r * N + c) && at(c, r).T && own(c, r).busy) left.push([c, r]);
   for (let go = true; go && left.length;) { go = false; const amb = []; for (const [c, r] of left) { let l = SIZES.filter(([w, h]) => fits(c, r, w, h, 'B')); if (l.length > 1) { const q = l.filter(([w, h]) => w * h === 1 || !extra(c, r, w, h)); if (q.length) l = q; } if (l.length === 1) { take(c, r, ...l[0], false); go = true; } else if (l.length) amb.push([c, r, l]); } left = amb.map(x => [x[0], x[1]]); if (!go && amb.length) { const [c, r, l] = amb[0], [w, h] = l.sort((x, y) => y[0] * y[1] - x[0] * x[1])[0]; take(c, r, w, h, false); left.shift(); go = true; } }
+  if (fine) { // um dos cantos debaixo da dica: o tamanho sai do outro canto, à vista
+    const under = (c, r, w, h, A, Z) => { if (c < 0 || r < 0 || c + w > N || r + h > g.rows || !at(c, r)[A] || !at(c + w - 1, r + h - 1)[Z]) return false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const z = at(c + i, r + j); if (used.has((r + j) * N + c + i) || ((i || j) && (z.T || z.vT || z.gT)) ) return false; } return true; };
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < N; c++) { if (used.has(r * N + c)) continue; if (at(c, r).T && own(c, r).busy) { const s = SIZES.filter(([w, h]) => under(c, r, w, h, 'T', 'vB')).sort((x, y) => at(c + y[0] - 1, r + y[1] - 1).oB - at(c + x[0] - 1, r + x[1] - 1).oB)[0]; if (s) take(c, r, ...s, false); } else if (at(c, r).B && own(c, r).busy) { const s = SIZES.find(([w, h]) => under(c - w + 1, r - h + 1, w, h, 'vT', 'B')); if (s) take(c - s[0] + 1, r - s[1] + 1, ...s, false); } }
+  }
   // enfeite de cima sem o de baixo (algo cobrindo o canto): a arte decide o tamanho entre os que cabem
   out.open = []; for (let r = 0; r < g.rows; r++) for (let c = 0; c < N; c++) { const a = at(c, r); if (used.has(r * N + c) || !a.T || !own(c, r).busy) continue; const opts = SIZES.filter(([w, h]) => { if (c + w > N || r + h > g.rows) return false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = (r + j) * N + c + i, z = at(c + i, r + j); if (used.has(q) || !own(c + i, r + j).busy || ((i || j) && z.T) || (z.B && (i < w - 1 || j < h - 1))) return false; } return true; }); if (opts.length) out.open.push({ c, r, opts, gold: a.t || a.l }); }
   return out;
 }
 /** A casa só tem tons de cinza sobre o fundo azul. */
-function colorless(pic, g, c, r) { const cw = g.w / g.cols, ch = g.h / g.rows, s = pic.sample(g.x + (c + 0.05) * cw, g.y + (r + 0.05) * ch, cw * 0.9, ch * 0.9, 18, 18); let n = 0, k = 0; for (let o = 0; o < 324; o++) { const R = s[o * 3], G = s[o * 3 + 1], B = s[o * 3 + 2], mx = Math.max(R, G, B); if (mx < 30 || (B > R + 10 && B > G + 10 && mx < 75)) continue; n++; if (R - B > 14 || G - B > 14 || Math.abs(R - G) > 10 || B - R > 45) k++; } return k <= Math.max(1, n * 0.04); }
+function colorless(pic, g, c, r) { const cw = g.w / g.cols, ch = g.h / g.rows, s = pic.sample(g.x + (c + 0.05) * cw, g.y + (r + 0.05) * ch, cw * 0.9, ch * 0.9, 18, 18); let n = 0, k = 0; for (let o = 0; o < 324; o++) { const R = s[o * 3], G = s[o * 3 + 1], B = s[o * 3 + 2], mx = Math.max(R, G, B); if (mx < 30 || (B > R + 10 && B > G + 10 && mx < 75) || (G > R * 3 + 8 && G > B * 3 + 8 && mx < 75)) continue; n++; if (R - B > 14 || G - B > 14 || Math.abs(R - G) > 10 || B - R > 45) k++; } return k <= Math.max(1, n * 0.04); }
 /** Moeda e omen sempre trazem o número da pilha, em branco, no canto de cima. Sem ele não é moeda. */
 function counted(pic, g, c, r) { const cw = g.w / g.cols, ch = g.h / g.rows; let n = 0; for (let y = 0.06; y < 0.32; y += 0.025) for (let x = 0.03; x < 0.34; x += 0.025) { const p = [0, 1, 2].map(z => pic.mean(z, g.x + (c + x) * cw, g.y + (r + y) * ch, g.x + (c + x + 0.03) * cw, g.y + (r + y + 0.03) * ch)); if (Math.min(...p) > 135 && Math.max(...p) - Math.min(...p) < 45) n++; } return n >= 3; }
 /** O que cobre a arte: bordas, enfeites, número da pilha, símbolo de adiado e anéis de encaixe. */
 function cover(pic, g, f) {
   const [nx, ny] = dims(f.w, f.h), m = new Uint8Array(nx * ny).fill(1), cx = nx / f.w, cy = ny / f.h, cw = g.w / g.cols, ch = g.h / g.rows; const kill = (x, y, rd) => { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const dx = (i + 0.5) / cx - x, dy = (j + 0.5) / cy - y; if (dx * dx + dy * dy < rd * rd) m[j * nx + i] = 0; } };
   const e = 0.1; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = (i + 0.5) / cx, y = (j + 0.5) / cy; if (x < e || y < e || x > f.w - e || y > f.h - e || (x < 0.24 && y < 0.24) || (x > f.w - 0.24 && y > f.h - 0.24) || (f.w * f.h === 1 && x < 0.34 && y < 0.36)) m[j * nx + i] = 0; }
-  if (f.gold) kill(f.w - 0.2, f.h - 0.2, 0.27); let holes = 0;
+  if (f.gold) kill(f.w - 0.2, f.h - 0.2, 0.27); let holes = 0; for (const [c, r] of f.veil || []) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (Math.floor((i + 0.5) / cx) === c && Math.floor((j + 0.5) / cy) === r) m[j * nx + i] = 0;
   if (f.w * f.h > 1) for (let y = 0.5; y <= f.h - 0.5; y += 0.25) for (let x = 0.5; x <= f.w - 0.5; x += 0.25) { const P = (dx, dy, q) => [0, 1, 2].map(z => pic.mean(z, g.x + (f.c + x + dx - q) * cw, g.y + (f.r + y + dy - q) * ch, g.x + (f.c + x + dx + q) * cw, g.y + (f.r + y + dy + q) * ch)), L = p => (p[0] + p[1] + p[2]) / 3, flat = p => Math.max(...p) - Math.min(...p) < 24; const mid = P(0, 0, 0.14); if (L(mid) > 40 || !flat(mid)) continue; let ring = 0; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; let hi = 0; for (const q of [0.3, 0.33, 0.36, 0.39]) hi = Math.max(hi, L(P(Math.cos(a) * q, Math.sin(a) * q, 0.025))); if (hi > 52) ring++; } if (ring >= 10) { kill(x, y, 0.44); holes++; } }
   return { m, holes };
 }
@@ -135,9 +181,9 @@ const JIT = [[0, 0, 0], [0.05, 0, 0], [-0.05, 0, 0], [0, 0.05, 0], [0, -0.05, 0]
 function scan(data, W, H, g, templates, { min = 0.74, ritual = false } = {}) {
   const pic = data instanceof Pic ? data : new Pic(data, W, H), cw = g.w / g.cols, ch = g.h / g.rows, cells = occupied(pic, g), at = (c, r) => cells[r * g.cols + c];
   const sizes = new Map(); for (const t of templates) { const k = t.w + 'x' + t.h; if (!sizes.has(k)) sizes.set(k, []); sizes.get(k).push(t); }
-  const cand = [], fr = ritual ? frames(pic, g, cells) : [], fixed = new Set(), found = [], blank = [];
-  const look = f => { const bgs = {}; for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) { const b = at(f.c + i, f.r + j).bg; if (b !== 'dark') bgs[b] = (bgs[b] || 0) + 1; } const bg = Object.entries(bgs).sort((a, b) => b[1] - a[1])[0]?.[0] || 'blue'; return { bg, res: seen(pic, g, f, sizes.get(f.w + 'x' + f.h) || [], bg) }; };
-  const put = (f, { bg, res }) => { for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) fixed.add((f.r + j) * g.cols + f.c + i); const a = res[0], b = res.find(x => x.id !== a?.id), gap = a && b ? a.s - b.s : 1; if (!a || a.s < 0.62 || (a.s < 0.8 && gap < 0.05)) blank.push({ c: f.c, r: f.r, w: f.w, h: f.h, gold: f.gold }); else found.push({ c: f.c, r: f.r, w: f.w, h: f.h, gold: f.gold, bg, s: a.s, id: a.id, alt: res.slice(0, 5), sure: ((a.s > 0.8 && gap > 0.04) || (a.s > 0.92 && gap > 0.02) || (a.s > 0.7 && gap > 0.12)) && (f.w * f.h > 1 || a.s > 0.86) }); };
+  const cand = [], fr = ritual ? frames(pic, g, cells, true) : [], fixed = new Set(), found = [], blank = [];
+  const look = f => { if (f.w * f.h > 1) { f.veil = []; for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) if (!at(f.c + i, f.r + j).busy) f.veil.push([i, j]); } const bgs = {}; for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) { const b = at(f.c + i, f.r + j).bg; if (b !== 'dark') bgs[b] = (bgs[b] || 0) + 1; } const bg = Object.entries(bgs).sort((a, b) => b[1] - a[1])[0]?.[0] || 'blue'; return { bg, res: seen(pic, g, f, sizes.get(f.w + 'x' + f.h) || [], bg) }; };
+  const put = (f, { bg, res }) => { for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) fixed.add((f.r + j) * g.cols + f.c + i); const a = res[0], b = res.find(x => x.id !== a?.id), gap = a && b ? a.s - b.s : 1; if (!a || a.s < 0.62 || (a.s < 0.8 && gap < 0.05)) blank.push({ c: f.c, r: f.r, w: f.w, h: f.h, gold: f.gold }); else found.push({ c: f.c, r: f.r, w: f.w, h: f.h, gold: f.gold, bg, s: a.s, id: a.id, alt: res.slice(0, 5), sure: ((a.s > 0.8 && gap > 0.04) || (a.s > 0.92 && gap > 0.02)) && (f.w * f.h > 1 || a.s > 0.86) }); };
   for (const f of fr.taken || []) for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) fixed.add((f.r + j) * g.cols + f.c + i);
   for (const f of fr) put(f, look(f));
   for (const o of fr.open || []) { let best = null; for (const [w, h] of [...o.opts].sort((a, b) => b[0] * b[1] - a[0] * a[1])) { const f = { c: o.c, r: o.r, w, h, gold: o.gold }; let free = true; for (let j = 0; j < h && free; j++) for (let i = 0; i < w && free; i++) free = !fixed.has((o.r + j) * g.cols + o.c + i); if (!free) continue; const q = look(f), [a, b] = q.res; if (a && a.s > (w * h > 1 ? 0.82 : 0.9) && a.s - (b?.s ?? 0) > 0.12 && (w * h > 1 || (sizes.get('1x1') || []).find(t => t.id === a.id)?.area >= 0.3)) { best = { f, q }; break; } } if (best) put(best.f, best.q); else { fixed.add(o.r * g.cols + o.c); blank.push({ c: o.c, r: o.r }); } }
@@ -155,8 +201,8 @@ function scan(data, W, H, g, templates, { min = 0.74, ritual = false } = {}) {
   for (const k of cand) { const cs = []; for (let j = 0; j < k.h; j++) for (let i = 0; i < k.w; i++) cs.push((k.r + j) * g.cols + k.c + i); if (cs.some(x => used.has(x))) continue; cs.forEach(x => used.add(x)); const second = k.alt.find(a => a.id !== k.id); found.push({ ...k, sure: k.s > (ritual ? 0.86 : 0.8) && (!second || k.s - second.s > 0.03) }); }
   const unknown = [...blank, ...cells.filter((z, i) => z.busy && !used.has(i)).map(z => ({ c: z.c, r: z.r }))]; found.sort((a, b) => a.r - b.r || a.c - b.c);
   // moeda já levada fica cinza e não tem enfeite: sobra como casa sem cor
-  const taken = [...(fr.taken || [])], rest = ritual ? unknown.filter(u => { if (u.w > 1 || u.h > 1 || at(u.c, u.r).bg !== 'blue' || !colorless(pic, g, u.c, u.r)) return true; taken.push({ c: u.c, r: u.r, w: 1, h: 1 }); return false; }) : unknown;
-  return { found, unknown: rest, taken, frames: fr.length };
+  const taken = [...(fr.taken || [])], rest = ritual ? unknown.filter(u => { if (!u.w && at(u.c, u.r).bg === 'dark' && !fr.open.some(o => o.c === u.c && o.r === u.r)) return false; /* texto de uma dica: item nenhum fica sem fundo */ if (u.w > 1 || u.h > 1 || at(u.c, u.r).bg !== 'blue' || !colorless(pic, g, u.c, u.r)) return true; taken.push({ c: u.c, r: u.r, w: 1, h: 1 }); return false; }) : unknown;
+  return { found, unknown: rest, taken, frames: fr.length, hover: ritual && cells.some(z => z.bg === 'green') };
 }
 /** Alinha a grade usando os itens já reconhecidos com certeza (deslocamento e escala de poucos pixels). */
 function refine(pic, g, found, templates) {
@@ -203,4 +249,4 @@ const FJ = []; for (const z of [-0.06, 0, 0.06]) for (const dx of [-0.08, 0, 0.0
 function ncc(v, t) { let mu = 0, sw = 0; const { idx, w, d } = t; for (let k = 0; k < idx.length; k++) { mu += v[idx[k]] * w[k]; sw += w[k]; } mu /= sw; let s = 0, q = 0; for (let k = 0; k < idx.length; k++) { const e = v[idx[k]] - mu; s += w[k] * e * d[k]; q += w[k] * e * e; } ncc.gain = Math.sqrt(q / sw); return q > 0 ? s / Math.sqrt(q * t.q) : 0; }
 function alphaTemplate(rgb, al, n, num) { const idx = [], w = [], d = []; let mu = 0, sw = 0; for (let o = 0; o < al.length; o++) { const i = o % n, j = (o / n) | 0; if (al[o] < 0.5 || (num && j < n * 0.36 && i < n * 0.5)) continue; for (let z = 0; z < 3; z++) { idx.push(o * 3 + z); w.push(al[o]); d.push(rgb[o * 3 + z]); mu += rgb[o * 3 + z] * al[o]; sw += al[o]; } } if (!sw) return { idx, w, d, q: 1, sd: 1 }; mu /= sw; let q = 0; for (let k = 0; k < d.length; k++) { d[k] -= mu; q += w[k] * d[k] ** 2; } return { idx: Uint16Array.from(idx), w: Float32Array.from(w), d: Float32Array.from(d), q: q || 1, sd: Math.sqrt(q / sw) || 1 }; }
 
-module.exports = { frames, align, cover, read, refine, free, CELL, HEIGHTS, Pic, template, scan, findGrid, occupied, dims };
+module.exports = { locate, frames, align, cover, read, refine, free, CELL, HEIGHTS, Pic, template, scan, findGrid, occupied, dims };

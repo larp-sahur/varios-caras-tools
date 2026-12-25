@@ -67,7 +67,7 @@ const noArt = new Set(); let making = null;
 function makeArt(dir, decode, fetch) {
   return (making ??= (async () => {
     fs.mkdirSync(dir, { recursive: true }); const todo = [...artItems().keys()].filter(k => !noArt.has(k) && !fs.existsSync(artFile(dir, k))).sort((a, b) => (a[4] === '@') - (b[4] === '@')); let row = 0;
-    for (let i = 0; i < todo.length && row <= 12; i += 4) await Promise.all(todo.slice(i, i + 4).map(async k => { const a = k.slice(4); try { let b; if (a[0] === '@') { const r = await fetch('https://cdn.poe2db.tw/image/' + a.slice(1)); if (!r.ok) throw 0; b = Buffer.from(await r.arrayBuffer()); } else b = fs.readFileSync(path.join(__dirname, '..', 'data', 'art', a + '.webp')); fs.writeFileSync(artFile(dir, k), await decode(b)); if (a[0] === '@') row = 0; } catch { noArt.add(k); if (a[0] === '@') row++; } }));
+    for (let i = 0; i < todo.length && row <= 12; i += 4) await Promise.all(todo.slice(i, i + 4).map(async k => { const a = k.slice(4); try { let b; if (a[0] === '@') { const r = await fetch('https://cdn.poe2db.tw/image/' + a.slice(1)); if (r.status === 404) { noArt.add(k); row = 0; return; } if (!r.ok) throw 0; b = Buffer.from(await r.arrayBuffer()); } else b = fs.readFileSync(path.join(__dirname, '..', 'data', 'art', a + '.webp')); fs.writeFileSync(artFile(dir, k), await decode(b)); if (a[0] === '@') row = 0; } catch { noArt.add(k); if (a[0] === '@') row++; } }));
     return artCount(dir);
   })().finally(() => { making = null; }));
 }
