@@ -12,6 +12,8 @@ local s_upper = string.upper
 
 local varList = require("Modules.ConfigOptions")
 local configModBrowser = require("Modules.ConfigModBrowser")
+local zeroCounts = { }
+for _, varData in ipairs(varList) do if varData.type == "countAllowZero" then zeroCounts[varData.var] = true end end
 
 ---@class CustomModBlockControl: ControlHost, Control
 local CustomModBlockClass = newClass("CustomModBlockControl", "ControlHost", "Control")
@@ -1037,7 +1039,7 @@ function ConfigTabClass:Save(xml)
 		t_insert(xml, child)
 
 		for k, v in pairsSortByKey(configSet.input) do
-			if v ~= self:GetDefaultState(k, type(v)) then
+			if v ~= self:GetDefaultState(k, type(v)) or (v == 0 and zeroCounts[k]) then
 				local node = { elem = "Input", attrib = { name = k } }
 				if type(v) == "number" then
 					node.attrib.number = tostring(v)

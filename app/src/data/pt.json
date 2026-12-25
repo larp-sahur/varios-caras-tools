@@ -1728,5 +1728,11 @@
  "sockets": "encaixes",
  "{0} (copy)": "{0} (cópia)",
  "{0} of {1} points": "{0} de {1} pontos",
- "Empty limb slots": "Espaços de membros vazios"
+ "Empty limb slots": "Espaços de membros vazios",
+ "No effect now: the flask that uses this is off or not equipped. Turn it on in Equipment.": "Sem efeito agora: o frasco que usa isto está desligado ou não equipado. Ligue em Equipamento.",
+ "No effect now: nothing in this build uses this option.": "Sem efeito agora: nada nesta build usa esta opção.",
+ "Empty counts a full flask: {0} charges. Enter fewer to see a partly filled one.": "Vazio conta o frasco cheio: {0} cargas. Digite menos para ver com ele parcialmente cheio.",
+ "This flask holds {0} charges at most, so {0} are counted.": "Este frasco guarda no máximo {0} cargas, então são contadas {0}.",
+ "Same as a full flask, which is already what an empty field counts.": "Igual ao frasco cheio, que já é o que o campo vazio conta.",
+ "Counting {0} of {1} charges: {2}% of damage as extra physical, before buff effect.": "Contando {0} de {1} cargas: {2}% do dano como físico extra, antes do efeito de buffs."
 }

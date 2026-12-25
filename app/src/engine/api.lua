@@ -58,11 +58,15 @@ local function config(all)
 	for _, v in ipairs(require('Modules.ConfigOptions')) do
 		if v.section then sec = v.section
 		elseif v.var and v.type and v.type ~= 'text' and ct.varControls[v.var] then
-			local c = ct.varControls[v.var]; local ok, shown = pcall(function() local s = c.shown; if type(s) == 'function' then return s(c) end return s ~= false end)
-			if (ok and shown) or set.input[v.var] ~= nil and set.input[v.var] ~= false and set.input[v.var] ~= ct:GetDefaultState(v.var, v.type) then
+			local c = ct.varControls[v.var]; local keep = set.input[v.var]; if keep ~= nil and v.type ~= 'list' then set.input[v.var] = nil end -- o motor sempre mostra o que tem valor: sem ele dá para saber se a build usa a opção
+			local ok, shown = pcall(function() local s = c.shown; if type(s) == 'function' then return s(c) end return s ~= false end); set.input[v.var] = keep
+			if (ok and shown) or (v.type == 'countAllowZero' and keep ~= nil) or set.input[v.var] ~= nil and set.input[v.var] ~= false and set.input[v.var] ~= ct:GetDefaultState(v.var, v.type) then
 				local l; if v.type == 'list' then l = arr() for i, x in ipairs(v.list) do l[i] = { v = x.val, l = StripEscapes(x.label or tostring(x.val)) } end end
-				local ph = set.placeholder[v.var]; local val = set.input[v.var]; if val == nil then val = ct:GetDefaultState(v.var, v.type) end
-				o[#o + 1] = { s = sec, var = v.var, t = v.type, l = StripEscapes(v.label or v.var), list = l, v = val, ph = ph ~= nil and ph or nil, tip = type(v.tooltip) == 'string' and StripEscapes(v.tooltip) or nil }
+				local num = v.type ~= 'check' and v.type ~= 'list'; local ph = set.placeholder[v.var]; local val = set.input[v.var]; local top
+				-- campo numérico não preenchido volta vazio, com o valor que o cálculo está usando ao lado
+				if num and val == nil then if ph == nil then ph = ct:GetDefaultState(v.var, v.type) or 0 end elseif val == nil then val = ct:GetDefaultState(v.var, v.type) end
+				if v.var == 'bloodwellChargesConsumed' then top = b.calcsTab.mainEnv.itemModDB.multipliers['ManaFlask2MaxCharges'] or 0; ph = top end
+				o[#o + 1] = { s = sec, var = v.var, t = v.type, l = StripEscapes(v.label or v.var), list = l, v = val, ph = ph ~= nil and ph or nil, top = top, idle = not (ok and shown) or nil, tip = type(v.tooltip) == 'string' and StripEscapes(v.tooltip) or nil }
 			end
 		end
 	end

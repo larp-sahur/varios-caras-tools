@@ -102,12 +102,19 @@ def conv(s, f):
             if x[1]: T[i][1] = f'::{x[1]}:: ' + v
     return ''.join(x[1] for x in T)
 KW = set('and break do else elseif end false for function goto if in local nil not or repeat return then true until while continue'.split()); BIN = {'and', 'or', 'not'}; END = KW - BIN - {'nil', 'true', 'false', 'function'}
+# correções próprias sobre o código deles: (arquivo, trecho, troca)
+FIX = [('src/Classes/ConfigTab.lua', 'if v ~= self:GetDefaultState(k, type(v)) then', 'if v ~= self:GetDefaultState(k, type(v)) or (v == 0 and zeroCounts[k]) then'),  # o 0 digitado sumia ao salvar
+       ('src/Classes/ConfigTab.lua', 'local configModBrowser = require("Modules.ConfigModBrowser")', 'local configModBrowser = require("Modules.ConfigModBrowser")\nlocal zeroCounts = { }\nfor _, varData in ipairs(varList) do if varData.type == "countAllowZero" then zeroCounts[varData.var] = true end end')]
 if __name__ == '__main__':
     shutil.rmtree(OUT, ignore_errors=True); n = 0
     def put(rel, to=None):
         global n
         b = open(os.path.join(SRC, rel), 'rb').read(); d = os.path.join(OUT, to or rel.replace('src/', '', 1)); os.makedirs(os.path.dirname(d), exist_ok=True)
-        if rel.endswith('.lua') and '/Data/' not in rel and '/TreeData/' not in rel: b = conv(b.decode('utf8').replace('\r\n', '\n').lstrip('\ufeff'), rel).encode('utf8')
+        if rel.endswith('.lua') and '/Data/' not in rel and '/TreeData/' not in rel: b = conv(b.decode('utf8').replace('\r\n', '\n').lstrip('\ufeff'), rel)
+        if isinstance(b, str):
+            for f, x, y in FIX:
+                if f == rel: assert b.count(x) == 1, (f, x); b = b.replace(x, y)
+            b = b.encode('utf8')
         open(d, 'wb').write(b); n += 1
     for f in ('GameVersions.lua', 'Launch.lua', '_SimpleGraphic.def.lua'): put('src/' + f)
     for base, _, fs in os.walk(os.path.join(SRC, 'src')):
