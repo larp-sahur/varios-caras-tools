@@ -27,7 +27,7 @@ function info(n) {
     else if (!it) return null;
   }
   const bi = I.bi[n]; if (bi && !c.desc && !c.mods.length) c.desc = [bi.d, bi.u].filter(Boolean).join('\n\n');
-  return { card: { ...c, icon: G.iconUrl(it) }, x: it?.x || null, pt: it?.p || null };
+  return { card: { ...c, icon: G.iconUrl(it) || (c.rarity === 'gem' ? G.skillIcon(n) : null) }, x: it?.x || null, pt: it?.p || null };
 }
 /** O que cada passiva dá, para linhas como "Allocates X". */
 let PAS = null; const passives = () => { if (!PAS) { PAS = {}; const t = require('../data/tree/tree.json'); for (const n of Object.values(t.nodes)) if (['not', 'key'].includes(n.t) && n.s.length && !PAS[n.n]) PAS[n.n] = n.s; } return PAS; };
