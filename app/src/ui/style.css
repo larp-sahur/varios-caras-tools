@@ -100,3 +100,6 @@ body.home{grid-template-columns:minmax(0,1fr)}.top>*{flex:none}.top>#rate,.top>#
 @media(min-width:861px){.nav{width:172px;padding:10px 0 10px 12px;gap:4px}.nav button{font-size:15px;padding:6px 9px;gap:9px}.nav .pw{padding:6px 2px 2px;font-size:12px}.page{margin:10px 12px 12px}}
 .cl h4{margin:0 0 4px;font-size:16px;font-weight:600}.cl ul{margin:0 0 14px;padding-left:20px;line-height:1.5}.clbox{flex-basis:100%;max-height:38vh;overflow:auto;border-top:1px solid var(--bd);padding-top:10px}#clog details>summary{margin-bottom:12px}
 @media(max-width:860px){body.home{grid-template-rows:auto minmax(0,1fr)}.top>#league{flex:0 1 180px;min-width:0}.top>#lim{order:9;flex-basis:100%;padding:0}}
+.ex{margin:3px 0 5px;padding:0;font-family:Fontin,sans-serif;font-size:13.5px;line-height:1.35;color:var(--dim)}ol.ex{list-style-position:inside}.ex .pl{margin-bottom:2px}
+.chbar{display:flex;flex-wrap:wrap;gap:6px;max-height:106px;overflow:auto;margin-bottom:12px;flex:none;scrollbar-width:thin}.chbar button{display:flex;align-items:center;gap:8px;text-align:left;padding:4px 10px;max-width:230px;line-height:1.2}.chbar .ii{flex:none}
+.cm>.ex{grid-column:1/-1;text-align:center}

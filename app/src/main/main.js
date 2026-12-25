@@ -363,7 +363,7 @@ app.whenReady().then(async () => {
   exchange = new Exchange({ fetch: httpFetch, load: l => store.read('cambio-' + l), save: (l, d) => store.write('cambio-' + l, d), onChange: exchangeChanged }); if (S.league) exchange.setLeague(S.league);
   setLang(S.language); sales = new Sales({ read: l => store.read('vendidos-' + l), write: (l, d) => store.later('vendidos-' + l, () => d) });
   alerts = new Alerts({ trade, settings: () => S, read: () => store.read('avisos', []), write: l => store.later('avisos', () => l, 1000), hit: onAlert, update: d => send(homeWin, 'alerts', alView(d)), diag });
-  chars = new Characters({ inflate: unzip, read: () => store.read('personagens', []), write: l => store.later('personagens', () => l, 500) });
+  chars = new Characters({ inflate: unzip, read: () => store.read('personagens', []), write: l => store.write('personagens', l) });
   stash = new Stash({ sales, rateOf, dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
   ritual = new Stash({ sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
   profit = new Profit({ inflate: unzip, settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });

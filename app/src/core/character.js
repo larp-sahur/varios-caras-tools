@@ -41,7 +41,7 @@ function read(xml) {
   return { name: '', cls: attr(b, 'className') || '', asc: asc && asc !== 'None' ? asc : '', level: +attr(b, 'level') || 0, skill: first?.n || '', icon: first?.icon || null, stats, dps: [...xml.matchAll(/<FullDPSSkill\b[^>]*>/g)].map(m => ({ n: attr(m[0], 'stat'), v: +attr(m[0], 'value') || 0 })).filter(x => x.n && x.v), items, slots: slots.length ? slots : [{ title: '', slots: {} }], skills, specs, notes: unx(body('Notes').replace(/<[^>]*>/g, '')).replace(/\^x[0-9A-Fa-f]{6}|\^\d/g, '').trim().slice(0, 20000) };
 }
 /** Lê os códigos de um texto. Um código ruim não derruba os outros. */
-async function readAll(text, inflate) { const out = []; let bad = 0; for (const c of codes(text).slice(0, 10)) { const who = B.whoIs(text.slice(0, text.indexOf(c))); try { const r = read(await inflate(bytes(c))); if (r) out.push({ ...r, id: hash(c), name: who, at: Date.now() }); else bad++; } catch { bad++; } } return { chars: out, bad }; }
+async function readAll(text, inflate) { const out = []; let bad = 0; for (const c of codes(text).slice(0, 10)) { const who = B.whoIs(text.slice(0, text.indexOf(c))); try { const r = read(await inflate(bytes(c))); if (r) out.push({ ...r, id: hash(c) + c.length.toString(36), name: who, at: Date.now() }); else bad++; } catch { bad++; } } return { chars: out, bad }; }
 /** Busca pronta para achar no trade um item parecido. Não consulta nada: só preenche os filtros. */
 function similar(it) {
   if (it.uniq) return { name: it.uniq, baseRef: it.base, title: it.uniq, cat: null, stats: [] }; const stats = []; for (const m of it.card.mods) { if (!['explicit', 'fractured', 'desecrated', 'crafted', 'implicit'].includes(m.type)) continue; const s = matchStat(m.text); if (!s || s.negate || s.option !== undefined || !s.rolls.length) continue; const t = m.type === 'implicit' ? 'implicit' : 'explicit', types = s.st.t; if (!types[t]) continue; const v = s.rolls.reduce((a, q) => a + q.v, 0) / s.rolls.length; stats.push({ on: m.type !== 'implicit' && stats.filter(x => x.on).length < 4, ref: s.st.r, text: s.st.r, types: { [t]: types[t] }, type: t, min: String(v > 3 ? Math.floor(v * 0.85) : v) }); }
@@ -58,13 +58,20 @@ function fresh(c) {
   const item = it => { const u = it.uniq && (G.byName.en.get(it.uniq) || []).find(i => i.s === 'U'); return { ...it, card: { ...it.card, icon: G.iconUrl(u || G.find(it.base, 'I')) || it.card.icon, socketed: it.card.socketed.map(s => ({ ...s, icon: G.iconUrl(G.find(s.n, 'I')) || s.icon })) } }; };
   return { ...c, icon: gemIcon(c.skill), items: Object.fromEntries(Object.entries(c.items).map(([k, v]) => [k, item(v)])), skills: c.skills.map(s => ({ ...s, groups: s.groups.map(g => ({ ...g, from: origin(c, g), gems: g.gems.map(x => ({ ...x, icon: gemIcon(x.n) || x.icon })) })) })) };
 }
+/** Mesma build: usado para não repetir quem foi importado antes com o id antigo. */
+const sig = c => JSON.stringify([c.cls, c.asc, c.level, c.specs?.map(s => s.nodes), Object.values(c.items || {}).map(i => i.card.name + i.card.mods.map(m => m.text)), c.skills?.map(s => s.groups.map(g => g.gems.map(x => [x.n, x.lvl, x.q])))]);
 class Characters {
   constructor({ inflate, read: get, write }) { this.inflate = inflate; this.get = get; this.write = write; this.l = null; }
   #all() { return (this.l ??= this.get() || []); }
   list() { return this.#all().map(({ id, name, cls, asc, level, skill, at, fav }) => ({ id, name, cls, asc, level, skill, icon: gemIcon(skill), at, fav: !!fav })).sort((a, b) => b.fav - a.fav); }
   one(id) { const c = this.#all().find(x => x.id === id); return c ? fresh(c) : null; }
   fav(id, v) { const c = this.#all().find(x => x.id === id); if (c) { c.fav = !!v; this.write(this.l); } return this.list(); }
-  async add(text) { const { chars, bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate), l = this.#all(); for (const c of chars) { const o = l.find(x => x.id === c.id); if (o) { c.name ||= o.name; c.fav = o.fav; } } this.l = [...chars, ...l.filter(x => !chars.some(c => c.id === x.id))]; for (let i = this.l.length - 1; i >= 0 && this.l.length > 60; i--) if (!this.l[i].fav) this.l.splice(i, 1); if (chars.length) this.write(this.l); return { list: this.list(), id: chars[0]?.id || null, n: chars.length, bad }; }
+  async add(text) { const { chars, bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate), l = this.#all(), was = []; let id = null, fresh = 0;
+    // cada código novo entra na lista; um código que já está lá só é aberto, sem mexer no que o usuário salvou
+    for (const c of chars) { const o = l.find(x => x.id === c.id || (x.stats && sig(x) === sig(c))); if (o) { was.push(o.id); id ??= o.id; if (!o.name && c.name) o.name = c.name; } else { l.unshift(c); fresh++; id = c.id; } }
+    if (l.length > 500) for (let i = l.length - 1; i >= 0 && l.length > 500; i--) if (!l[i].fav) l.splice(i, 1);
+    if (chars.length) this.write(l); return { list: this.list(), id, n: chars.length, fresh, same: was.length, bad };
+  }
   rename(id, n) { const c = this.#all().find(x => x.id === id); if (c) { c.name = String(n || '').trim().slice(0, 40); this.write(this.l); } return this.list(); }
   drop(id) { this.l = this.#all().filter(c => c.id !== id); this.write(this.l); return this.list(); }
   similar(id, item) { const it = this.one(id)?.items[item]; return it ? similar(it) : null; }

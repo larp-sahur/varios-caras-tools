@@ -141,3 +141,14 @@ test('personagem: habilidade da árvore não é chamada de item, mesmo em quem f
 });
 
 test('número mostrado: 2.0.0 por dentro é 1.0 na tela, e o atualizador ainda vê como mais nova', () => { const C = require('../src/core/changelog'); assert.deepEqual(['2.0.0', '2.0.1', '2.3.0', '1.16.0', '1.15.1'].map(C.shown), ['1.0', '1.0.1', '1.3', '1.16', '1.15.1']); assert.ok(C.cmp('2.0.0', '1.16.0') > 0); });
+
+test('tooltips: afinidades explicadas, bases Runeforged e itens com descrição', () => {
+  const T = require('../src/core/iteminfo'), k = T.keywords(); assert.equal(Object.keys(k.aff).length, 97); for (const [n, a] of Object.entries(k.aff)) assert.equal(a.length - 1, { lesser: 3, moderate: 5, greater: 7 }[n.split(' ')[0]], n);
+  assert.deepEqual(k.aff['moderate initiative affinity'], ['critical', 'Opening Blows have 15% increased Critical Damage Bonus', 'Hits against you have 20% reduced Critical Damage Bonus', 'Opening Blows have 12% increased Critical Hit Chance', '15% increased Critical Damage Bonus', 'Opening Blows have +2% to Critical Hit Chance']);
+  const c = T.info("Pale Sovereign's Demand").card; assert.equal(c.mods.length, 3); assert.ok(T.info('Heart of the Well').card.pool.n > 50); assert.ok(T.info('Runeforged Bound Sandals').card.props.length > 2); assert.match(T.info('Adaptive Catalyst').card.desc, /Attribute/); assert.ok(!T.info('Lament Amulet').card.mods.some(m => /\{/.test(m.text))); assert.ok(k.pas['Chaos Inoculation'] && k.sk['Herald of Ash']);
+});
+test('personagens: importar outro nunca substitui; o mesmo código não repete nem muda o nome', async () => {
+  const { Characters } = require('../src/core/character'), z = require('zlib'); let mem = null; const mk = () => new Characters({ inflate: async b => z.inflateSync(b).toString(), read: () => JSON.parse(mem || '[]'), write: l => { mem = JSON.stringify(l); } });
+  const code = i => z.deflateSync(`<PathOfBuilding2><Build className="Monk" level="${i}"/><Tree activeSpec="1"><Spec treeVersion="0_4" nodes="${Array.from({ length: 90 }, (_, k) => (k + 7) * (i + 3) * 911 % 65521).join()}"></Spec></Tree></PathOfBuilding2>`).toString('base64url');
+  let c = mk(); for (let i = 1; i <= 8; i++) { const r = await c.add(code(i)); assert.equal(r.fresh, 1); assert.equal(r.list.length, i); } c = mk(); assert.equal(c.list().length, 8); c.rename(c.list()[0].id, 'Meu'); const r = await c.add('Outro#1234 ' + code(8)); assert.deepEqual([r.fresh, r.same, r.list.length, r.list[0].name], [0, 1, 8, 'Meu']);
+});

@@ -1597,5 +1597,19 @@
  "This build has no skill tree.": "Esta build não tem árvore de habilidades.",
  "Effective health": "Vida efetiva",
  "from the skill tree": "vem da árvore de habilidades",
- "Test version {0}": "Versão de teste {0}"
+ "Test version {0}": "Versão de teste {0}",
+ "Rolls from {0} possible modifiers:": "Sorteia entre {0} modificadores possíveis:",
+ "and {0} more": "e mais {0}",
+ "Minion": "Lacaio",
+ "Critical": "Crítico",
+ "Speed": "Velocidade",
+ "Aura": "Aura",
+ "Attack": "Ataque",
+ "Caster": "Conjurador",
+ "Ailment": "Moléstia",
+ "Curse": "Maldição",
+ "This code is already on the list, so nothing was added. To add another character, copy its code on poe.ninja first.": "Este código já está na lista, então nada foi adicionado. Para incluir outro personagem, copie antes o código dele no poe.ninja.",
+ "Imported characters": "Personagens importados",
+ "One bonus per equipped item with this modifier type: {0}": "Um bônus por item equipado com este tipo de modificador: {0}",
+ "Added. Characters saved: {0}": "Adicionado. Personagens salvos: {0}"
 }
