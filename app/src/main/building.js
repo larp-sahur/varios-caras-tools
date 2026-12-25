@@ -1,7 +1,7 @@
 'use strict';
 // Aba Building: liga o motor de cálculo (src/engine, Path of Building 2, MIT) num processo à parte e guarda as builds do usuário.
 const { spawn } = require('child_process'), path = require('path'), fs = require('fs'), zlib = require('zlib');
-const { read, readItem } = require('../core/character'), { raw: { bytes, codes }, whoIs } = require('../core/builds');
+const { read, readItem, similar } = require('../core/character'), { raw: { bytes, codes }, whoIs } = require('../core/builds');
 const DIR = path.join(__dirname, '..', 'engine', 'pob'), EXE = path.join(__dirname, '..', 'engine', 'bin', 'luajit.exe');
 const EDIT = new Set('new load undo redo level notes class node attr variant resetTree spec equip active delItem addItem weaponSet edSave addGroup delGroup setGroup addGem setGem delGem main config custom'.split(' '));
 const READ = new Set('state hoverNode power powerStats itemInfo bases edOpen edNew edSet edClose anoints gems bestSupports breakdown uniques'.split(' '));
@@ -36,6 +36,7 @@ class Building {
     if (op === 'rename') { const b = this.l.find(x => x.id === a.id); if (b) { b.name = String(a.name || '').trim().slice(0, 60) || b.name; this.write(this._l); } return { list: this.list(), id: this.cur }; }
     if (op === 'copy') { const b = this.l.find(x => x.id === a.id); return b && this.#add(this.tr('{0} (copy)', b.name), () => this.call('load', { xml: b.xml })); }
     if (op === 'remove') { this._l = this.l.filter(x => x.id !== a.id); if (this.cur === a.id) { this.cur = null; this.open = false; } this.write(this._l); return { list: this.list(), id: this.cur }; }
+    if (op === 'similar') { const b = this.l.find(x => x.id === this.cur), it = b && read(b.xml)?.items[a.id]; return it ? similar(it) : null; }
     if (op === 'code') { const b = this.l.find(x => x.id === (a.id || this.cur)); return b ? toCode(b.xml) : ''; }
     if (!EDIT.has(op) && !READ.has(op) || op === 'new' || op === 'load') throw new Error('op ' + op);
     // o motor pode ter parado por falta de uso: reabre a build antes de continuar

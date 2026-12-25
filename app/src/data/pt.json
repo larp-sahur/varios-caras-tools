@@ -1653,7 +1653,6 @@
  "In {0}, instead of {1}:": "Em {0}, no lugar de {1}:",
  "In {0}:": "Em {0}:",
  "Item text": "Texto do item",
- "Items": "Itens",
  "Minion skill": "Habilidade do lacaio",
  "Mode": "Modo",
  "New build": "Nova build",
@@ -1728,5 +1727,6 @@
  "show numbers": "mostrar números",
  "sockets": "encaixes",
  "{0} (copy)": "{0} (cópia)",
- "{0} of {1} points": "{0} de {1} pontos"
+ "{0} of {1} points": "{0} de {1} pontos",
+ "Empty limb slots": "Espaços de membros vazios"
 }
