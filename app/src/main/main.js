@@ -40,7 +40,7 @@ const DEFAULTS = {
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
 const news = require('../core/changelog');
-let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin, regionWin;
+let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin;
 let leagues = [], state = { item: null, model: null, at: 0 }, evals = [], bookmarks = [], trades = [];
 const searches = new Map();
 let gameActive = false, pinned = false, keyErrors = {}, busyCopy = false, quitting = false, popupSince = 0;
@@ -181,30 +181,42 @@ function marketList() {
 }
 const spark = s => { const n = 24, step = Math.max(1, s.length / n); return Array.from({ length: Math.min(n, s.length) }, (_, i) => s[Math.floor(i * step)].ex); };
 let exTimer = null;
-function exchangeChanged() { clearTimeout(exTimer); exTimer = setTimeout(() => { stash?.reprice(); ritual?.reprice(); all('market', {}); if (popup.isVisible() && state.model?.exchangeIds) send(popup, 'refresh', payload()); }, 400); }
+function exchangeChanged() { clearTimeout(exTimer); exTimer = setTimeout(() => { stash?.reprice(); ritual?.reprice(); if (panels.expedition?.labels.length) send(homeWin, 'panel', panelView('expedition')); all('market', {}); if (popup.isVisible() && state.model?.exchangeIds) send(popup, 'refresh', payload()); }, 400); }
 const syncMarket = () => { if (S.league) return exchange.sync(S.historyDays).catch(() => {}).then(exchangeChanged); };
 
 // ---------- leitura de tela
 let scanBusy = false, scanSince = 0;
 const gameDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-let lastRead = null, regionImg = null;
+let lastRead = null;
+/** Última leitura da Expedition e do Well of Souls, para as abas do Value Scanner. */
+const panels = {};
+const panelView = kind => { const p = panels[kind]; return { kind, rates: exchange.rates(), item: state.item && Date.now() - state.at < 10 * 60e3 && ['rare', 'magic'].includes(state.item.rarity) ? state.item.name || state.item.base || '' : null, ...(p ? { ...p, mods: p.mods?.length || 0, labels: mark(p.labels.map(l => (l.x ? { ...l, ex: exchange.price(l.x) ? exchange.price(l.x).ex * l.qty : null } : l))) } : {}) }; };
+function setPanel(kind, p) { panels[kind] = { labels: [], ...panels[kind], ...p }; send(homeWin, 'panel', panelView(kind)); }
+const mark = labels => { const best = Math.max(0, ...labels.map(l => l.ex || 0)); return labels.map(l => ({ ...l, best: best > 0 && l.ex === best })); };
+const shotUrl = img => 'data:image/jpeg;base64,' + (img.getSize().width > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img).toJPEG(85).toString('base64');
+/** Acha e recorta o painel. A área que alguém marcou em versões antigas só vale quando ele não aparece. */
+function findPanel(kind, full) { const auto = Scan.panel(kind, full), region = auto || S.regions[kind] || null; diag('leitura', kind, auto ? 'painel achado' : region ? 'área marcada' : 'painel não achado'); if (!region) throw new Error(kind === 'well' ? tr('The Well of Souls panel wasn’t found. Open it with the options revealed and try again.') : tr('The Expedition reward list wasn’t found. Open it and try again.')); return region; }
+/** Lê um print aberto na aba. */
+async function readPanel(kind, full) { setPanel(kind, { busy: true, error: '' }); try { const region = findPanel(kind, full), img = cropTo(full, region); setPanel(kind, { url: shotUrl(img), at: Date.now(), labels: [], title: '', mods: null }); const r = await readArea(kind, img, region, null); lastRead = null; setPanel(kind, { ...r, busy: false }); } catch (e) { diag('leitura', kind, e.stack || e); setPanel(kind, { busy: false, error: e.message }); } return true; }
+/** Well of Souls: preço do último item conferido com cada opção já lida. */
+async function pricePanel() { const p = panels.well; if (!p?.mods?.length || p.busy) return false; setPanel('well', { busy: true, error: '' }); try { const r = await readArea('well', null, null, { mods: p.mods }, labels => { setPanel('well', { labels: [...labels] }); return true; }); setPanel('well', { ...r, busy: false }); } catch (e) { diag('leitura', 'well', e.stack || e); setPanel('well', { busy: false, error: e.message }); } return true; }
 const cropTo = (img, r) => { const { width: w, height: h } = img.getSize(); return img.crop({ x: Math.round(r.x * w), y: Math.round(r.y * h), width: Math.max(8, Math.round(r.w * w)), height: Math.max(8, Math.round(r.h * h)) }); };
-async function scan(kind) {
-  if (scanBusy) return; const again = lastRead?.kind === kind && scanWin.isVisible() && Date.now() - lastRead.at < 2 * 60e3 ? lastRead : null; lastRead = null; let region = again?.region || S.regions[kind];
+async function scan(kind, toTab) {
+  if (scanBusy) return; const again = lastRead?.kind === kind && scanWin.isVisible() && Date.now() - lastRead.at < 2 * 60e3 ? lastRead : null; lastRead = null; let region = again?.region || { x: 0.3, y: 0.08, w: 0.4, h: 0.05 };
   scanBusy = true; const d = gameDisplay();
   try {
     hidePopup(); if (!again && scanWin.isVisible()) { scanWin.hide(); await new Promise(r => setTimeout(r, 60)); }
     diag('leitura', kind); let img = null; if (!again) {
       if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } const full = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); if (kind === 'ritual') { await readRitual(full); return; }
-      // o painel é achado pelo desenho; a área marcada à mão só vale quando ele não aparece
-      const auto = Scan.panel(kind, full); region = auto || region; diag('leitura', kind, auto ? 'painel achado' : region ? 'área marcada' : 'painel não achado'); if (!region) { region = { x: 0.3, y: 0.08, w: 0.4, h: 0.05 }; throw new Error(kind === 'well' ? tr('The Well of Souls panel wasn’t found. Open it with the options revealed and try again.') : tr('The Expedition reward list wasn’t found. Open it and try again.')); }
-      img = cropTo(full, region);
+      region = findPanel(kind, full);
+      img = cropTo(full, region); setPanel(kind, { url: shotUrl(img), at: Date.now(), labels: [], title: '', error: '', mods: null });
     }
-    showScan(d, { kind, region, busy: true, labels: [] });
-    let gone = false; const { labels, title } = await readArea(kind, img, region, again, labels => { if (!scanWin.isVisible()) { gone = true; return false; } send(scanWin, 'scan', { kind, region, busy: true, labels, rates: exchange.rates() }); return true; });
+    setPanel(kind, { busy: true, error: '' }); if (toTab) showHome(kind); else showScan(d, { kind, region, busy: true, labels: [] });
+    let gone = false; const r = await readArea(kind, img, region, again, labels => { setPanel(kind, { labels: [...labels] }); if (toTab) return true; if (!scanWin.isVisible()) { gone = true; return false; } send(scanWin, 'scan', { kind, region, busy: true, labels, rates: exchange.rates() }); return true; });
+    const { labels, title } = r; setPanel(kind, { ...r, busy: false }); if (toTab) { lastRead = null; return; }
     if (gone || !scanWin.isVisible()) { lastRead = null; return; } // fechou a leitura: não reabre nem busca mais
-    showScan(d, { kind, region, labels, title, rates: exchange.rates() }); scanSince = Date.now();
-  } catch (e) { diag('leitura', kind, e.stack || e); showScan(d, { kind, region, labels: [], title: e.message }); scanSince = Date.now(); } finally { scanBusy = false; }
+    showScan(d, { kind, region, labels: labels.filter(l => !l.miss), title, rates: exchange.rates() }); scanSince = Date.now();
+  } catch (e) { diag('leitura', kind, e.stack || e); if (kind !== 'ritual') setPanel(kind, { busy: false, error: e.message }); if (toTab) { showHome(kind); return; } showScan(d, { kind, region, labels: [], title: e.message }); scanSince = Date.now(); } finally { scanBusy = false; }
 }
 /** webp -> PNG: quem sabe abrir webp é a janela, não o processo principal. */
 const decodeWebp = async b => { const u = await homeWin.webContents.executeJavaScript(`new Promise((ok, no) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); ok(c.toDataURL('image/png')); }; i.onerror = () => no(new Error('webp')); i.src = 'data:image/webp;base64,${b.toString('base64')}'; })`); return Buffer.from(u.split(',')[1], 'base64'); };
@@ -215,30 +227,25 @@ async function readRitual(img, loose) {
 }
 /** Lê uma área e devolve as etiquetas. `img`: a área recortada. */
 async function readArea(kind, img, region, again, step) {
-  const labels = []; let title = '';
+  const labels = []; let title = '', ask = false, read = null;
   if (kind === 'expedition') {
-    const rows = await Scan.readRewards(img, region?.bars); for (const r of rows) { const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.length ? '' : tr('No rewards recognized in that area.');
+    const rows = await Scan.readRewards(img, region?.bars); for (const r of rows) { if (!r.item) { const t = r.text.replace(/^\W*\d*\s*x\s+/i, '').replace(/\s+[^\w\s(']+$/, '').trim(); labels.push({ box: r.box, miss: true, text: /[a-z]{3}/i.test(t) ? t : tr('Line that couldn’t be read'), ex: null, qty: 1 }); continue; } const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, x: r.item.x || null, icon: G.iconUrl(r.item), c: r.item.c, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.some(r => r.item) ? '' : tr('No rewards recognized in that area.');
   } else {
-    const mods = again ? again.mods : (await Scan.readMods(img)).slice(0, 4); if (!mods.length) title = tr('No modifiers recognized in that area.');
+    const mods = again ? again.mods : (await Scan.readMods(img)).slice(0, 4); read = mods; if (!mods.length) title = tr('No modifiers recognized in that area.');
     const fresh = state.item && Date.now() - state.at < 10 * 60e3 && ['rare', 'magic'].includes(state.item.rarity) ? state : null;
     if (mods.length && !fresh) title = tr('Price check the item first (Ctrl+D) to see its price with each option.');
-    if (mods.length && fresh && !again) { lastRead = { kind, mods, region, at: Date.now() }; title = tr('Press {0} again to look up prices. Uses {1} searches.', S.keys.well || tr('the hotkey'), mods.length); }
+    if (mods.length && fresh && !again) { ask = true; lastRead = { kind, mods, region, at: Date.now() }; title = tr('Press {0} again to look up prices. Uses {1} searches.', S.keys.well || tr('the hotkey'), mods.length); }
     for (const o of mods) {
       const lab = { box: o.box, text: o.text, ex: null, note: fresh && !again ? '?' : undefined }; labels.push(lab); if (!fresh || !again) continue;
-      const st = o.mod.st, ids = [...new Set([...(st.t.desecrated || []), ...(st.t.explicit || [])])], f = F.rollFilter({ ref: st.r, ids, value: o.mod.value, negate: o.mod.negate, option: o.mod.option, type: 'desecrated', text: o.text }, 20); f.on = true;
-      try { const r = await trade.search({ ...fresh.model, useBase: false, stats: [...fresh.model.stats, f] }, S.league, 'well'); const rows = await trade.listings(r, 0, 10); const e = estimate(rows, fresh.model, rateOf); lab.ex = e?.mid ?? null; lab.note = e ? tr('{0} listings', r.total) : tr('no similar listings'); } catch (e) { lab.note = e.message; if (e.code === 'RATE') { title = e.message; break; } }
+      const fs = o.mods.map(m => { const st = m.st, ids = [...new Set([...(st.t.desecrated || []), ...(st.t.explicit || [])])], f = F.rollFilter({ ref: st.r, ids, value: m.value, negate: m.negate, option: m.option, type: 'desecrated', text: o.text }, 20); f.on = true; return f; });
+      try { const r = await trade.search({ ...fresh.model, useBase: false, stats: [...fresh.model.stats, ...fs] }, S.league, 'well'); const rows = await trade.listings(r, 0, 10); const e = estimate(rows, fresh.model, rateOf); lab.ex = e?.mid ?? null; lab.note = e ? tr('{0} listings', r.total) : tr('no similar listings'); } catch (e) { lab.note = e.message; if (e.code === 'RATE') { title = e.message; break; } }
       if (step?.(labels) === false) break;
     }
   }
   const best = Math.max(...labels.map(l => l.ex || 0)); labels.forEach(l => { l.best = best > 0 && l.ex === best; }); diag('leitura', kind, labels.length, 'etiquetas', title);
-  return { labels, title };
+  return { labels, title, ask, mods: read };
 }
 function showScan(d, data) { scanWin.setBounds(d.bounds); send(scanWin, 'scan', data); if (!scanWin.isVisible()) scanWin.showInactive(); scanSince = Date.now(); syncEsc(); }
-function pickRegion(kind) {
-  if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); const d = gameDisplay();
-  regionWin = makeWin('region.html', { ...d.bounds, enableLargerThanScreen: true }); regionWin.setBounds(d.bounds);
-  regionWin.webContents.once('did-finish-load', () => { regionWin.webContents.send('kind', kind); regionWin.show(); regionWin.focus(); });
-}
 
 // ---------- trades
 function onLog(e) { if (e.type !== 'trade') return; trades.unshift({ id: Date.now() + '' + Math.random(), ...e, ts: Date.now() }); trades.length = Math.min(trades.length, 100); all('trades', trades); syncTrades(true); }
@@ -357,16 +364,11 @@ function ipc() {
   h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
   h('update', () => updater.view()); h('changelog', () => ({ list: news.LIST, fresh: S.seenVersion === app.getVersion() ? [] : news.since(S.seenVersion, app.getVersion()) })); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitFind', () => profit.find()); h('boots', () => boots.view()); h('bootsScan', (on, cats) => boots.scan(on, cats)); h('profitBuilds', (op, a) => (op === 'paste' ? pasteBuild() : profit.buildsOp(op, a))); h('profitDeal', (op, a) => profit.deal(op, a)); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force, only) => profit.scan(on, force, only)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashLock', (on, o) => stash.lock(!!on, o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', (on, only) => stash.market(on, only)); h('stashClear', () => stash.clear());
   h('tradeUse', () => trade.usage()); h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
-  h('scan', kind => { if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.')); homeWin.hide(); setTimeout(() => scan(kind), 700); return true; });
-  // marcação em cima de um print da tela inteira
+  h('scan', (kind, toTab) => { if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.')); homeWin.hide(); setTimeout(() => scan(kind, !!toTab), 700); return true; });
   const pickImage = async data => { let img; if (data) img = nativeImage.createFromBuffer(Buffer.from(data)); else { const r = await dialog.showOpenDialog(homeWin, { filters: [{ name: 'PNG, JPG', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'] }); if (!r.filePaths[0]) return null; img = nativeImage.createFromPath(r.filePaths[0]); } if (img.isEmpty()) throw new Error(tr("Couldn't open that image. Use PNG or JPG.")); return img; };
-  h('regionShot', async (data, kind) => { const img = await pickImage(data); if (!img) return null; regionImg = img; const { width: w, height: hh } = img.getSize(), ds = screen.getAllDisplays().map(d => [Math.round(d.size.width * d.scaleFactor), Math.round(d.size.height * d.scaleFactor)]); const fits = ds.some(([a, b]) => Math.abs(w / hh / (a / b) - 1) < 0.012), small = w > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; return { url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), w, h: hh, fits, auto: Scan.panel(kind, img), screen: ds[0].join('×') }; });
-  h('regionTest', async (kind, r) => { if (!regionImg || !['expedition', 'well'].includes(kind)) throw new Error(tr('Open a screenshot first.')); const out = await readArea(kind, cropTo(regionImg, r), r, null); lastRead = null; if (kind === 'well' && out.labels.length) out.title = ''; return { ...out, rates: exchange.rates() }; });
-  // aba Ritual
+  // abas do Value Scanner
+  const PANEL = ['expedition', 'well']; h('panel', kind => (PANEL.includes(kind) ? panelView(kind) : null)); h('panelFrom', async (kind, data) => { if (!PANEL.includes(kind)) return false; const img = await pickImage(data); return !!img && readPanel(kind, img); }); h('panelPrice', () => pricePanel());
   h('ritual', () => ritual.shot()); h('ritualFrom', async data => { const img = await pickImage(data); return !!img && !!(await readRitual(img, true)); }); h('ritualSet', (id, p) => ritual.set(id, p)); h('ritualAdd', (id, k) => ritual.add(id, k)); h('ritualMarket', (on, only) => ritual.market(on, only));
-  h('regionSet', (kind, r) => { const n = { ...S.regions }; if (r) n[kind] = { x: +r.x, y: +r.y, w: +r.w, h: +r.h }; else delete n[kind]; S.regions = n; saveSettings(); all('settings', S); return true; });
-  h('pickRegion', kind => { homeWin.hide(); pickRegion(kind); return true; });
-  h('region', (kind, r) => { if (regionWin && !regionWin.isDestroyed()) regionWin.destroy(); if (r) { S.regions = { ...S.regions, [kind]: r }; saveSettings(); all('settings', S); } if (focusGame()) { if (r) setTimeout(() => scan(kind), 700); } else showHome(); return true; });
   h('icons', () => Scan.downloadIcons(path.join(store.dir, 'icones'), httpFetch, s => send(homeWin, 'icons', s)));
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });

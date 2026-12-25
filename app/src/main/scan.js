@@ -48,13 +48,15 @@ async function readStrips(img, bars) {
   const W = Math.max(...cut.map(c => c.w)) + 60, H = cut.length * (TH + GAP) + GAP, out = Buffer.alloc(W * H * 4, 255);
   cut.forEach((c, n) => { const hist = new Uint32Array(256), lum = i => Math.max(c.px[i], c.px[i + 1], c.px[i + 2]); for (let i = 0; i < c.px.length; i += 4) hist[lum(i)]++; const T = c.w * c.h; let lo = 0, hi = 255, a = 0; for (; lo < 254 && (a += hist[lo]) < T * 0.02; lo++); a = 0; for (; hi > lo + 20 && (a += hist[hi]) < T * 0.45; hi--); for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) { const v = Math.max(0, Math.min(255, (lum((y * c.w + x) * 4) - lo) * 255 / Math.max(1, (hi - lo) * 0.92))), o = ((GAP + n * (TH + GAP) + y) * W + 30 + x) * 4; out[o] = out[o + 1] = out[o + 2] = v; } });
   const w = await words(), { data } = await w.recognize(nativeImage.createFromBitmap(out, { width: W, height: H }).toPNG(), {}, { blocks: true, text: true }), text = cut.map(() => []); for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) { const n = Math.floor(((l.bbox.y0 + l.bbox.y1) / 2 - GAP / 2) / (TH + GAP)); text[n]?.push(l.text.trim()); }
-  return cut.map((c, n) => ({ c, t: text[n].join(' '), m: matchItem(text[n].join(' ')) })).filter(x => x.m).map(({ c, t, m }) => ({ item: m.item, qty: m.qty, score: m.score, text: t, box: { x: c.b.x, y: c.b.y, w: c.b.w, h: c.b.h } }));
+  return cut.map((c, n) => ({ c, t: text[n].join(' '), m: matchItem(text[n].join(' ')) })).map(({ c, t, m }) => ({ item: m?.item || null, qty: m?.qty || 1, score: m?.score || 0, text: t, box: { x: c.b.x, y: c.b.y, w: c.b.w, h: c.b.h } }));
 }
 async function readMods(img) {
-  const { width, height } = img.getSize(), lines = await ocr(img), out = [];
+  const { width, height } = img.getSize(), lines = await ocr(img), out = []; let last = null;
   for (let i = 0; i < lines.length; i++) { // uma opção pode ocupar duas linhas
     const two = lines[i + 1] && Math.abs(lines[i + 1].y - lines[i].y) < lines[i].h * 2.4 ? matchMod(lines[i].text + ' ' + lines[i + 1].text) : null, one = matchMod(lines[i].text); const m = one && (!two || one.score >= two.score) ? one : two; if (!m) continue;
-    out.push({ mod: m, text: m === two ? lines[i].text + ' ' + lines[i + 1].text : lines[i].text, box: { x: lines[i].x / width, y: lines[i].y / height, w: lines[i].w / width, h: lines[i].h / height } }); if (m === two) i++;
+    const yb = lines[m === two ? i + 1 : i].y, near = last && lines[i].y - last.y < lines[i].h * 2.4 ? last.o : null, b = { x: lines[i].x / width, y: lines[i].y / height, w: lines[i].w / width, h: (yb + lines[m === two ? i + 1 : i].h - lines[i].y) / height }, tx = m === two ? lines[i].text + ' ' + lines[i + 1].text : lines[i].text; if (m === two) i++;
+    // linhas coladas são os efeitos de uma opção só; as opções ficam bem separadas
+    if (near) { const a = near.box, x = Math.min(a.x, b.x); near.mods.push(m); near.text += '\n' + tx; near.box = { x, y: a.y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: b.y + b.h - a.y }; last.y = yb; } else { const o = { mods: [m], text: tx, box: b }; out.push(o); last = { o, y: yb }; }
   }
   return out;
 }

@@ -16,7 +16,7 @@ class Stash {
     return new Promise((ok, no) => { const n = ++this.eng.n; this.eng.calls.set(n, [ok, no]); this.eng.w.postMessage({ n, op, a }, move || []); });
   }
   async #templates() {
-    const st = Scan.iconState(this.dir); if (st.have < st.total * 0.5) throw new Error(tr('Download the item icons first, in Screen reading.')); if (this.art) await Promise.race([this.art().catch(() => {}), wait(6000)]); const n = st.have + Scan.artCount(this.dir); if (this.eng.loaded === n) return; await this.#call('reset'); let b = [];
+    const st = Scan.iconState(this.dir); if (st.have < st.total * 0.5) throw new Error(tr('Download the item icons first, in Settings.')); if (this.art) await Promise.race([this.art().catch(() => {}), wait(6000)]); const n = st.have + Scan.artCount(this.dir); if (this.eng.loaded === n) return; await this.#call('reset'); let b = [];
     const flush = async () => { if (b.length) { const x = b; b = []; await this.#call('icons', x, x.map(i => i.px.buffer)); } };
     for (const [id, items] of Scan.allIcons()) { const f = Scan.fileOf(this.dir, id); if (!fs.existsSync(f)) continue; const im = nativeImage.createFromPath(f); if (im.isEmpty()) continue; const { data, width, height } = Scan.rgba(im), it = items[0]; b.push({ id, px: Uint8Array.from(data), pw: width, ph: height, w: it.w || 1, h: it.h || 1, cur: items.some(i => i.t || i.x) }); if (b.length >= 60) { await flush(); await wait(0); } }
     await flush(); this.eng.loaded = n;
