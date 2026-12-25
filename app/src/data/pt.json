@@ -1232,12 +1232,8 @@
  "Or paste one or more Path of Building codes here": "Ou cole aqui um ou mais códigos do Path of Building",
  "Builds added: {0}": "Builds adicionadas: {0}",
  "Add builds to see what to craft": "Adicione builds para ver o que craftar",
- "Press “Read what I copy”.": "Aperte “Ler o que eu copiar”.",
  "On poe.ninja, open a streamer and press the copy button next to “Import Code for Path of Building”.": "No poe.ninja, abra um streamer e aperte o botão de copiar ao lado de “Import Code for Path of Building”.",
- "Repeat with as many as you like. Each one appears here by itself. Ten or more give a good picture.": "Repita com quantos quiser. Cada um aparece aqui sozinho. Dez ou mais já dão uma boa ideia.",
  "Paste it below. Ten or more builds give a good picture.": "Cole abaixo. Dez ou mais builds já dão uma boa ideia.",
- "Reading what you copy. Stop": "Lendo o que você copia. Parar",
- "Read what I copy": "Ler o que eu copiar",
  "Open streamers on poe.ninja": "Abrir streamers no poe.ninja",
  "Load example builds": "Carregar builds de exemplo",
  "Remove all": "Remover todas",
@@ -1354,7 +1350,6 @@
  "just added": "recém-adicionada",
  "Remove {0}": "Remover {0}",
  "Clear results": "Limpar resultados",
- "Copy the account name there too and the build gets that name.": "Copie também o nome da conta e a build recebe esse nome.",
  "These results are from “{0}”. Analyze again to use “{1}”.": "Estes resultados são de “{0}”. Analise de novo para usar “{1}”.",
  "Reads the reward window and opens the Ritual value tab with the price of each item, uniques included.": "Lê a janela de recompensas e abre a aba Valor do Ritual com o preço de cada item, únicos inclusive.",
  "Ritual value": "Valor do Ritual",
@@ -1591,5 +1586,8 @@
  "Uses {0} searches": "Usa {0} buscas",
  "Add to favorites": "Favoritar",
  "Remove from favorites": "Tirar dos favoritos",
- "Socketed": "Encaixado"
+ "Socketed": "Encaixado",
+ "Paste build": "Colar build",
+ "Come back and press “Paste build”. If you then copy the account name and press it again, the build gets that name.": "Volte e aperte “Colar build”. Se depois copiar o nome da conta e apertar de novo, a build ganha esse nome.",
+ "Repeat with as many as you like. Ten or more give a good picture.": "Repita com quantas quiser. Dez ou mais já dão uma boa ideia."
 }

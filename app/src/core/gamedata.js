@@ -14,9 +14,10 @@ const ICON = 'https://web.poecdn.com/gen/image/';
 for (const i of items) if (/^https?:/.test(i.i || '')) i.i = null; // sem imagem no servidor oficial: usa o ícone desenhado
 // sem ícone nos dados: o da versão comum (runeforge não muda a arte), a imagem que vem com o app ou a que o site de trade já mostrou
 const ART = require('../data/art.json'), FORGED = /^(Runeforged|Runemastered) /, withIcon = new Map(), seen = new Map(); for (const i of items) if (i.i && !withIcon.has(i.s + '|' + i.n)) withIcon.set(i.s + '|' + i.n, i.i);
-const iconUrl = it => { if (!it) return null; if (it.i) return ICON + it.i; const k = it.s + '|' + it.n.replace(FORGED, ''), o = withIcon.get(k); return o ? ICON + o : ART[k] ? `../data/art/${ART[k]}.webp` : seen.get(k) || null; };
+const artUrl = v => (!v ? null : v[0] === '@' ? 'https://cdn.poe2db.tw/image/' + v.slice(1) : `../data/art/${v}.webp`), skillIcon = n => artUrl(ART['S|' + n]);
+const iconUrl = it => { if (!it) return null; if (it.i) return ICON + it.i; const k = it.s + '|' + it.n.replace(FORGED, ''), o = withIcon.get(k); return o ? ICON + o : seen.get(k) || artUrl(ART[k]); };
 /** Guarda o ícone oficial de um anúncio que apareceu numa busca, se ainda não temos. Devolve true se é novo. */
-function learnIcon(name, base, rarity, url) { if (!/^https:\/\/web\.poecdn\.com\//.test(url || '')) return false; const u = rarity === 'unique', n = String((u ? name : base) || '').replace(FORGED, ''), it = n && (byName.en.get(n) || []).find(i => (i.s === 'U') === u), k = it && it.s + '|' + n; if (!k || iconUrl({ s: it.s, n })) return false; seen.set(k, url); return true; }
+function learnIcon(name, base, rarity, url) { if (!/^https:\/\/web\.poecdn\.com\//.test(url || '')) return false; const u = rarity === 'unique', n = String((u ? name : base) || '').replace(FORGED, ''), it = n && (byName.en.get(n) || []).find(i => (i.s === 'U') === u), k = it && it.s + '|' + n; if (!k || it.i || seen.has(k) || withIcon.has(k) || (ART[k] && ART[k][0] !== '@')) return false; seen.set(k, url); return true; }
 const icons = { dump: () => [...seen], load: l => { for (const [k, u] of l || []) if (/^https:\/\/web\.poecdn\.com\//.test(u)) seen.set(k, u); } };
 
 const byName = { en: new Map(), pt: new Map() };
@@ -45,4 +46,4 @@ for (const st of stats) {
 const idToStat = new Map();
 for (const st of stats) for (const ids of Object.values(st.t)) for (const id of ids) if (!idToStat.has(id)) idToStat.set(id, st);
 
-module.exports = { items, stats, strings, byName, byTag, byExchange, find, statByRef, matchers, norm, iconUrl, learnIcon, icons, idToStat };
+module.exports = { items, stats, strings, byName, byTag, byExchange, find, statByRef, matchers, norm, iconUrl, skillIcon, learnIcon, icons, idToStat };
