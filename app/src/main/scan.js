@@ -59,6 +59,19 @@ async function downloadIcons(dir, fetch, progress) {
   for (let i = 0; i < todo.length; i += 4) { await Promise.all(todo.slice(i, i + 4).map(async k => { try { const r = await fetch('https://web.poecdn.com/gen/image/' + k); if (!r.ok) throw 0; fs.writeFileSync(iconFile(dir, k), Buffer.from(await r.arrayBuffer())); row = 0; } catch { fail++; row++; } })); progress?.(iconState(dir)); if (row > 16) break; /* sem rede */ }
   return iconState(dir);
 }
+// Itens sem imagem no servidor oficial: a arte que vem com o app ou a do poe2db, convertida para PNG uma vez só, para o leitor de telas também conhecê-los.
+const artItems = () => { const m = new Map(); for (const it of G.items) { const a = !/^(Skill|Quest)/.test(it.c || '') && G.artOf(it); if (a) { const k = 'art/' + a; if (!m.has(k)) m.set(k, []); m.get(k).push(it); } } return m; };
+const allIcons = () => new Map([...iconItems(), ...artItems()]), artFile = (dir, key) => path.join(dir, 'art_' + key.slice(4).replace(/^@/, '').replace(/\.webp$/, '').replace(/[^\w-]/g, '_') + '.png'), fileOf = (dir, key) => (key.startsWith('art/') ? artFile(dir, key) : iconFile(dir, key));
+const noArt = new Set(); let making = null;
+/** `decode`: bytes de um webp -> PNG. Devolve quantas artes já estão prontas. */
+function makeArt(dir, decode, fetch) {
+  return (making ??= (async () => {
+    fs.mkdirSync(dir, { recursive: true }); const todo = [...artItems().keys()].filter(k => !noArt.has(k) && !fs.existsSync(artFile(dir, k))).sort((a, b) => (a[4] === '@') - (b[4] === '@')); let row = 0;
+    for (let i = 0; i < todo.length && row <= 12; i += 4) await Promise.all(todo.slice(i, i + 4).map(async k => { const a = k.slice(4); try { let b; if (a[0] === '@') { const r = await fetch('https://cdn.poe2db.tw/image/' + a.slice(1)); if (!r.ok) throw 0; b = Buffer.from(await r.arrayBuffer()); } else b = fs.readFileSync(path.join(__dirname, '..', 'data', 'art', a + '.webp')); fs.writeFileSync(artFile(dir, k), await decode(b)); if (a[0] === '@') row = 0; } catch { noArt.add(k); if (a[0] === '@') row++; } }));
+    return artCount(dir);
+  })().finally(() => { making = null; }));
+}
+function artCount(dir) { try { return fs.readdirSync(dir).filter(f => f.startsWith('art_')).length; } catch { return 0; } }
 /** Texto em volta do cursor (dica da node no Atlas). `far` = distância ao cursor, de 0 a 1. */
 async function readAround(img) { const { width, height } = img.getSize(); return (await ocr(img)).map(l => ({ ...l, far: Math.min(1, Math.hypot((l.x + l.w / 2) / width - 0.5, (l.y + l.h / 2) / height - 0.5) * 2) })); }
-module.exports = { digits, rgba, iconItems, iconFile, capture, readAround, readRewards, readMods, iconState, downloadIcons, ocr };
+module.exports = { digits, rgba, iconItems, allIcons, fileOf, makeArt, artCount, iconFile, capture, readAround, readRewards, readMods, iconState, downloadIcons, ocr };

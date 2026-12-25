@@ -199,6 +199,9 @@ async function scan(kind) {
     showScan(d, { kind, region, labels, title, rates: exchange.rates() }); scanSince = Date.now();
   } catch (e) { diag('leitura', kind, e.stack || e); showScan(d, { kind, region, labels: [], title: e.message }); scanSince = Date.now(); } finally { scanBusy = false; }
 }
+/** webp -> PNG: quem sabe abrir webp é a janela, não o processo principal. */
+const decodeWebp = async b => { const u = await homeWin.webContents.executeJavaScript(`new Promise((ok, no) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); ok(c.toDataURL('image/png')); }; i.onerror = () => no(new Error('webp')); i.src = 'data:image/webp;base64,${b.toString('base64')}'; })`); return Buffer.from(u.split(',')[1], 'base64'); };
+const makeArt = () => Scan.makeArt(path.join(store.dir, 'icones'), decodeWebp, httpFetch);
 /** Ritual: nada por cima do jogo. Captura, abre a aba Ritual e já consulta os itens que só têm preço no site. */
 async function readRitual(img, region) {
   showHome('ritual'); send(homeWin, 'ritual', { busy: true }); try { const v = await ritual.ritual(img, region, S.ritualCols); send(homeWin, 'ritual', v); ritual.market(true, 'missing'); send(homeWin, 'ritualRows', ritual.view()); return v; } catch (e) { diag('ritual', e.stack || e); send(homeWin, 'ritual', { error: e.message }); return null; }
@@ -377,8 +380,9 @@ app.whenReady().then(async () => {
   alerts = new Alerts({ trade, settings: () => S, read: () => store.read('avisos', []), write: l => store.later('avisos', () => l, 1000), hit: onAlert, update: d => send(homeWin, 'alerts', alView(d)), diag });
   chars = new Characters({ inflate: unzip, read: () => store.read('personagens', []), write: l => store.write('personagens', l) });
   building = new Building({ inflate: unzip, read: () => store.read('builds', []), write: l => store.later('builds', () => l, 800), diag, tr, icon: n => { const G = require('../core/gamedata'); return G.iconUrl(G.find(n, 'G')) || G.skillIcon(n); }, lua: process.env.VC_LUA });
-  stash = new Stash({ sales, rateOf, dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
-  ritual = new Stash({ sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
+  stash = new Stash({ art: makeArt, sales, rateOf, dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
+  setTimeout(() => { if (Scan.iconState(path.join(store.dir, 'icones')).have) makeArt().catch(e => diag('artes', e.message)); }, 10e3);
+  ritual = new Stash({ art: makeArt, sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: S.ritualCols, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
   profit = new Profit({ inflate: unzip, settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
   worth = new (require('./worth').Worth)({ settings: () => S, char: id => chars.one(id), read: k => store.read(k), write: (k, d) => store.later(k, () => d), exchange, trade, rateOf, diag, weapon, update: d => send(homeWin, 'worth', d) });
   boots = new Boots({ settings: () => S, builds: () => profit.stored(), read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'boots', d) });

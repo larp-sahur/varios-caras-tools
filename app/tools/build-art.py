@@ -23,6 +23,8 @@ for i in items:
     if f: art[k] = f
     elif dds or (i['s'] == 'G' and skill.get(plain)): far[k] = remote(dds or skill[plain])
     else: miss.append(k)
+# únicos que os dados trazem com a imagem da base
+for n in ('CallOfTheBrotherhood', 'WhisperOfTheBrotherhood'): far['U|' + re.sub(r'(?<!^)([A-Z])', r' \1', n).replace('Of The', 'of the')] = f'@Art/2DItems/Rings/Uniques/{n}.webp'
 # habilidades que não são gemas do inventário (de itens, da ascendência): ícone da habilidade
 names = {i['n'] for i in items if i['s'] == 'G'}
 for n, dds in skill.items():

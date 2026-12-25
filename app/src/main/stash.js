@@ -16,10 +16,10 @@ class Stash {
     return new Promise((ok, no) => { const n = ++this.eng.n; this.eng.calls.set(n, [ok, no]); this.eng.w.postMessage({ n, op, a }, move || []); });
   }
   async #templates() {
-    const st = Scan.iconState(this.dir); if (st.have < st.total * 0.5) throw new Error(tr('Download the item icons first, in Screen reading.')); if (this.eng.loaded === st.have) return; await this.#call('reset'); let b = [];
+    const st = Scan.iconState(this.dir); if (st.have < st.total * 0.5) throw new Error(tr('Download the item icons first, in Screen reading.')); if (this.art) await Promise.race([this.art().catch(() => {}), wait(6000)]); const n = st.have + Scan.artCount(this.dir); if (this.eng.loaded === n) return; await this.#call('reset'); let b = [];
     const flush = async () => { if (b.length) { const x = b; b = []; await this.#call('icons', x, x.map(i => i.px.buffer)); } };
-    for (const [id, items] of Scan.iconItems()) { const f = Scan.iconFile(this.dir, id); if (!fs.existsSync(f)) continue; const im = nativeImage.createFromPath(f); if (im.isEmpty()) continue; const { data, width, height } = Scan.rgba(im), it = items[0]; b.push({ id, px: Uint8Array.from(data), pw: width, ph: height, w: it.w || 1, h: it.h || 1, cur: items.some(i => i.t || i.x) }); if (b.length >= 60) { await flush(); await wait(0); } }
-    await flush(); this.eng.loaded = st.have;
+    for (const [id, items] of Scan.allIcons()) { const f = Scan.fileOf(this.dir, id); if (!fs.existsSync(f)) continue; const im = nativeImage.createFromPath(f); if (im.isEmpty()) continue; const { data, width, height } = Scan.rgba(im), it = items[0]; b.push({ id, px: Uint8Array.from(data), pw: width, ph: height, w: it.w || 1, h: it.h || 1, cur: items.some(i => i.t || i.x) }); if (b.length >= 60) { await flush(); await wait(0); } }
+    await flush(); this.eng.loaded = n;
   }
   /** Imagem nova. `screen`: captura da tela inteira, em que o tamanho da célula é conhecido. */
   async load(img, screen) {
@@ -42,8 +42,8 @@ class Stash {
   }
   async read({ type, cols, rows, rect, slot, moved }) {
     if (!this.img) throw new Error(tr('Open a screenshot first.')); this.market(false); await this.#templates(); const lk = this.locked({ type, cols, rows }); if (lk) { rect = lk.rect; slot = lk.slot || slot; } const p = this.#pixels(), W = p.width, H = p.height, a = { x: rect.x * W, y: rect.y * H, w: rect.w * W, h: rect.h * H }; let r, unitW, unitH;
-    if (type === 'special') { const ids = [...Scan.iconItems()].filter(([, v]) => v.some(i => i.t || i.x)).map(([k]) => k); r = await this.#call('free', { data: p.data, W, H, area: a, cell: slot || H * CELL, ids }); } else { r = await this.#call('read', { data: p.data, W, H, g: { ...a, cols, rows }, auto: !moved && !lk }); const g = r.grid; unitW = g.w / cols; unitH = g.h / rows; for (const f of r.found) { f.x = g.x + f.c * unitW; f.y = g.y + f.r * unitH; f.px = unitW; } r.unknown = r.unknown.map(u => ({ x: (g.x + u.c * unitW) / W, y: (g.y + u.r * unitH) / H, w: unitW / W, h: unitH / H })); rect = { x: g.x / W, y: g.y / H, w: g.w / W, h: g.h / H }; }
-    const icons = Scan.iconItems(); let id = 0;
+    if (type === 'special') { const ids = [...Scan.allIcons()].filter(([, v]) => v.some(i => i.t || i.x)).map(([k]) => k); r = await this.#call('free', { data: p.data, W, H, area: a, cell: slot || H * CELL, ids }); } else { r = await this.#call('read', { data: p.data, W, H, g: { ...a, cols, rows }, auto: !moved && !lk }); const g = r.grid; unitW = g.w / cols; unitH = g.h / rows; for (const f of r.found) { f.x = g.x + f.c * unitW; f.y = g.y + f.r * unitH; f.px = unitW; } r.unknown = r.unknown.map(u => ({ x: (g.x + u.c * unitW) / W, y: (g.y + u.r * unitH) / H, w: unitW / W, h: unitH / H })); rect = { x: g.x / W, y: g.y / H, w: g.w / W, h: g.h / H }; }
+    const icons = Scan.allIcons(); let id = 0;
     this.rows = r.found.map(f => { const o = this.#options(f, icons); const it = o.list[0]; return { id: ++id, box: { x: f.x / W, y: f.y / H, w: f.px * f.w / W, h: f.px * f.h / H }, options: o.list.map(i => G.items.indexOf(i)), key: G.items.indexOf(it), sure: f.sure && !o.shared, shared: o.shared, score: f.s, qty: 1, qtySure: true, on: true, f }; });
     this.note = null; await this.#counts(p, this.rows.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows.forEach(x => delete x.f); this.unknown = r.unknown;
     const s = this.settings().stash; this.save({ type, cols, rows, rects: !lk && (moved || r.found.length > 2) ? { ...s.rects, [`${type}:${cols}x${rows}:${W}x${H}`]: rect } : s.rects }); this.diag('stash', type, this.rows.length, 'itens', this.unknown.length, 'desconhecidos');
@@ -54,13 +54,13 @@ class Stash {
     this.market(false); await this.#templates(); const full = img.getSize(), R = { x: region.x * full.width, y: region.y * full.height, w: region.w * full.width, h: region.h * full.height }; const game = full.height * CELL, own = R.w / cols, cell = Math.abs(own / game - 1) < 0.12 ? game : own, rows = Math.max(1, Math.round(R.h / cell));
     const x0 = Math.max(0, Math.floor(R.x - cell)), y0 = Math.max(0, Math.floor(R.y - cell)), x1 = Math.min(full.width, Math.ceil(R.x + R.w + cell)), y1 = Math.min(full.height, Math.ceil(R.y + R.h + cell)); this.img = img.crop({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }); const p = this.px = Scan.rgba(this.img), W = p.width, H = p.height;
     const tries = [{ x: R.x - x0 + (R.w - cell * cols) / 2, y: R.y - y0 + (R.h - cell * rows) / 2, w: cell * cols, h: cell * rows }]; for (const n of [rows, rows - 1, rows + 1]) { if (n < 1 || cell * n >= H) continue; const g = await this.#call('grid', { data: p.data, W, H, cols, rows: n, cell }); if (g?.sure) { tries.unshift({ x: g.x, y: g.y, w: g.w, h: g.h, rows: n }); break; } if (g) tries.push({ x: g.x, y: g.y, w: g.w, h: g.h, rows: n }); }
-    let best = null; for (const g of tries) { const n = g.rows || rows, r = await this.#call('read', { data: p.data, W, H, g: { ...g, cols, rows: n }, auto: true, ritual: true }), v = r.found.reduce((a, f) => a + (f.sure ? f.s * f.w * f.h : 0), 0) + (r.frames || 0) * 0.8 - r.unknown.length * 0.3; if (!best || v > best.v) best = { v, r, n }; if (g === tries[0] && g.rows && r.found.filter(f => f.sure).length > 2) break; }
-    const { r, n } = best, g = r.grid, uw = g.w / cols, uh = g.h / n, icons = Scan.iconItems(), box = f => ({ x: (g.x + f.c * uw) / W, y: (g.y + f.r * uh) / H, w: uw * (f.w || 1) / W, h: uh * (f.h || 1) / H }); let id = 0;
+    let best = null; for (const g of tries) { const n = g.rows || rows, r = await this.#call('read', { data: p.data, W, H, g: { ...g, cols, rows: n }, auto: true, ritual: true }), v = r.found.reduce((a, f) => a + (f.sure ? f.s * f.w * f.h : 0), 0) + ((r.frames || 0) + (r.taken?.length || 0)) * 0.8 - r.unknown.length * 0.3; if (!best || v > best.v) best = { v, r, n }; if (g === tries[0] && g.rows && r.found.filter(f => f.sure).length > 2) break; }
+    const { r, n } = best, g = r.grid, uw = g.w / cols, uh = g.h / n, icons = Scan.allIcons(), box = f => ({ x: (g.x + f.c * uw) / W, y: (g.y + f.r * uh) / H, w: uw * (f.w || 1) / W, h: uh * (f.h || 1) / H }); let id = 0;
     const all = r.found.map(f => { const o = this.#options(f, icons); f.x = g.x + f.c * uw; f.y = g.y + f.r * uh; f.px = uw; return { id: ++id, boxes: [box(f)], options: o.list.map(i => G.items.indexOf(i)), key: G.items.indexOf(o.list[0]), sure: f.sure && !o.shared, shared: o.shared, score: f.s, qty: 1, qtySure: true, on: true, held: !!f.gold, f }; });
     this.note = null; await this.#counts(p, all.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows = [];
     // o mesmo item em dois lugares vira uma linha só, com a quantidade somada
     for (const x of all) { delete x.f; const o = this.rows.find(y => y.key === x.key && y.sure === x.sure); if (o) { o.boxes.push(...x.boxes); o.qty += x.qty; o.qtySure &&= x.qtySure; o.held ||= x.held; } else this.rows.push(x); }
-    this.unknown = r.unknown.map(u => ({ ...box(u), id: ++id })); this.diag('ritual', all.length, 'itens', this.unknown.length, 'desconhecidos', r.frames || 0, 'molduras'); return this.shot();
+    this.unknown = r.unknown.map(u => ({ ...box(u), id: ++id })); this.taken = (r.taken || []).map(box); this.diag('ritual', all.length, 'itens', this.taken.length, 'levados', this.unknown.length, 'desconhecidos', r.frames || 0, 'molduras'); return this.shot();
   }
   /** Imagem e resultado, para a aba Ritual. */
   shot() { if (!this.img) return null; const { width: w, height: h } = this.img.getSize(); return { url: 'data:image/jpeg;base64,' + this.img.toJPEG(88).toString('base64'), w, h, at: Date.now(), ...this.view() }; }
@@ -84,7 +84,7 @@ class Stash {
   view() {
     const rate = this.exchange.rates(), rows = this.rows.map(r => { const it = G.items[r.key], p = this.#price(r), kind = this.#kind(r), unit = p.unit; return { ...r, kind, n: it.n, p: it.p, base: it.s === 'U' ? it.b : null, icon: G.iconUrl(it), options: r.options.map(k => ({ k, n: G.items[k].n, p: G.items[k].p })), ex: p.ex, market: p.ex === null ? (p.by === 'sold' ? p.sold.ex : p.market?.ex ?? null) : p.market?.ex ?? null, by: p.by, cheap: p.market?.ex ?? null, sold: p.sold, checked: !!p.market, marketable: kind !== 'gear' && (kind === 'unique' || !!it.t), listings: p.market?.total, low: p.market?.low ?? null, url: p.market?.url || null, value: unit === null ? null : unit * r.qty }; });
     const sum = f => rows.filter(r => r.on).reduce((a, r) => a + (f(r) ?? 0) * r.qty, 0); const todo = this.#todo().filter(k => !this.running || this.want.has(k));
-    return { rows, note: this.note || null, unknown: this.unknown, rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), missing: this.#todo().filter(k => this.#price({ key: k }).ex === null).length, noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, priceBy: this.settings().priceBy === 'sold' ? 'sold' : 'cheap', left: todo.length, wait: this.wait || 0 };
+    return { rows, note: this.note || null, unknown: this.unknown, taken: this.taken || [], rates: rate, total: sum(r => r.ex ?? r.market), exchange: sum(r => r.ex), market: sum(r => r.market), missing: this.#todo().filter(k => this.#price({ key: k }).ex === null).length, noPrice: rows.filter(r => r.on && r.kind !== 'gear' && r.value === null).length, running: this.running, priceBy: this.settings().priceBy === 'sold' ? 'sold' : 'cheap', left: todo.length, wait: this.wait || 0 };
   }
   #todo() { const m = new Map(); for (const r of this.rows) { const it = G.items[r.key], k = this.#kind(r); if (!r.on || k === 'gear' || (k === 'currency' && !it.t)) continue; const p = this.#price(r); if (!p.market) { const v = (p.ex ?? 1e9) * r.qty; m.set(r.key, Math.max(m.get(r.key) || 0, v)); } } return [...m].sort((a, b) => b[1] - a[1]).map(x => x[0]); }
   /** Só a pedido: consulta o site item a item, deixando vaga para as buscas do usuário. `only`: 'missing' (sem preço no câmbio), o id de uma linha, ou tudo. */
@@ -107,7 +107,7 @@ class Stash {
   /** Consulta um item no site (gasta uma busca) ou devolve o que já se sabe. */
   async ask(it) { const k = this.known(it); if (k) return k; const id = this.#id(it), m = { ...(await this.marketFn(it)), at: Date.now() }; this.prices.set(id, m); return m; }
   reprice(stop) { if (stop) this.market(false); if (this.rows.length) this.update(this.view()); }
-  clear() { this.market(false); this.rows = []; this.unknown = []; this.img = this.px = null; return true; }
+  clear() { this.market(false); this.rows = []; this.unknown = []; this.taken = []; this.img = this.px = null; return true; }
 }
 
 /** Recorte binário e ampliado só com os dígitos; null se não houver número. */

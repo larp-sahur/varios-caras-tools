@@ -1831,5 +1831,7 @@
  "Named {0}.": "Nome definido: {0}.",
  "Got the name {0}. Now copy the “Import Code for Path of Building” on the same page and press “Import copied code”.": "Peguei o nome {0}. Agora copie o “Import Code for Path of Building” na mesma página e clique em “Importar código copiado”.",
  "The code has no name. To add it, copy the address of the character’s page and press “Import copied code” again.": "O código não traz o nome. Para incluir, copie o endereço da página do personagem e clique em “Importar código copiado” de novo.",
- "For the character’s name, also copy the page’s address and press the button again. The code itself doesn’t include it.": "Para o nome do personagem, copie também o endereço da página e clique no botão de novo. O código em si não traz o nome."
+ "For the character’s name, also copy the page’s address and press the button again. The code itself doesn’t include it.": "Para o nome do personagem, copie também o endereço da página e clique no botão de novo. O código em si não traz o nome.",
+ "Already taken": "Já levado",
+ "Grey: you already took it, so it isn’t counted.": "Cinza: você já levou, então não entra na conta."
 }
