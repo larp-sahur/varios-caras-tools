@@ -186,17 +186,21 @@ function toQuery(m) {
   if (m.collapse !== false) set('trade_filters', 'collapse', { option: 'true' });
   return { query: q, sort: { price: 'asc' } };
 }
+/** Ids de um atributo: os escolhidos na lista do site trazem um `id`; os montados pelo app (Profit Finder, Characters) trazem `types`. */
+const idsOf = s => (s.id ? [s.id] : s.types?.[s.type] || []);
+/** Atributos de uma busca manual com mínimo, no formato que a estimativa compara com cada anúncio. */
+const groupStats = m => m.groups.filter(g => ['and', 'count', 'if'].includes(g.type)).flatMap(g => g.stats.filter(s => s.on && num(s.min)).map(s => ({ on: true, value: +s.min, id: idsOf(s), option: s.option ?? (s.id?.includes('|') ? s.id.split('|')[1] : undefined) })));
 /** Busca manual: filtros no formato do site (`raw`) e grupos de atributos (and, not, if, count, weight). */
 function groupQuery(m) {
   const q = { status: { option: m.listing || 'available' }, stats: [], filters: {} }; if (m.name) q.name = m.name; if (m.baseRef) q.type = m.baseRef;
   for (const [g, fs] of Object.entries(m.raw || {})) for (const [k, v] of Object.entries(fs)) { const o = {}; if (num(v.min)) o.min = +v.min; if (num(v.max)) o.max = +v.max; if (v.option) o.option = String(v.option); if (v.input) o.input = v.input; if (Object.keys(o).length) ((q.filters[g] ??= { filters: {} }).filters[k] = o); }
   for (const g of m.groups) {
     const main = { type: g.type, filters: [] }; if (g.type === 'count' || g.type === 'weight') { main.value = {}; if (num(g.min)) main.value.min = +g.min; if (num(g.max)) main.value.max = +g.max; if (g.type === 'count' && main.value.min === undefined && main.value.max === undefined) main.value.min = 1; }
-    for (const s of g.stats) { if (!s.on) continue; const ids = s.id ? [s.id] : s.types[s.type] || [], v = {}; let a = num(s.min) ? +s.min : undefined, b = num(s.max) ? +s.max : undefined; if (s.inv) [a, b] = [b === undefined ? undefined : -b, a === undefined ? undefined : -a]; if (a !== undefined) v.min = a; if (b !== undefined) v.max = b; if (g.type === 'weight') v.weight = num(s.weight) ? +s.weight : 1; const mk = id => ({ id: s.option !== undefined && s.option !== null ? `${id}|${s.option}` : id, ...(Object.keys(v).length ? { value: v } : {}), disabled: false }); if (ids.length > 1 && (g.type === 'and' || g.type === 'if')) q.stats.push({ type: 'count', value: { min: 1 }, filters: ids.map(mk) }); else main.filters.push(...ids.map(mk)); }
+    for (const s of g.stats) { if (!s.on) continue; const ids = idsOf(s), v = {}; let a = num(s.min) ? +s.min : undefined, b = num(s.max) ? +s.max : undefined; if (s.inv) [a, b] = [b === undefined ? undefined : -b, a === undefined ? undefined : -a]; if (a !== undefined) v.min = a; if (b !== undefined) v.max = b; if (g.type === 'weight') v.weight = num(s.weight) ? +s.weight : 1; const mk = id => ({ id: s.option !== undefined && s.option !== null ? `${id}|${s.option}` : id, ...(Object.keys(v).length ? { value: v } : {}), disabled: false }); if (ids.length > 1 && (g.type === 'and' || g.type === 'if')) q.stats.push({ type: 'count', value: { min: 1 }, filters: ids.map(mk) }); else main.filters.push(...ids.map(mk)); }
     if (main.filters.length) q.stats.push(main);
   }
   if (!q.stats.length) q.stats.push({ type: 'and', filters: [] }); return { query: q, sort: m.sort || { price: 'asc' } };
 }
 const num = v => v !== '' && v !== null && v !== undefined && Number.isFinite(+v);
 
-module.exports = { buildFilters, toQuery, emptyModel, CATEGORY, rollFilter };
+module.exports = { buildFilters, toQuery, groupStats, emptyModel, CATEGORY, rollFilter };

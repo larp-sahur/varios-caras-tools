@@ -157,7 +157,7 @@ async function doSearch(model, own = true) {
 async function fetchMore(key, from, own) {
   const q = searches.get(key); if (!q) throw new Error(tr('Search expired. Search again.'));
   const rows = await trade.listings(q.s, from, 10); q.rows.push(...rows.filter(r => !q.rows.some(x => x.id === r.id)));
-  if (q.model.groups) q.model.stats = q.model.groups.filter(g => ['and', 'count', 'if'].includes(g.type)).flatMap(g => g.stats.filter(s => s.on && s.min).map(s => ({ on: true, value: +s.min, id: s.types[s.type] || [], option: s.option })));
+  if (q.model.groups) q.model.stats = F.groupStats(q.model);
   const it = own ? state.item : null;
   if (rows.length) { for (const l of rows) { const ex = toEx(l.price, rateOf); const k = it ? learnKey(it) : null; if (ex && k && !l.gone && ['rare', 'magic', 'unique'].includes(it.rarity)) learner.add({ i: l.id, l: S.league, k, p: ex, t: Date.now(), f: features(l.mods, l.ext, G.idToStat) }); } store.later('aprendizado', () => learner.dump()); }
   const est = estimate(q.rows, q.model, rateOf);
