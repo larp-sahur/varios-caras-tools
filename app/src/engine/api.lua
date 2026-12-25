@@ -121,18 +121,23 @@ end
 local draft
 local function card(it) return { raw = it:BuildRaw() } end
 local function slotFor(it, name) local t = B().itemsTab; if name then return t.slots[name] end local best for _, s in ipairs(t.orderedSlots) do if (not s.nodeId and s:IsShown() or s.nodeId and B().spec.allocNodes[s.nodeId]) and t:IsItemValidForSlot(it, s.slotName) then if s.selItemId == 0 then return s end best = best or s end end return best end
-local function itemCompare(it)
+-- a lista de números do personagem para um resultado de cálculo qualquer
+local function rowsOf(out) local b = B(); local box = b.controls.statBox; local keep = box.list; box.list = {}; local ok, e = pcall(b.AddDisplayStatList, b, b.displayStats, setmetatable({ output = out }, { __index = b.calcsTab.mainEnv.player }), 'Player'); local o = ok and statRows() or arr(); box.list = keep; for _, r in ipairs(o) do r.b = nil end return o end
+local function itemCompare(it, st)
 	local b, o = B(), arr(); local t = b.itemsTab; local f, base = calc(); local n = 0
 	for _, s in ipairs(t.orderedSlots) do
 		if n < 4 and (not s.nodeId and s:IsShown() or s.nodeId and b.spec.allocNodes[s.nodeId]) and t:IsItemValidForSlot(it, s.slotName) and not s.slotName:match('Swap') then
 			n = n + 1; local mine = it.id and s.selItemId == it.id; local old = s.selItemId ~= 0 and t.items[s.selItemId]
-			local ok, r = pcall(function() return compare(f({ repSlotName = s.slotName, repItem = (not mine) and it or nil }), base) end)
-			o[#o + 1] = { slot = StripEscapes(str(s.label) or s.slotName), remove = mine or nil, old = old and not mine and old.name or nil, l = ok and r or arr() }
+			local rows; local ok, r = pcall(function() local out = f({ repSlotName = s.slotName, repItem = (not mine) and it or nil }); if st then rows = rowsOf(out) end return compare(out, base) end)
+			o[#o + 1] = { slot = StripEscapes(str(s.label) or s.slotName), remove = mine or nil, old = old and not mine and old.name or nil, l = ok and r or arr(), st = rows }
 		end
 	end
 	return o
 end
 function A.itemInfo(a) local t = B().itemsTab; local it = a.id and t.items[a.id] or new('Item'):Item(a.raw, a.unique and 'UNIQUE' or nil, a.unique); if not it or not it.base then return { bad = true } end if not a.id then it:BuildModList() end return { raw = it:BuildRaw(), cmp = a.nocmp and arr() or itemCompare(it) } end
+-- comparação da busca: o que muda e a lista inteira de números com o item no lugar
+function A.wear(a) local it = new('Item'):Item(a.raw); if not it.base then return { bad = true } end it:BuildModList(); return { cmp = itemCompare(it, true) } end
+function A.worn() local _, base = calc(); return rowsOf(base) end
 function A.equip(a) local t = B().itemsTab; local s = t.slots[a.slot]; if s then s:SetSelItemId(a.id or 0); t:PopulateSlots() end return done(a) end
 function A.active(a) local s = B().itemsTab.slots[a.slot]; if s then s.active = a.v and true or false; B().itemsTab.activeItemSet[a.slot].active = s.active end return done(a) end
 function A.delItem(a) local t = B().itemsTab; local x = t.items[a.id]; if x then t:DeleteItem(x) end return done(a) end

@@ -151,7 +151,7 @@ function listingSide(l, r, sus, bare) {
 /** Resultado em cartões, como no site oficial. `x` = { ln, cmp } na aba de busca. */
 function listingCards(r, hit, x) {
   const bad = new Set(r.estimate?.removed || []);
-  return h('div', { class: 'cards' }, r.rows.map(l => h('article', { class: 'cardx' + (bad.has(l.id) || l.gone ? ' out' : '') }, h('div', { class: 'cim' }, itemImg({ icon: l.card.icon, n: l.card.type, c: clsOf(l), quiet: 1 }, 84)), itemBody(l.card, hit, x?.ln), h('div', { class: 'cp' }, listingSide(l, r, bad.has(l.id)), x?.cmp && cmpBtn(l, x.cmp)))));
+  return h('div', { class: 'cards' + (x?.sorted ? ' sorting' : '') }, r.rows.map(l => h('article', { class: 'cardx' + (bad.has(l.id) || l.gone ? ' out' : '') }, h('div', { class: 'cim' }, itemImg({ icon: l.card.icon, n: l.card.type, c: clsOf(l), quiet: 1 }, 84)), itemBody(l.card, hit, x?.ln), h('div', { class: 'cp' }, listingSide(l, r, bad.has(l.id)), x?.cmp && cmpBtn(l, x.cmp)))));
 }
 function listingTable(r, hit, x) {
   const bad = new Set(r.estimate?.removed || []);

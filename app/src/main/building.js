@@ -1,7 +1,7 @@
 'use strict';
 // Aba Building: liga o motor de cálculo (src/engine, Path of Building 2, MIT) num processo à parte e guarda as builds do usuário.
 const { spawn } = require('child_process'), path = require('path'), fs = require('fs'), zlib = require('zlib');
-const { read, readItem, similar } = require('../core/character'), { raw: { bytes, codes }, whoIs } = require('../core/builds');
+const { read, readItem, toRaw, similar } = require('../core/character'), { raw: { bytes, codes }, whoIs } = require('../core/builds');
 const DIR = path.join(__dirname, '..', 'engine', 'pob'), EXE = path.join(__dirname, '..', 'engine', 'bin', 'luajit.exe');
 const EDIT = new Set('new load undo redo level notes class node attr variant resetTree spec equip active delItem addItem weaponSet edSave addGroup delGroup setGroup addGem setGem delGem main config custom'.split(' '));
 const READ = new Set('state hoverNode power powerStats itemInfo bases edOpen edNew edSet edClose anoints gems bestSupports breakdown uniques'.split(' '));
@@ -27,6 +27,11 @@ class Building {
   #out(s, save) { const ch = read(s.xml) || { cls: '', asc: '', items: {}, slots: [{ slots: {} }], skills: [], specs: [{ nodes: [], w1: [], w2: [], attrs: {}, variants: {}, jewels: {} }], level: s.level }; if (save) this.#keep(s, ch); const { xml, ...r } = s; for (const g of r.skills?.l || []) for (const x of g.gems) x.icon = this.icon(x.n); return { ...r, ch: { cls: ch.cls, asc: ch.asc, items: ch.items, slots: ch.slots[0]?.slots || {}, spec: ch.specs[0] }, id: this.cur, list: this.list() }; }
   #card(r) { if (r?.raw) { const it = readItem(r.raw); r.card = it?.card || null; r.cls = it?.cls || ''; } return r; }
   async #add(name, make) { const old = this.cur, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); this.cur = id; this.l.push({ id, name, xml: '', at: Date.now() }); try { this.open = false; const s = await make(); this.open = true; return this.#out(s, true); } catch (e) { this._l = this.l.filter(x => x.id !== id); this.cur = old; throw e; } }
+  /** O que muda num personagem ao vestir cada item: { base, l: [{ cmp: [{ slot, old, l, st }] } | { bad }] }, em que base e st são a lista de números antes e depois. Usado pela comparação da busca, num motor à parte da build aberta. */
+  async against(key, code, cards) {
+    if (!this.open || this.cur !== key) { this.open = false; await this.call('load', { xml: await this.inflate(bytes(code)) }); this.cur = key; this.open = true; }
+    const o = []; for (const c of cards) { try { const r = await this.call('wear', { raw: toRaw(c) }); o.push(r.bad ? { bad: true } : { cmp: r.cmp }); } catch (e) { if (!this.open) throw e; o.push({ bad: true }); } } return { base: await this.call('worn'), l: o };
+  }
   // ---- pedidos da tela
   async run(op, a = {}) {
     if (op === 'list') return { list: this.list(), id: this.cur };

@@ -1753,5 +1753,17 @@
  "Undo sort": "Desfazer ordem",
  "Highest: {0}": "Maior: {0}",
  "Lowest: {0}": "Menor: {0}",
- "The best value of each line is highlighted: the highest, or the lowest for price.": "O melhor valor de cada linha fica destacado: o maior, ou o menor no preço."
+ "The best value of each line is highlighted: the highest, or the lowest for price.": "O melhor valor de cada linha fica destacado: o maior, ou o menor no preço.",
+ "with": "com",
+ "Character to compare with": "Personagem para comparar",
+ "Import a character to compare with your gear": "Importe um personagem para comparar com o seu equipamento",
+ "{0} has nothing equipped in: {1}.": "{0} não tem nada equipado em: {1}.",
+ "Replacing": "No lugar de",
+ "What changes on {0}": "O que muda em {0}",
+ "This character was imported by an older version. Import its code again in Characters to see how its numbers change.": "Este personagem foi importado por uma versão antiga. Importe o código dele de novo em Characters para ver como os números mudam.",
+ "The numbers couldn’t be calculated for this character.": "Não deu para calcular os números deste personagem.",
+ "Item lines": "Linhas do item",
+ "Item to try on": "Item para experimentar",
+ "Now, and with this item in: {0}": "Agora, e com este item em: {0}",
+ "This item can’t be equipped by this character, so nothing changes.": "Este personagem não pode equipar este item, então nada muda."
 }

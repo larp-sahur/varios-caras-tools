@@ -20,6 +20,17 @@ function readItem(body) {
   const runes = l.filter(x => /^Rune: /.test(x)).map(x => x.slice(6)).filter(x => x !== 'None'), lv = num('LevelReq');
   return { cls: info?.c || '', base: info?.n || type, uniq: uq?.n || null, card: { kw: {}, name, type, base: info?.n || type, rarity, icon: G.iconUrl(uq || info), w: info?.w || 1, h: info?.h || 1, ilvl: num('Item Level'), stack: 0, props, extra: [], reqs: lv ? [[['Level: ', -1], [String(lv), 0]]] : [], skills: [], mods: [...mods], sockets: (f('Sockets').match(/S/g) || []).length, socketed: runes.map(n => ({ n, icon: G.iconUrl(G.find(n, 'I')) })), flavour: '', desc: '', flags: [corrupted && 'Corrupted', mods.flag].filter(Boolean), dps: 0, pdps: 0, edps: 0, note: '', league: '' } };
 }
+/** O contrário de readItem: um cartão (de anúncio, por exemplo) como texto que o motor de cálculo lê. */
+function toRaw(c) {
+  const clean = t => t.replace(/\[(?:[^\]|]+\|)?([^\]]+)\]/g, '$1'), type = c.type.replace(/^Superior /, ''), q = c.props.map(p => p.map(x => x[0]).join('')).map(t => clean(t).match(/^Quality(?: \([^)]*\))?: \+?(\d+)%/)).find(Boolean), two = ['rare', 'unique'].includes(c.rarity) && c.name, imp = [], exp = [];
+  for (const m of c.mods) for (const t of clean(m.text).split('\n')) if (t.trim()) (['enchant', 'rune', 'implicit'].includes(m.type) ? imp : exp).push(({ enchant: '{enchant}', rune: '{enchant}{rune}', fractured: '{fractured}', desecrated: '{desecrated}', crafted: '{crafted}', mutated: '{mutated}' }[m.type] || '') + t.trim());
+  return ['Rarity: ' + c.rarity.toUpperCase(), ...(two ? [c.name, c.base || type] : [type]), c.ilvl ? 'Item Level: ' + c.ilvl : '', q ? 'Quality: ' + q[1] : '', c.sockets ? 'Sockets: ' + Array(c.sockets).fill('S').join(' ') : '', ...c.socketed.map(s => 'Rune: ' + s.n), 'Implicits: ' + imp.length, ...imp, ...exp, ...['Corrupted', 'Mirrored', 'Sanctified'].filter(f => c.flags.includes(f))].filter(Boolean).join('\n');
+}
+/** Espaços em que um item entra, pela classe, para quando não há motor de cálculo. */
+function slotsOf(card) {
+  const k = CATEGORY[(G.find(card.base || card.type, 'I') || baseIn(card.type))?.c] || ''; const f = { 'accessory.amulet': ['Amulet'], 'accessory.ring': ['Ring 1', 'Ring 2'], 'accessory.belt': ['Belt'], 'armour.chest': ['Body Armour'], 'armour.boots': ['Boots'], 'armour.gloves': ['Gloves'], 'armour.helmet': ['Helmet'] }[k];
+  return f || (/^armour\./.test(k) ? ['Weapon 2'] : /^weapon\./.test(k) ? ['Weapon 1'] : []);
+}
 /** Todos os conjuntos de um tipo, com o ativo na frente. */
 const sets = (xml, re, act) => { const l = [...xml.matchAll(re)].map((m, i) => ({ id: attr(m[1], 'id') || String(i + 1), title: attr(m[1], 'title'), head: m[1], body: m[2] || '' })), a = l.find((s, i) => s.id === act || String(i + 1) === act) || l[0]; return a ? [a, ...l.filter(x => x !== a)] : []; };
 /** Gema ou, para habilidades de itens e da ascendência, o ícone da habilidade. */
@@ -78,4 +89,4 @@ class Characters {
   drop(id) { this.l = this.#all().filter(c => c.id !== id); this.write(this.l); return this.list(); }
   similar(id, item) { const it = this.one(id)?.items[item]; return it ? similar(it) : null; }
 }
-module.exports = { Characters, read, readAll, readItem, similar };
+module.exports = { Characters, read, readAll, readItem, toRaw, slotsOf, similar };

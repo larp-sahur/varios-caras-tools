@@ -15,7 +15,7 @@ const { Store } = require('./store');
 const { LogTail, guess } = require('./logtail');
 const Scan = require('./scan');
 const { Stash } = require('./stash');
-let boots, ritual, sales, chars, building; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
+let boots, ritual, sales, chars, building, gauge; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
 const { Updater } = require('./updater');
 const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
@@ -327,6 +327,11 @@ function ipc() {
   h('alerts', () => alView(alerts.view())); h('alertAdd', o => { if (!S.league) throw new Error(tr('Choose a league at the top of the main window.')); const id = alerts.add(o || {}); return { id, d: alView(alerts.view()) }; }); h('alertOp', (id, op, v) => alView(alerts.op(id, op, v)));
   h('alertCard', (id, op) => { const c = alCards.find(x => x.id === id); if (!c) return false; if (op === 'copy') clipboard.writeText(c.whisper || ''); if (op === 'site' && c.url) shell.openExternal(c.url); if (op === 'open') openAlert(c.of); alCards = alCards.filter(x => x !== c); syncTrades(true); return true; });
   h('chars', () => chars.list()); h('char', id => chars.one(id)); h('charName', (id, n) => chars.rename(id, n)); h('charFav', (id, v) => chars.fav(id, v)); h('charDrop', id => chars.drop(id)); h('charSimilar', (id, i) => chars.similar(id, i)); h('charAdd', async t => { const x = typeof t === 'string' ? t : await readClip(), r = await chars.add(x); return { ...r, link: !r.n && !r.bad && /poe\.ninja/.test(x) }; });
+  h('charCmp', async (id, cards) => {
+    const c = chars.one(id); if (!c || !Array.isArray(cards)) return null; const { slotsOf } = require('../core/character'), worn = c.slots[0]?.slots || {}, code = chars.code(id); let r = null, why = code ? '' : 'code';
+    if (code) try { gauge ??= new Building({ inflate: unzip, read: () => [], write() {}, diag, tr, icon: () => null, lua: process.env.VC_LUA }); r = await gauge.against(id, code, cards.slice(0, 8)); } catch (e) { diag('comparar', e.message); why = 'engine'; }
+    return { why, base: r?.base || null, items: cards.slice(0, 8).map((x, i) => (r?.l[i]?.cmp || slotsOf(x).map(slot => ({ slot, l: null }))).map(s => ({ slot: s.slot, l: s.l, st: s.st || null, worn: c.items[worn[s.slot]] ? { cls: c.items[worn[s.slot]].cls, card: c.items[worn[s.slot]].card } : null }))) };
+  });
   h('building', async (op, a) => { if (op === 'import' && a?.clip) a = { text: await readClip() }; if (op === 'import' && a?.char) { const c = chars.code(a.char); if (!c) throw new Error(tr('This character was imported before this feature existed. Import its code again in Characters first.')); a = { text: c, name: chars.list().find(x => x.id === a.char)?.name }; } if (op === 'export') { const c = await building.run('code', a); clipboard.writeText(c); return c.length; } return building.run(op, a); });
   h('tree', () => require('fs').promises.readFile(path.join(__dirname, '..', 'data', 'tree', 'tree.json'), 'utf8').then(JSON.parse));
   h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
@@ -355,7 +360,7 @@ async function loadLeagues() {
 
 app.on('second-instance', () => showHome());
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { quitting = true; building?.stop(); store?.flush(); globalShortcut.unregisterAll(); log?.stop(); });
+app.on('before-quit', () => { quitting = true; building?.stop(); gauge?.stop(); store?.flush(); globalShortcut.unregisterAll(); log?.stop(); });
 app.whenReady().then(async () => {
   store = new Store(app.getPath('userData')); const saved = store.read('ajustes', {}); S = { ...DEFAULTS, ...saved, keys: Object.fromEntries(Object.entries(DEFAULTS.keys).map(([k, v]) => [k, saved.keys?.[k] ?? v])) }; if (!Object.keys(saved).length) { S.seenVersion = app.getVersion(); saveSettings(); } // instalação nova: nada a anunciar
   if (!saved.v13) { S.autoSearch = true; S.v13 = true; store.write('ajustes', S); } // 1.12: apertar o atalho já é pedir o preço, então a busca volta a vir ligada (uma vez; depois vale o que o usuário escolher)
