@@ -1,6 +1,6 @@
 'use strict';
 // Aba Screenshare: transmite uma janela para quem tiver o código e assiste a quem está transmitindo, uma coisa, outra ou as duas ao mesmo tempo. O vídeo vai direto entre os apps (WebRTC).
-const SH = { v: null, src: null, err: '', busy: false, in: '', setup: false, tab: 'host', seq: 0, tag: '' };
+const SH = { v: null, src: null, err: '', busy: false, in: '', setup: false, tab: 'host', seq: 0, tag: '', ppl: null };
 // Sessões que não dependem umas das outras: HO transmite; cada item de VS assiste a uma pessoa e tem o seu player, o seu chat e, se quiser, a sua janela.
 const HO = { id: 'host', on: false, code: '', pending: '', name: '', cam: null, peers: new Map(), asks: [], kicked: false }, VS = [], SHMAX = 4;
 const shCall = (x, op, a) => api.call('share', op, x.id, a), shPost = (x, m) => shCall(x, 'post', m).catch(() => {}), shLeave = x => shCall(x, 'stop').catch(() => {});
@@ -69,7 +69,7 @@ const shList = () => SH.v.saved.length > 0 && h('div', { class: 'shsaved' }, h('
   h('button', { class: 'pri', 'aria-label': tr('Watch') + ' ' + s.tag, onclick: () => shJoin(s.code) }, tr('Watch')), ibtn('pen', tr('Rename') + ' ' + s.tag, () => { SH.in = s.code; SH.tag = s.tag; shDraw(); $('#shtag')?.focus(); }), ibtn('x', tr('Remove') + ' ' + s.tag, () => shSaved(SH.v.saved.filter(o => o.code !== s.code))))));
 /** A mesma limpeza que o app faz antes de usar um código. */
 const shClean = c => String(c || '').normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
-const shDraw = () => { shWho(); shSign(); if (cur === 'tela') drawShare(); };
+const shDraw = () => { shWho(); shSeen(); shSign(); if (cur === 'tela') drawShare(); };
 function shEnd(x, msg = '') {
   for (const p of x.peers.values()) p.pc.close(); x.peers.clear(); fill(x.log); x.msg.value = ''; SH.err = msg;
   if (x === HO) { SH.busy = false; x.cam?.getTracks().forEach(t => t.stop()); shPrev.srcObject = null; Object.assign(x, { on: false, code: '', pending: '', cam: null, asks: [], kicked: false }); SH.src = null; if (!msg && SH.tab === 'host' && VS.length) SH.tab = VS[0].id; }
@@ -129,7 +129,7 @@ const shOpen = x => [...x.peers.values()].filter(p => p.chat?.readyState === 'op
 /** Som de mensagem nova. Se ainda está tocando, não recomeça nem se sobrepõe. */
 const shDing = new Audio('../data/chat.mp3'); shDing.volume = .5; const shRing = () => { if (SH.v?.ding !== false && shDing.paused) shDing.play().catch(() => {}); };
 const SHBELL = 'M8 2.2a3.6 3.6 0 0 1 3.600 3.600V9l1.400 2.300H3L4.400 9V5.800A3.600 3.600 0 0 1 8 2.200zM6.500 13.500h3';
-const shBell = () => { const off = SH.v?.ding === false, t = off ? tr('Turn on the message sound') : tr('Mute the message sound'); return h('button', { class: 'ibtn shbell', title: t, 'aria-label': t, onclick: async () => { if (!off) { shDing.pause(); shDing.currentTime = 0; } await shSave({ ding: off }); shDraw(); } }, icon(SHBELL + (off ? 'M2.500 2.500l11 11' : ''))); };
+const shBell = () => { const off = SH.v?.ding === false, t = off ? tr('Turn on notification sounds') : tr('Mute notification sounds'); return h('button', { class: 'ibtn shbell', title: t, 'aria-label': t, onclick: async () => { if (!off) { shDing.pause(); shDing.currentTime = 0; } await shSave({ ding: off }); shDraw(); } }, icon(SHBELL + (off ? 'M2.500 2.500l11 11' : ''))); };
 function shSay({ log }, name, text, me) {
   if (!me) shRing();
   const end = log.scrollHeight - log.scrollTop - log.clientHeight < 40; log.append(h('div', null, h('b', me ? { class: 'me' } : null, name), ' ', text));
@@ -145,7 +145,30 @@ function shWho() {
   on.forEach((p, me) => { const t = JSON.stringify({ who, me, host: SH.v.name || '' }); if (p.sent !== t) { p.sent = t; p.chat.send(t); } });
 }
 const shName = (x, or) => (typeof x === 'string' && x.trim().slice(0, 24)) || or;
-const shRoom = w => h('div', { class: 'shroom' }, h('h3', null, tr('In the room: {0}', w.names.length + 1)), h('div', null, h('span', null, w.host, ' ', h('span', { class: 'dim sm' }, tr('sharing'))), w.names.map((n, i) => h('span', null, n, i === w.me && h('span', { class: 'dim sm' }, ' ' + tr('you'))))));
+/** Dois tons curtos, feitos aqui mesmo: subindo quando alguém entra, descendo quando sai. */
+let shAc = null; function shTone(up, wait = 0) {
+  if (SH.v?.ding === false) return; try {
+    shAc ||= new AudioContext(); shAc.resume(); const t0 = shAc.currentTime + wait; (up ? [523, 784] : [659, 440]).forEach((hz, i) => {
+      const o = shAc.createOscillator(), g = shAc.createGain(), t = t0 + i * .11; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .015); g.gain.exponentialRampToValueAtTime(.001, t + .24); o.connect(g).connect(shAc.destination); o.start(t); o.stop(t + .25); });
+  } catch { /* sem saída de som */ }
+}
+/** Compara quem está em cada sala com a última vez. A primeira lista não faz som, nem o fim da transmissão. */
+function shSeen() {
+  for (const x of [HO, ...VS]) {
+    const w = x !== HO && [...x.peers.values()][0]?.who, was = x.seen, now = x.seen = x === HO ? (HO.on ? shOpen(HO) : null) : w ? w.names.filter((n, i) => i !== w.me) : null; if (!was || !now) continue;
+    const left = [...was], came = now.filter(n => { const i = left.indexOf(n); if (i >= 0) left.splice(i, 1); return i < 0; }); if (came.length) shTone(true); if (left.length) shTone(false, came.length ? .3 : 0);
+  }
+}
+/** Pessoas na sala: um botão com o total; a lista só aparece com um clique, e fecha com outro, com Esc ou clicando fora. */
+const SHPPL = 'M8 2.500a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400zM2.800 13.500c.300-3 2.400-4.300 5.200-4.300s4.900 1.300 5.200 4.300';
+const shPplShut = () => { SH.ppl = null; $('.shmenu')?.remove(); $('.shpeople button')?.setAttribute('aria-expanded', 'false'); };
+addEventListener('pointerdown', e => { if (SH.ppl && !e.target.closest?.('.shpeople')) shPplShut(); }); addEventListener('keydown', e => { if (e.key === 'Escape' && SH.ppl) { shPplShut(); $('.shpeople button')?.focus(); } });
+function shPeople(x) {
+  const w = x !== HO && [...x.peers.values()][0]?.who; if (x !== HO && !w) return null; const you = () => h('span', { class: 'dim sm' }, ' ' + tr('you')), open = SH.ppl === x.id;
+  const l = x === HO ? [...HO.peers].map(([id, p]) => h('div', { class: 'row' }, h('span', { class: 'grow cut' }, p.name, p.state !== 'connected' && h('span', { class: 'dim sm' }, ' ' + (SHST[p.state] || tr('connecting…')))), ibtn('x', tr('Remove') + ' ' + p.name, () => shKick(id)))) : w.names.map((n, i) => h('div', { class: 'cut' }, n, i === w.me && you())), t = tr('In the room: {0}', l.length + 1);
+  return h('div', { class: 'shpeople' }, h('button', { class: 'txt sm', title: t, 'aria-label': t, 'aria-expanded': String(open), onclick: () => { SH.ppl = open ? null : x.id; shDraw(); $('.shpeople button')?.focus(); } }, icon(SHPPL), h('span', { class: 'num' }, l.length + 1)),
+    open && h('div', { class: 'shmenu', role: 'group', 'aria-label': t }, h('div', { class: 'dim sm' }, tr('Sharing')), h('div', { class: 'cut' }, x === HO ? SH.v.name || tr('Host') : w.host, x === HO && you()), h('div', { class: 'dim sm' }, tr('Watching: {0} of 8', l.length)), l.length ? l : h('div', { class: 'faint sm' }, tr('Nobody yet'))));
+}
 /** Liga o canal do chat de uma pessoa. */
 function shChan(x, p, c) {
   p.chat = c; const may = shRate(20), host = x === HO; c.addEventListener('open', shDraw); c.addEventListener('close', shDraw);
@@ -158,7 +181,7 @@ function shChan(x, p, c) {
     shSay(x, p.name || tr('Someone'), text); for (const o of shOpen(x)) if (o !== p) o.chat.send(JSON.stringify({ name: p.name, text }));
   });
 }
-const shChat = x => { const on = shOpen(x).length > 0; x.msg.disabled = !on; return h('div', { class: 'shchat' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, tr('Chat')), shBell()), x.log, h('form', { class: 'row', onsubmit: e => shSend(e, x) }, x.msg, h('button', { type: 'submit', disabled: !on }, tr('Send')))); };
+const shChat = x => { const on = shOpen(x).length > 0; x.msg.disabled = !on; return h('div', { class: 'shchat' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, tr('Chat')), shPeople(x), shBell()), x.log, h('form', { class: 'row', onsubmit: e => shSend(e, x) }, x.msg, h('button', { type: 'submit', disabled: !on }, tr('Send')))); };
 async function shPeer(x, id, ice) {
   const host = x === HO, pc = new RTCPeerConnection({ iceServers: ice }), p = { pc, name: x.asks.find(a => a.id === id)?.name || '', state: 'new', wait: [], q: Promise.resolve() }; x.asks = x.asks.filter(a => a.id !== id); x.peers.set(id, p);
   const sig = data => shPost(x, { t: 'sig', to: id, data });
@@ -199,17 +222,16 @@ function shSetup() {
   const ok = async e => { e.preventDefault(); if (!p.value) return p.focus(); try { SH.v = await api.call('share', 'setup', { pass: p.value }); SH.setup = false; SH.err = ''; } catch (x) { SH.err = x.message; } shDraw(); };
   return h('form', { class: 'shform', onsubmit: ok }, h('h3', null, tr('Group password')), h('p', { class: 'dim' }, tr('Type it once to share or watch. No account needed. It stays encrypted on this computer.')), h('div', { class: 'row' }, p, h('button', { class: 'pri', type: 'submit' }, tr('Save')), SH.setup && SH.v.hasPass && h('button', { type: 'button', onclick: () => { SH.setup = false; SH.err = ''; shDraw(); } }, tr('Cancel'))));
 }
-const SHST = { connected: tr('watching'), disconnected: tr('reconnecting…') };
+const SHST = { disconnected: tr('reconnecting…') };
 function shHosting() {
-  const on = [...HO.peers];
   return h('div', { class: 'shlive' }, h('div', { class: 'shbox' }, shPrev, h('div', { class: 'dim sm' }, tr('You are sharing: {0}', HO.name)), shChat(HO)), h('div', { class: 'shside' },
     HO.code ? h('div', null, h('div', { class: 'dim sm' }, tr('Your code')), h('div', { class: 'row' }, h('b', { class: 'shcode num' }, HO.code), h('button', { onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(HO.code); b.textContent = tr('Copied'); } catch { /* dá para digitar */ } } }, tr('Copy'))), h('p', { class: 'dim sm' }, tr('Always the same. It works while you are sharing.'))) : h('p', { class: 'dim' }, tr('Creating the room…')),
     HO.asks.map(a => h('div', { class: 'shask' }, h('span', { class: 'grow' }, tr('{0} wants to watch', a.name)), h('button', { class: 'pri', onclick: () => shOut(a.id, true) }, tr('Accept')), h('button', { onclick: () => shOut(a.id, false) }, tr('Decline')))),
     shQSel(), shSound(on => { const a = HO.cam?.getAudioTracks()[0]; if (a) a.enabled = on; }, !HO.cam.getAudioTracks().length), !HO.cam.getAudioTracks().length && h('p', { class: 'dim sm' }, tr('No sound: the shared program couldn’t be captured. With a whole screen, the game must be open.')),
     shAutoBox(), HO.kicked && h('p', { class: 'dim sm' }, tr('Turned off because you removed someone, who could come back with the same code.')),
-    h('h3', null, tr('Watching: {0} of 8', on.length)), on.map(([id, p]) => h('div', { class: 'row' }, h('span', { class: 'grow' }, p.name, ' ', h('span', { class: 'dim sm' }, SHST[p.state] || tr('connecting…'))), ibtn('x', tr('Remove'), () => shKick(id)))), h('button', { class: 'shstop', onclick: () => shStop(HO) }, tr('Stop sharing'))));
+    h('button', { class: 'shstop', onclick: () => shStop(HO) }, tr('Stop sharing'))));
 }
-const shSide = (x, p) => p?.chat && h('div', { class: 'shside' }, p.who && shRoom(p.who), shChat(x));
+const shSide = (x, p) => p?.chat && h('div', { class: 'shside' }, shChat(x));
 const shAway = x => h('div', { class: 'shaway' }, h('p', null, tr('This screen is open in a separate window.')), h('div', { class: 'row' }, h('button', { onclick: () => x.win?.focus() }, tr('Show the window')), h('button', { onclick: () => shBack(x) }, tr('Bring back to the app'))));
 function shWatching(x) {
   const out = l => h('div', { class: 'row' }, h('button', { onclick: () => shStop(x) }, l)); x.bar();
