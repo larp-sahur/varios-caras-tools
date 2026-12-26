@@ -136,3 +136,4 @@ body.home{grid-template-columns:minmax(0,1fr)}.top>*{flex:none}.top>#rate,.top>#
 .sugg button .sgn,.sugg button .sgn>span{margin-left:0;text-align:left}.sgn{display:flex;flex-direction:column;line-height:1.25;min-width:0;text-align:left}
 /* faixas de título em bronze, como as janelas do jogo */
 .ptop h2,.phead,.cardx .cn{background:linear-gradient(90deg,rgba(190,150,86,.06),rgba(190,150,86,.24) 50%,rgba(190,150,86,.06))}.top::after{background:linear-gradient(90deg,var(--amber),transparent);width:220px;height:2px}button.on{background:linear-gradient(rgba(190,150,86,.2),rgba(190,150,86,.07))}.nav button.on{background:linear-gradient(90deg,rgba(190,150,86,.28),rgba(190,150,86,.05))}.tabs button.on{background:linear-gradient(rgba(190,150,86,.2),rgba(190,150,86,.07))}
+button{user-select:none}
