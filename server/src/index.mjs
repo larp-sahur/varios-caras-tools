@@ -1,8 +1,8 @@
 // Servidor do compartilhamento de tela: apresenta um app ao outro. O vídeo não passa por aqui.
 // Mensagens (JSON por WebSocket em /v1/<código>):
-//   app -> servidor: hello {role, pass, name} | accept {id} | drop {id} | sig {to, data}
+//   app -> servidor: hello {role, pass, name, key} | accept {id} | drop {id} | sig {to, data}
 //   servidor -> app: ready | wait | ask {id, name} | start {id, ice} | sig {from, data} | left {id} | end {why} | error {code}
-const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
+const CODE = /^[A-Z0-9]{4,16}$/; // cada pessoa escolhe o seu, fixo; até a 1.14 o app sorteava 8
 const HELLO_MS = 15e3, TRIES = 10, BLOCK_MS = 10 * 60e3, ROOMS = 20, ROOMS_MS = 3600e3, MAX_MSG = 64 * 1024, MAX_SIGS = 400, MAX_WAITING = 8;
 const GB_HOUR = 4; // pior caso por espectador: 8 Mbps o tempo todo pelo TURN, com folga
 const month = () => new Date().toISOString().slice(0, 7);
@@ -71,9 +71,14 @@ export class Room {
     if (!this.env.GROUP_PASSWORD) return no('setup');
     if ((await this.ask('blocked', { ip: me.ip })).blocked) return no('blocked');
     if (!(await same(m.pass, this.env.GROUP_PASSWORD))) { await this.ask('fail', { ip: me.ip }); return no('pass'); }
-    const name = String(m.name || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 24), host = this.host();
-    if (m.role === 'host') { if (host) return no('taken'); if ((await this.ask('open', { ip: me.ip })).blocked) return no('many'); this.set(ws, { role: 'host', name }); this.send(ws, { t: 'ready' }); return this.arm(); }
-    if (!host) { await this.ask('fail', { ip: me.ip }); return no('gone'); }
+    const name = String(m.name || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 24);
+    if (m.role === 'host') {
+      if ((await this.ask('open', { ip: me.ip })).blocked) return no('many'); const key = String(m.key || '').slice(0, 64), old = this.host();
+      // a mesma pessoa voltando, por exemplo depois de a internet cair: a conexão antiga sai. "key" é um segredo que só o app dela tem
+      if (old && !(key && old.key === key)) return no('taken'); if (old) { const l = this.all().filter(x => x.role); for (const x of l) this.shut(x.ws, { t: 'end', why: 'host' }); for (const x of l) await this.count(x); }
+      this.set(ws, { role: 'host', name, key }); this.send(ws, { t: 'ready' }); return this.arm();
+    }
+    const host = this.host(); if (!host) return no('gone'); // não conta como tentativa errada: a senha estava certa e o código é fixo, a transmissão só não começou
     if (this.all().filter(x => x.role === 'view' && !x.on).length >= MAX_WAITING) return no('full');
     this.set(ws, { role: 'view', name }); this.send(ws, { t: 'wait' }); this.send(host.ws, { t: 'ask', id: me.id, name }); return this.arm();
   }

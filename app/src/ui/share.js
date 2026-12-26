@@ -5,7 +5,7 @@ const SH = { v: null, src: null, err: '', busy: false, in: '', setup: false, tab
 const HO = { role: 'host', on: false, code: '', pending: '', name: '', cam: null, peers: new Map(), asks: [], kicked: false }, VI = { role: 'view', on: false, busy: false, live: false, hold: false, peers: new Map(), asks: [] };
 const shCall = (x, op, a) => api.call('share', op, x.role, a), shPost = (x, m) => shCall(x, 'post', m).catch(() => {}), shLeave = x => shCall(x, 'stop').catch(() => {});
 shLeave(HO); shLeave(VI); // a página recarregou, por exemplo ao trocar o idioma: fecha o que ficou aberto
-const SHERR = { pass: tr('Wrong group password. Type it again.'), setup: tr('The server has no group password set yet.'), gone: tr('Code not found. Check it, or ask for a new one.'), full: tr('The room is full.'), blocked: tr('Too many wrong attempts. Try again in 10 minutes.'), net: tr('Couldn’t reach the server. Check your internet connection.'), many: tr('You created too many rooms. Try again in an hour.'), taken: tr('Couldn’t create the room. Try again.') };
+const SHERR = { pass: tr('Wrong group password. Type it again.'), setup: tr('The server has no group password set yet.'), gone: tr('Nobody is sharing with this code right now. Check the code, or try again when the person starts.'), full: tr('The room is full.'), blocked: tr('Too many wrong attempts. Try again in 10 minutes.'), net: tr('Couldn’t reach the server. Check your internet connection.'), many: tr('You created too many rooms. Try again in an hour.'), taken: tr('Someone else is already sharing with this code. Choose another one.') };
 const SHEND = { host: tr('The screen share has ended.'), removed: tr('You were removed from this screen share.'), refused: tr('Your request was declined.'), time: tr('The room reached its time limit.'), net: tr('The connection to the server dropped.') };
 /** Qualidades: altura, quadros por segundo e o máximo de bits por segundo para cada pessoa. */
 const SHQ = { '1080p60': [1080, 60, 8e6], '1080p30': [1080, 30, 5e6], '720p60': [720, 60, 4.5e6], '720p30': [720, 30, 2.5e6], '480p30': [480, 30, 1.2e6] };
@@ -39,7 +39,8 @@ function shBar() {
 let shIdle; const shMove = () => { shPlay.classList.remove('idle'); clearTimeout(shIdle); shIdle = setTimeout(() => shPlay.classList.add('idle'), 2500); };
 for (const e of ['mousemove', 'mousedown', 'keydown']) shPlay.addEventListener(e, shMove);
 shVideo.addEventListener('volumechange', shBar); document.addEventListener('fullscreenchange', () => { shBar(); shMove(); if (VI.on && !shInFull()) shDraw(); });
-const shCode = c => c.slice(0, 4) + '-' + c.slice(4);
+/** A mesma limpeza que o app faz antes de usar um código. */
+const shClean = c => String(c || '').normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
 const shDraw = () => { shWho(); shSign(); if (cur === 'tela') drawShare(); };
 function shEnd(x, msg = '') {
   for (const p of x.peers.values()) p.pc.close(); x.peers.clear(); fill(x.log); x.msg.value = ''; SH.err = msg;
@@ -57,7 +58,12 @@ function shSign() {
   set(shSHost, HO.on, tr('You are sharing your screen. Watching: {0}', n) + (HO.asks.length ? '. ' + tr('Waiting for you to accept: {0}', HO.asks.length) : ''), n || ''); shSHost.classList.toggle('ask', HO.asks.length > 0);
   set(shSView, VI.on && VI.live, tr('You are watching a screen'), '');
 }
-async function loadShare() { try { SH.v = await api.call('share', 'view'); } catch (e) { SH.err = e.message; } shDraw(); }
+async function loadShare() { try { SH.v = await api.call('share', 'view'); SH.in ||= SH.v.last; } catch (e) { SH.err = e.message; } shDraw(); }
+/** O código é da pessoa e não muda: sem um, não dá para começar. */
+async function shStart(e) {
+  e.preventDefault(); const code = shClean($('#shcode').value); if (code.length < 4) { SH.err = tr('Choose a code with 4 to 16 letters or numbers.'); return shDraw(); }
+  await shSave({ code }); return shSources();
+}
 async function shSources() { SH.busy = true; SH.err = ''; shDraw(); try { SH.src = await api.call('share', 'sources'); if (!SH.src.length) { SH.src = null; SH.err = tr('No window to share was found.'); } } catch (e) { SH.src = null; SH.err = e.message; } SH.busy = false; shDraw(); }
 /** Primeiro a imagem, depois a sala: se a captura falhar, nenhum código é criado. */
 async function shHost(s) {
@@ -70,8 +76,8 @@ async function shHost(s) {
   try { HO.pending = await shCall(HO, 'open'); } catch (e) { shEnd(HO, e.message); }
 }
 async function shJoin() {
-  if (!SH.in.trim()) return; if (HO.code && SH.in.toUpperCase().replace(/[^A-Z0-9]/g, '') === HO.code) { SH.err = tr('This is your own code. Type the code of the person you want to watch.'); return shDraw(); }
-  try { SH.v = await api.call('share', 'setup', { name: $('#shname')?.value ?? SH.v.name }); } catch { /* o nome é opcional */ }
+  if (!SH.in.trim()) return; if (HO.code && shClean(SH.in) === HO.code) { SH.err = tr('This is your own code. Type the code of the person you want to watch.'); return shDraw(); }
+  try { SH.v = await api.call('share', 'setup', { name: $('#shname')?.value ?? SH.v.name, last: SH.in }); } catch { /* o nome é opcional */ }
   shVideo.muted = false; shVideo.volume = SH.v.volume; Object.assign(VI, { on: true, busy: true, live: false }); SH.err = ''; SH.tab = 'view'; shDraw(); try { await shCall(VI, 'open', SH.in); } catch (e) { shEnd(VI, e.message); }
 }
 /** H.264 na frente: é o que as placas de vídeo codificam sozinhas, então pesa menos no jogo. */
@@ -157,7 +163,7 @@ const SHST = { connected: tr('watching'), disconnected: tr('reconnecting…') };
 function shHosting() {
   const on = [...HO.peers];
   return h('div', { class: 'shlive' }, h('div', { class: 'shbox' }, shPrev, h('div', { class: 'dim sm' }, tr('You are sharing: {0}', HO.name)), shChat(HO)), h('div', { class: 'shside' },
-    HO.code ? h('div', null, h('div', { class: 'dim sm' }, tr('Invite code')), h('div', { class: 'row' }, h('b', { class: 'shcode num' }, shCode(HO.code)), h('button', { onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(shCode(HO.code)); b.textContent = tr('Copied'); } catch { /* dá para digitar */ } } }, tr('Copy'))), h('p', { class: 'dim sm' }, tr('The code stops working when you stop sharing.'))) : h('p', { class: 'dim' }, tr('Creating the room…')),
+    HO.code ? h('div', null, h('div', { class: 'dim sm' }, tr('Your code')), h('div', { class: 'row' }, h('b', { class: 'shcode num' }, HO.code), h('button', { onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(HO.code); b.textContent = tr('Copied'); } catch { /* dá para digitar */ } } }, tr('Copy'))), h('p', { class: 'dim sm' }, tr('Always the same. It works while you are sharing.'))) : h('p', { class: 'dim' }, tr('Creating the room…')),
     HO.asks.map(a => h('div', { class: 'shask' }, h('span', { class: 'grow' }, tr('{0} wants to watch', a.name)), h('button', { class: 'pri', onclick: () => shOut(a.id, true) }, tr('Accept')), h('button', { onclick: () => shOut(a.id, false) }, tr('Decline')))),
     shQSel(), shSound(on => { const a = HO.cam?.getAudioTracks()[0]; if (a) a.enabled = on; }, !HO.cam.getAudioTracks().length), !HO.cam.getAudioTracks().length && h('p', { class: 'dim sm' }, tr('No sound: the shared program couldn’t be captured. With a whole screen, the game must be open.')),
     shAutoBox(), HO.kicked && h('p', { class: 'dim sm' }, tr('Turned off because you removed someone, who could come back with the same code.')),
@@ -166,8 +172,8 @@ function shHosting() {
 const shSide = p => p?.chat && h('div', { class: 'shside' }, p.who && shRoom(p.who), shChat(VI));
 const shWatching = () => { shBar(); return VI.live ? h('div', { class: 'shlive' }, h('div', { class: 'shbox shwatch' }, shPlay, h('div', { class: 'row' }, h('button', { onclick: () => shStop(VI) }, tr('Leave')))), shSide([...VI.peers.values()][0])) : h('div', null, h('p', null, VI.peers.size ? tr('Connecting to the other computer…') : VI.busy ? tr('Waiting for the person sharing to accept you…') : ''), h('button', { onclick: () => shStop(VI) }, tr('Cancel'))); };
 const shPick = () => h('div', null, h('p', { class: 'dim' }, tr('Choose what to share. The game’s window is safer: a whole screen also shows notifications and other windows.')), h('div', { class: 'shopts' }, shQSel(), h('div', null, shSound(), h('div', { class: 'dim sm' }, tr('Only the sound of the window you share, without Discord or other programs. With a whole screen, only the game’s sound.')), shAutoBox(), h('div', { class: 'dim sm' }, tr('Anyone with the code and the group password joins without asking.')))), h('div', { class: 'shsrc' }, SH.src.map(s => h('button', { disabled: SH.busy, onclick: () => shHost(s) }, h('img', { src: s.img, alt: '' }), h('span', { class: 'cut' }, s.screen ? tr('Whole screen: {0}', s.name) : s.name)))), h('div', { class: 'row' }, h('button', { onclick: shSources }, tr('Refresh')), h('button', { onclick: () => { SH.src = null; shDraw(); } }, tr('Cancel'))));
-const shCardHost = () => h('section', null, h('h3', null, tr('Share your screen')), h('p', { class: 'dim' }, tr('Choose a window and send the code to up to 8 people. You approve each one.')), h('button', { class: 'pri', disabled: SH.busy, onclick: shSources }, tr('Choose what to share')));
-const shCardView = () => h('section', null, h('h3', null, tr('Watch someone')), h('p', { class: 'dim' }, tr('Type the code you received. The person sharing approves you.')), h('form', { class: 'row wrap', onsubmit: e => { e.preventDefault(); shJoin(); } }, h('input', { id: 'shin', placeholder: 'ABCD-EFGH', maxlength: 12, value: SH.in, 'aria-label': tr('Invite code'), oninput: e => { SH.in = e.target.value.toUpperCase(); } }), h('input', { id: 'shname', placeholder: tr('Your name (optional)'), maxlength: 24, value: SH.v.name, 'aria-label': tr('Your name (optional)') }), h('button', { class: 'pri', type: 'submit' }, tr('Watch'))));
+const shCardHost = () => h('section', null, h('h3', null, tr('Share your screen')), h('p', { class: 'dim' }, tr('Choose your code. It stays the same, so up to 8 people can use it to join whenever you are sharing.')), h('form', { class: 'row wrap', onsubmit: shStart }, h('input', { id: 'shcode', placeholder: tr('Your code'), maxlength: 16, value: SH.code ?? SH.v.code, 'aria-label': tr('Your code'), oninput: e => { SH.code = e.target.value; } }), h('button', { class: 'pri', type: 'submit', disabled: SH.busy }, tr('Choose what to share'))));
+const shCardView = () => h('section', null, h('h3', null, tr('Watch someone')), h('p', { class: 'dim' }, tr('Type the person’s code. They approve you.')), h('form', { class: 'row wrap', onsubmit: e => { e.preventDefault(); shJoin(); } }, h('input', { id: 'shin', placeholder: tr('Code'), maxlength: 20, value: SH.in, 'aria-label': tr('Code'), oninput: e => { SH.in = e.target.value.toUpperCase(); } }), h('input', { id: 'shname', placeholder: tr('Your name (optional)'), maxlength: 24, value: SH.v.name, 'aria-label': tr('Your name (optional)') }), h('button', { class: 'pri', type: 'submit' }, tr('Watch'))));
 const shHome = () => h('div', { class: 'shtwo' }, shCardHost(), shCardView(), h('p', { class: 'dim sm shnote' }, h('button', { class: 'txt sm', onclick: () => { SH.setup = true; SH.err = ''; shDraw(); } }, tr('Change the group password'))));
 /** Com uma das sessões aberta, cada uma tem a sua parte na aba, e dá para começar a outra sem parar esta. */
 function shBody() {
