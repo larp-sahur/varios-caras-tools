@@ -24,6 +24,10 @@ class_name = "Guard"
 name = "ONLINE"
 class_name = "Online"
 
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "Live"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "Guard"]
@@ -31,3 +35,7 @@ new_sqlite_classes = ["Room", "Guard"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Online"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Live"]

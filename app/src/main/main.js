@@ -16,8 +16,8 @@ const { Store } = require('./store');
 const { LogTail, guess } = require('./logtail');
 const Scan = require('./scan');
 const { Stash } = require('./stash');
-let share, online, boots, ritual, sales, chars, building, gauge, worth; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
-const { Updater } = require('./updater'); const { Share } = require('./share'), { Online } = require('./online');
+let share, online, live, boots, ritual, sales, chars, building, gauge, worth; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
+const { Updater } = require('./updater'); const { Share } = require('./share'), { Online, Live } = require('./online');
 const Value = require('../core/value'); const Suggest = require('../core/suggest'); const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
 const DEV = !app.isPackaged;
@@ -36,7 +36,7 @@ function diag(...a) { try { fs.mkdirSync(path.dirname(logFile), { recursive: tru
 process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandledRejection', e => diag('promessa', e?.stack || e));
 
 const DEFAULTS = {
-  language: 'en', autoUpdate: true, online: true, seenVersion: '', uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
+  language: 'en', autoUpdate: true, online: true, shareLive: true, seenVersion: '', uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
   league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, fullLimit: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualSpot: null, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
@@ -74,6 +74,7 @@ function makeWin(file, o = {}) {
 function createWindows() {
   const wa = screen.getPrimaryDisplay().workArea; homeWin = makeWin('home.html', { width: Math.min(wa.width - 40, Math.round(1180 * zoom())), height: Math.min(wa.height - 40, Math.round(760 * zoom())), minWidth: 900, minHeight: 560, transparent: false, backgroundColor: '#0c0a08', resizable: true, maximizable: true, minimizable: true, skipTaskbar: false, alwaysOnTop: false, hasShadow: true, title: 'Vários Caras Tools', icon: path.join(__dirname, '..', 'data', 'icon.png') });
   homeWin.on('close', e => { if (!quitting) { e.preventDefault(); homeWin.hide(); } });
+  for (const [e, seen] of [['show', true], ['restore', true], ['hide', false], ['minimize', false]]) homeWin.on(e, () => live?.sync({ seen }));
   homeWin.on('hide', () => { if (profit?.running) { profit.stop(); send(homeWin, 'profit', profit.view()); } if (stash?.running) send(homeWin, 'stashRows', stash.market(false)); });
   popup = makeWin('popup.html', { width: 460, height: 720 });
   scanWin = makeWin('scan.html', { focusable: false }); scanWin.setIgnoreMouseEvents(true);
@@ -337,7 +338,7 @@ function ipc() {
   h('settings', async patch => {
     const before = S; S = { ...S }; for (const k of Object.keys(patch)) if (k in DEFAULTS) S[k] = patch[k]; saveSettings(); if ('fullLimit' in patch) { fullLimit(); send(homeWin, 'use'); }
     if (patch.language && patch.language !== before.language) setTimeout(applyLang, 50);
-    if (patch.uiScale) applyZoom(); if ('online' in patch) online.set(S.online);
+    if (patch.uiScale) applyZoom(); if ('online' in patch) online.set(S.online); if ('shareLive' in patch && S.shareLive !== before.shareLive) share.quiet();
     if (patch.keys) { const o = { ...before.keys }; for (const k of Object.values(o)) try { globalShortcut.unregister(k); } catch { /* inválido */ } keysOn = false; setKeys(gameActive); }
     if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); ritual.reprice(true); exchange.setLeague(S.league); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket(); if (patch.priceBy) { stash.reprice(); ritual.reprice(); }
     if ('startup' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!S.startup, args: ['--hidden'], path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });
@@ -405,7 +406,7 @@ function ipc() {
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
   h('share', async (op, a, b) => { // nas operações de uma sessão, "a" é a sessão (host, v1, v2...) e "b" o conteúdo
-    if (op === 'view') return share.view(); if (op === 'turn') return share.turn(); if (op === 'setup') return share.setup(a || {}); if (op === 'sources') return share.sources(); if (op === 'pick') { share.pick = { id: String(b?.id || ''), pid: b?.sound ? soundPid(String(b.id)) : 0 }; return !!share.pick.pid; }
+    if (op === 'view') return share.view(); if (op === 'turn') return share.turn(); if (op === 'setup') { const v = share.setup(a || {}); live.sync(); return v; } if (op === 'live') { live.sync({ tab: a === true, seen: homeWin.isVisible() && !homeWin.isMinimized() }); return null; } if (op === 'sources') return share.sources(); if (op === 'pick') { share.pick = { id: String(b?.id || ''), pid: b?.sound ? soundPid(String(b.id)) : 0 }; return !!share.pick.pid; }
     if (op === 'open') return share.connect(a, b); if (op === 'post') return share.post(a, b); if (op === 'stop') return share.stop(a); return null;
   });
   h('pin', v => { pinned = !!v; return pinned; }); h('hide', () => hidePopup()); h('home', tab => { hidePopup(); showHome(tab); }); h('win', op => { if (op === 'min') homeWin.minimize(); else if (op === 'max') homeWin.isMaximized() ? homeWin.unmaximize() : homeWin.maximize(); else homeWin.hide(); });
@@ -425,7 +426,7 @@ async function loadLeagues() {
 
 app.on('second-instance', () => showHome());
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { quitting = true; share?.stop(); online?.stop(); building?.stop(); gauge?.stop(); store?.flush(); globalShortcut.unregisterAll(); log?.stop(); });
+app.on('before-quit', () => { quitting = true; share?.stop(); online?.stop(); live?.stop(); building?.stop(); gauge?.stop(); store?.flush(); globalShortcut.unregisterAll(); log?.stop(); });
 app.whenReady().then(async () => {
   store = new Store(app.getPath('userData')); const saved = store.read('ajustes', {}); S = { ...DEFAULTS, ...saved, keys: Object.fromEntries(Object.entries(DEFAULTS.keys).map(([k, v]) => [k, saved.keys?.[k] ?? v])) }; if (!Object.keys(saved).length) { S.seenVersion = app.getVersion(); saveSettings(); } // instalação nova: nada a anunciar
   if (!saved.v13) { S.autoSearch = true; S.v13 = true; store.write('ajustes', S); } // 1.12: apertar o atalho já é pedir o preço, então a busca volta a vir ligada (uma vez; depois vale o que o usuário escolher)
@@ -445,7 +446,8 @@ app.whenReady().then(async () => {
   craft = new Craft({ read: () => store.read('oficina'), write: d => store.write('oficina', d), exchange, parse: parseItem, update: d => send(homeWin, 'craft', d) });
   let au = null; if (app.isPackaged) try { au = require('electron-updater').autoUpdater; } catch (e) { diag('atualizador', e.message); }
   updater = new Updater({ au, app, enabled: () => S.autoUpdate, diag, update: d => send(homeWin, 'update', d), notes: async v => { const r = await net.fetch(news.url(v), { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); } }); updater.start();
-  share = new Share({ url: (DEV && process.env.VC_SHARE) || require('../data/share.json').url, read: () => store.read('tela'), write: d => store.write('tela', d), seal: s => safeStorage.encryptString(s).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')), send: m => { send(homeWin, 'share', m); if (m.t === 'ask' && !share.view().auto && (!homeWin.isFocused() || homeWin.isFullScreen()) && Notification.isSupported()) { const n = new Notification({ title: tr('{0} wants to watch', m.name || tr('Someone')), body: tr('Click to accept or decline.') }); n.on('click', () => showHome('tela')); n.show(); } }, sources: shareSources, fetch: (...a) => net.fetch(...a), diag });
+  share = new Share({ hidden: () => !S.shareLive, url: (DEV && process.env.VC_SHARE) || require('../data/share.json').url, read: () => store.read('tela'), write: d => store.write('tela', d), seal: s => safeStorage.encryptString(s).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')), send: m => { send(homeWin, 'share', m); if (m.t === 'ask' && !share.view().auto && (!homeWin.isFocused() || homeWin.isFullScreen()) && Notification.isSupported()) { const n = new Notification({ title: tr('{0} wants to watch', m.name || tr('Someone')), body: tr('Click to accept or decline.') }); n.on('click', () => showHome('tela')); n.show(); } }, sources: shareSources, fetch: (...a) => net.fetch(...a), diag });
+  live = new Live({ url: share.url, codes: () => share.view().saved.map(s => s.code), pass: () => share.pass, send: l => send(homeWin, 'live', l) });
   online = new Online({ url: DEV ? process.env.VC_SHARE : share.url, send: n => send(homeWin, 'online', n) }); setTimeout(() => online.set(S.online && !quitting), 4000); // em desenvolvimento não conta
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => { const p = share.pick; share.pick = null; try { cb(p?.id && req.frame === homeWin?.webContents.mainFrame ? { video: { id: p.id, name: '' }, ...(p.pid && { audio: 'applicationLoopback:' + p.pid }) } : null); } catch { /* pedido recusado */ } });
   log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess(); if (S.logOn) log.start(S.logPath);

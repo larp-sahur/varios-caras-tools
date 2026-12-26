@@ -2117,5 +2117,10 @@
  "The author suspects that turning greater currency into perfect loses some of it.": "Quem escreveu suspeita que transformar moedas greater em perfect perde parte delas.",
  "Ratings and tips are the opinion of {0}, from the Expedition Cheatsheet. They can change with patches.": "As notas e dicas são a opinião de {0}, na Expedition Cheatsheet. Podem mudar com os patches.",
  "Mute the message sound": "Silenciar o som das mensagens",
- "Turn on the message sound": "Ativar o som das mensagens"
+ "Turn on the message sound": "Ativar o som das mensagens",
+ "Live": "Ao vivo",
+ "Sharing now": "Transmitindo agora",
+ "Not sharing now": "Não está transmitindo agora",
+ "Show others when I am sharing my screen": "Mostrar aos outros quando eu estiver compartilhando a tela",
+ "Anyone in the group who saved your code sees “Live” next to it. They still need to ask to watch.": "Quem é do grupo e salvou o seu código vê “Ao vivo” ao lado dele. Para assistir, ainda precisa pedir."
 }

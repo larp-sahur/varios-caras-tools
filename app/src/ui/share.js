@@ -61,7 +61,11 @@ async function shKeep(e, raw) {
   SH.tag = ''; if (SH.tab === 'view' || !VS.length) SH.in = ''; await shSave({ name: SH.v.name }); return shSaved(has ? l.map(s => (s.code === code ? { code, tag } : s)) : [...l, { code, tag }]);
 }
 const shKeepForm = raw => h('form', { class: 'row wrap', onsubmit: e => shKeep(e, raw()) }, h('input', { id: 'shtag', placeholder: tr('Tag or name'), maxlength: 24, value: SH.tag, 'aria-label': tr('Tag or name'), oninput: e => { SH.tag = e.target.value; } }), h('button', { type: 'submit' }, tr('Save code')));
-const shList = () => SH.v.saved.length > 0 && h('div', { class: 'shsaved' }, h('h3', null, tr('Saved codes')), SH.v.saved.map(s => h('div', { class: 'row' }, h('div', { class: 'grow', title: s.tag }, h('div', { class: 'cut' }, s.tag), s.tag !== s.code && h('div', { class: 'dim sm cut' }, s.code)),
+/** Quais códigos salvos estão ao vivo agora; null enquanto não dá para saber. */
+let shOnAir = null, shTabOn; const shWatchLive = on => { if (on === shTabOn) return; shTabOn = on; api.call('share', 'live', on).catch(() => {}); };
+api.on('live', l => { shOnAir = l; shDraw(); });
+const shDot = code => { if (!shOnAir) return null; const on = shOnAir.includes(code), t = on ? tr('Sharing now') : tr('Not sharing now'); return h('i', { class: 'shdot' + (on ? ' on' : ''), role: 'img', title: t, 'aria-label': t }); };
+const shList = () => SH.v.saved.length > 0 && h('div', { class: 'shsaved' }, h('h3', null, tr('Saved codes')), SH.v.saved.map(s => h('div', { class: 'row' }, shDot(s.code), h('div', { class: 'grow', title: s.tag }, h('div', { class: 'cut' }, s.tag, shOnAir?.includes(s.code) && h('span', { class: 'good sm' }, '  ' + tr('Live'))), s.tag !== s.code && h('div', { class: 'dim sm cut' }, s.code)),
   h('button', { class: 'pri', 'aria-label': tr('Watch') + ' ' + s.tag, onclick: () => shJoin(s.code) }, tr('Watch')), h('button', { class: 'txt sm', 'aria-label': tr('Rename') + ' ' + s.tag, onclick: () => { SH.in = s.code; SH.tag = s.tag; shDraw(); $('#shtag')?.focus(); } }, tr('Rename')), h('button', { class: 'txt sm', 'aria-label': tr('Remove') + ' ' + s.tag, onclick: () => shSaved(SH.v.saved.filter(o => o.code !== s.code)) }, tr('Remove')))));
 /** A mesma limpeza que o app faz antes de usar um código. */
 const shClean = c => String(c || '').normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
