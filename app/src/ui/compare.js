@@ -6,8 +6,10 @@ const cleanT = t => t.replace(/\[(?:[^\]|]+\|)?([^\]]+)\]/g, '$1');
 const numsOf = t => (cleanT(t).match(/[+-]?\d+(?:\.\d+)?/g) || []).map(Number);
 /** O mesmo atributo vindo de fontes diferentes (explícito, fraturado, profanado) é a mesma linha; runas, encantamentos e implícitos ficam à parte. */
 const famOf = m => { const t = cleanT(m.text); if (!m.id) return m.type + ':' + t.replace(/[+-]?\d+(?:\.\d+)?/g, '#'); const i = m.id.indexOf('.'), p = m.id.slice(0, i); return (['explicit', 'fractured', 'desecrated', 'crafted'].includes(p) ? 'mod' : p) + (/^Bonded:/.test(t) ? '~' : '') + m.id.slice(i); };
+/** Os números que rolam, sem os fixos do texto ("com pelo menos 200 de Destreza"), quando o modelo do site diz quais são. */
+function rollsOf(text, t) { const n = numsOf(text), k = (t.match(/#/g) || []).length; if (!k || k >= n.length) return n; const m = cleanT(text).match(new RegExp('^' + t.replace(/^[+-]/, '').split('#').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([+-]?\\d+(?:\\.\\d+)?)').replace(/\bincreased\b/g, '(?:increased|reduced)').replace(/\bmore\b/g, '(?:more|less)') + '$', 'i')); return m ? m.slice(1).map(Number) : n; }
 /** Valor de uma linha com o sinal do site: "10% reduced" conta como -10 num atributo que o site chama de "increased". */
-function lineVal(m) { const n = numsOf(m.text), t = STX?.get(m.id)?.[1] || ''; if (!n.length) return 1; const v = n.reduce((a, b) => a + b, 0) / n.length; return (/\breduced\b/.test(m.text) && /\bincreased\b/.test(t)) || (/\bless\b/.test(m.text) && /\bmore\b/.test(t)) ? -v : v; }
+function lineVal(m) { const t = STX?.get(m.id)?.[1] || '', n = rollsOf(m.text, t); if (!n.length) return 1; const v = n.reduce((a, b) => a + b, 0) / n.length; return (/\breduced\b/.test(m.text) && /\bincreased\b/.test(t)) || (/\bless\b/.test(m.text) && /\bmore\b/.test(t)) ? -v : v; }
 /** Valor de uma propriedade que só vem escrita no cartão, como "5.00%" de chance de crítico. */
 const propVal = (l, k) => parseFloat(l.card.props.find(p => PROPK[cleanT(p[0]?.[0] || '').replace(/: $/, '')] === k)?.[1]?.[0]) || null;
 /** Valor do anúncio na linha escolhida; null quando o item não tem. */

@@ -3,7 +3,7 @@
 const G = require('../core/gamedata'), Remember = require('../core/remember'), { parseItem } = require('../core/parser'), { gameText } = require('../core/character'), { estimate } = require('../core/estimate');
 const wait = ms => new Promise(r => setTimeout(r, ms)), OLD = 24 * 36e5, HIDE = /^(Flask|Charm)/;
 /** Mesma peça, mesmo preço guardado, em qualquer personagem. */
-const keyOf = it => { let h = 5381; const s = JSON.stringify([it.card.rarity, it.card.name, it.base, it.card.mods.filter(m => m.type !== 'rune').map(m => m.text)]); for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + s.length.toString(36); };
+const keyOf = it => { let h = 5381; const s = JSON.stringify([it.card.rarity, it.card.name, it.base, it.card.mods.filter(m => m.type !== 'rune').map(m => m.text), ...(it.card.flags.includes('Twice Corrupted') ? [2] : [])]); for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + s.length.toString(36); };
 const PRICED = ['rare', 'magic', 'unique', 'relic'];
 const MODES = ['quick', 'broad'];
 /** Busca de uma peça: a rápida do Ctrl+D ou a ampla do Ctrl+Shift+D. */

@@ -23,7 +23,7 @@ class Stash {
   }
   /** Imagem nova. `screen`: captura da tela inteira, em que o tamanho da célula é conhecido. */
   async load(img, screen) {
-    this.market(false); this.img = img; this.px = null; this.rows = []; this.unknown = []; const { width: W, height: H } = img.getSize(); this.full = screen || (HEIGHTS.includes(H) && W / H > 1.45); const small = W > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; const s = this.settings().stash;
+    this.market(false); this.img = img; this.px = null; this.rows = []; this.unknown = []; this.taken = []; const { width: W, height: H } = img.getSize(); this.full = screen || (HEIGHTS.includes(H) && W / H > 1.45); const small = W > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; const s = this.settings().stash;
     return { w: W, h: H, url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), full: this.full, slot: Math.round(H * CELL), type: s.type, cols: s.cols, rows: s.rows, ...(await this.grid(s)) };
   }
   #pixels() { return (this.px ??= Scan.rgba(this.img)); }

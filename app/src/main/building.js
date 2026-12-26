@@ -41,11 +41,12 @@ class Building {
   /** Números de uma arma importada, que o código não traz. */
   async weapon(card) { try { return await this.call('weapon', { raw: toRaw(card) }); } catch { return null; } }
   // ---- pedidos da tela
-  async run(op, a = {}) {
-    if (op === 'list') return { list: this.list(), id: this.cur };
+  /** Um pedido por vez: abrir outra build espera a edição em andamento, senão ela seria guardada na build errada. */
+  async run(op, a = {}) { return op === 'list' ? { list: this.list(), id: this.cur } : this.#turn(() => this.#run(op, a)); }
+  async #run(op, a) {
     if (op === 'create') return this.#add(String(a.name || '').trim().slice(0, 60) || a.asc || a.cls, () => this.call('new', a));
     if (op === 'import') { const t = String(a.text || ''), c = codes(t)[0]; if (!c) throw new Error(this.tr('No build code copied. Copy one on poe.ninja or in Path of Building, then press the button.')); let xml; try { xml = await this.inflate(bytes(c)); } catch { throw new Error(this.tr('That code couldn’t be read. Copy it again.')); } const ch = read(xml); if (!ch) throw new Error(this.tr('That code isn’t a Path of Exile 2 build.')); return this.#add(a.name || whoIs(t.slice(0, t.indexOf(c))) || [ch.skill, ch.asc || ch.cls].filter(Boolean).join(' '), () => this.call('load', { xml })); }
-    if (op === 'open') { const b = this.l.find(x => x.id === a.id); if (!b) throw new Error(this.tr('This build no longer exists.')); this.cur = b.id; const s = await this.call('load', { xml: b.xml }); this.open = true; return this.#out(s, false); }
+    if (op === 'open') { const b = this.l.find(x => x.id === a.id); if (!b) throw new Error(this.tr('This build no longer exists.')); const old = this.cur; this.open = false; let s; try { s = await this.call('load', { xml: b.xml }); } catch (e) { this.cur = old; throw e; } this.cur = b.id; this.open = true; return this.#out(s, false); }
     if (op === 'rename') { const b = this.l.find(x => x.id === a.id); if (b) { b.name = String(a.name || '').trim().slice(0, 60) || b.name; this.write(this._l); } return { list: this.list(), id: this.cur }; }
     if (op === 'copy') { const b = this.l.find(x => x.id === a.id); return b && this.#add(this.tr('{0} (copy)', b.name), () => this.call('load', { xml: b.xml })); }
     if (op === 'remove') { this._l = this.l.filter(x => x.id !== a.id); if (this.cur === a.id) { this.cur = null; this.open = false; } this.write(this._l); return { list: this.list(), id: this.cur }; }

@@ -156,24 +156,25 @@ function payload() {
 }
 async function doSearch(model, own = true) {
   if (!S.league) throw new Error(tr('Choose a league at the top of the main window.'));
-  const s = await trade.search(model, S.league, own ? 'check' : 'search'); const key = s.id + S.league; searches.set(key, { s, model: s.model, rows: [] }); if (searches.size > 30) searches.delete(searches.keys().next().value);
+  const at = { league: S.league, it: own ? state.item : null, worth: own ? state.worth : null }, s = await trade.search(model, at.league, own ? 'check' : 'search'), key = s.id + at.league; searches.set(key, { ...at, s, model: s.model, rows: [] }); if (searches.size > 30) searches.delete(searches.keys().next().value);
   return fetchMore(key, 0, own);
 }
 async function fetchMore(key, from, own) {
   const q = searches.get(key); if (!q) throw new Error(tr('Search expired. Search again.'));
   const rows = await trade.listings(q.s, from, 10); q.rows.push(...rows.filter(r => !q.rows.some(x => x.id === r.id)));
   if (q.model.groups) q.model.stats = F.groupStats(q.model);
-  const it = own ? state.item : null;
+  // o item, o personagem e a liga de quando a busca começou: outro item pode ter sido aberto enquanto o site respondia
+  const it = own && q.league === S.league ? q.it : null;
   learnRows(it, rows);
   const est = estimate(q.rows, q.model, rateOf);
-  if (it && from === 0 && state.worth) worth.note(state.worth, q.model.mode, est, q.s, q.model);
+  if (it && from === 0 && q.worth) worth.note(q.worth, q.model.mode, est, q.s, q.model);
   if (it && from === 0 && est) addEval({ name: it.uniq?.n || it.name || it.baseRef, base: it.baseRef, rarity: it.rarity, icon: G.iconUrl(it.uniq || it.info), ex: est.mid, low: est.low, high: est.high, level: est.level, text: it.raw });
   return { key, cut: q.s.cut, total: q.s.total, url: q.s.url, shown: from + rows.length, max: q.s.ids.length, rows: q.rows.map(l => ({ ...l, ex: toEx(l.price, rateOf), sim: similarity(l, q.model), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n })), estimate: est, rates: exchange.rates() };
 }
 /** O que cada atributo acrescenta: repete a busca sem ele e compara os preços. Só quando o usuário pede, uma busca por atributo. */
 async function probe(model, mid) {
-  const it = state.item, l = Remember.boxes(model).filter(([, b]) => b.on && b.score > 0).sort((a, b) => b[1].score - a[1].score).slice(0, 3), out = []; if (!it || !(mid > 0) || !l.length) return { out, error: '' };
-  for (const [key, b] of l) { b.on = false; let m; try { m = structuredClone(model); } finally { b.on = true; } try { const s = await trade.search(m, S.league, 'check'), rows = await trade.listings(s, 0, 10); learnRows(it, rows); const e = estimate(rows, m, rateOf); if (e) out.push({ key, ex: e.mid, x: mid / e.mid }); } catch (e) { return { out, error: e.message }; } if (state.item !== it) break; }
+  const it = state.item, league = S.league, l = Remember.boxes(model).filter(([, b]) => b.on && b.score > 0).sort((a, b) => b[1].score - a[1].score).slice(0, 3), out = []; if (!it || !(mid > 0) || !l.length) return { out, error: '' };
+  for (const [key, b] of l) { b.on = false; let m; try { m = structuredClone(model); } finally { b.on = true; } try { const s = await trade.search(m, league, 'check'), rows = await trade.listings(s, 0, 10); if (S.league !== league) break; learnRows(it, rows); const e = estimate(rows, s.model, rateOf); if (e) out.push({ key, ex: e.mid, x: mid / e.mid }); } catch (e) { return { out, error: e.message }; } if (state.item !== it) break; }
   return { out, error: '' };
 }
 function learnRows(it, rows) { if (!rows.length) return; const k = it ? learnKey(it) : null; for (const l of rows) { const ex = toEx(l.price, rateOf); if (ex && k && !l.gone && ['rare', 'magic', 'unique'].includes(it.rarity)) learner.add({ i: l.id, l: S.league, k, p: ex, t: Date.now(), f: features(l.mods, l.ext, G.idToStat) }); } store.later('aprendizado', () => learner.dump()); }
@@ -247,7 +248,7 @@ async function readArea(kind, img, region, again, step) {
     const own = fresh && (['quick', 'broad'].includes(fresh.model.mode) ? fresh.model : Remember.build(fresh.item, 'quick', S));
     for (const o of mods) {
       const lab = { box: o.box, text: o.text, ex: null, note: fresh && !again ? '?' : undefined }; labels.push(lab); if (!fresh || !again) continue;
-      const fs = o.mods.map(m => { const st = m.st, ids = [...new Set([...(st.t.desecrated || []), ...(st.t.explicit || [])])], f = F.rollFilter({ ref: st.r, ids, value: m.value, negate: m.negate, option: m.option, type: 'desecrated', text: o.text }, 20); f.on = true; return f; });
+      const fs = o.mods.map(m => { const st = m.st, ids = [...new Set([...(st.t.desecrated || []), ...(st.t.explicit || [])])], f = F.rollFilter({ ref: st.r, ids, value: m.value, negate: m.negate, option: m.option, type: 'desecrated', text: o.text }, 20); f.on = true; f.score = 99; return f; }); // nota alta: se o site achar a busca grande, a opção é a última a sair
       try { const r = await trade.search({ ...own, useBase: false, stats: [...own.stats, ...fs] }, S.league, 'well'); const rows = await trade.listings(r, 0, 10); const e = estimate(rows, own, rateOf); lab.ex = e?.mid ?? null; lab.note = e ? tr('{0} listings', r.total) : tr('no similar listings'); } catch (e) { lab.note = e.message; if (e.code === 'RATE') { title = e.message; break; } }
       if (step?.(labels) === false) break;
     }
@@ -300,10 +301,11 @@ async function openStash(kind, data) {
 /** Cola uma vez o que o usuário copiou: código do Path of Building ou o nome da conta de quem é a última build. */
 async function pasteBuild() { const { codes, whoIs } = require('../core/builds'), t = (await readClip()).slice(0, 5e6); if (codes(t).length) return profit.buildsOp('add', t); if (t.length < 400 && whoIs(t)) return profit.buildsOp('who', t); throw new Error(tr('No build code copied. Copy one on poe.ninja, then press the button.')); }
 /** Procura um item pelo nome. Alguns únicos só existem corrompidos: sem nenhum resultado, tenta de novo com eles. */
-async function findNamed(it, why) { const u = it.s === 'U' && Suggest.uniqueOf(it), m = F.byName(u ? { ...u.it, many: u.many } : it, S.listing); let s = await trade.search(m, S.league, why); if (!s.total && m.misc.corrupted === false) { m.misc = {}; s = await trade.search(m, S.league, why); } return { m, s }; }
+async function findNamed(it, why, league = S.league) { const u = it.s === 'U' && Suggest.uniqueOf(it), m = F.byName(u ? { ...u.it, many: u.many } : it, S.listing); let s = await trade.search(m, league, why); if (!s.total && m.misc.corrupted === false) { m.misc = {}; s = await trade.search(m, league, why); } return { m, s }; }
 async function marketPrice(it) {
-  if (it.s !== 'U' && it.t) { const r = await trade.bulk(it.t, it.t === 'exalted' ? ['divine', 'chaos'] : it.t === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'stash'); const v = r.rows.map(x => toEx({ amount: x.unit, currency: x.currency }, rateOf)).filter(Boolean).sort((a, b) => a - b); while (v.length > 4 && v[0] < v[2] * 0.4) v.shift(); return { ex: v.length ? v[Math.min(2, v.length - 1)] : null, total: r.total }; }
-  const { m, s } = await findNamed(it, 'stash'), rows = await trade.listings(s, 0, 10), e = estimate(rows, m, rateOf); if (it.s === 'U') { const lg = S.league, k = Sales.key(it); try { await sales.check(lg, k, rows.filter(l => !l.gone).map(l => l.id), ids => trade.listings({ id: s.id, ids, why: 'stash' }, 0, 10)); } catch (x) { if (x.code !== 'RATE') diag('vendidos', x.message); } sales.note(lg, k, rows); } const low = Math.min(...rows.filter(l => !l.gone).map(l => toEx(l.price, rateOf)).filter(Boolean)); return { ex: e?.mid ?? null, total: s.total, low: isFinite(low) ? low : null, url: s.url };
+  const lg = S.league;
+  if (it.s !== 'U' && it.t) { const r = await trade.bulk(it.t, it.t === 'exalted' ? ['divine', 'chaos'] : it.t === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], lg, 'stash'); const v = r.rows.map(x => toEx({ amount: x.unit, currency: x.currency }, rateOf)).filter(Boolean).sort((a, b) => a - b); while (v.length > 4 && v[0] < v[2] * 0.4) v.shift(); return { ex: v.length ? v[Math.min(2, v.length - 1)] : null, total: r.total }; }
+  const { m, s } = await findNamed(it, 'stash', lg), rows = await trade.listings(s, 0, 10), e = estimate(rows, m, rateOf); if (it.s === 'U') { const k = Sales.key(it); try { await sales.check(lg, k, rows.filter(l => !l.gone).map(l => l.id), ids => trade.listings({ id: s.id, ids, why: 'stash' }, 0, 10)); } catch (x) { if (x.code !== 'RATE') diag('vendidos', x.message); } sales.note(lg, k, rows); } const low = Math.min(...rows.filter(l => !l.gone).map(l => toEx(l.price, rateOf)).filter(Boolean)); return { ex: e?.mid ?? null, total: s.total, low: isFinite(low) ? low : null, url: s.url };
 }
 
 // ---------- atlas
@@ -313,7 +315,7 @@ function nodeView(n) {
 }
 async function priceDrop(id, name) {
   const d = Atlas.loot(Atlas.byId.get(id)).find(x => x.name === name); if (!d?.item) throw new Error(tr('No search data for this item.'));
-  const { m, s } = await findNamed(d.item, 'atlas'), e = estimate(await trade.listings(s, 0, 10), m, rateOf); dropPrices.set(S.league + name, { at: Date.now(), ex: e?.mid ?? null, total: s.total }); return nodeView(Atlas.byId.get(id));
+  const lg = S.league, { m, s } = await findNamed(d.item, 'atlas', lg), e = estimate(await trade.listings(s, 0, 10), m, rateOf); dropPrices.set(lg + name, { at: Date.now(), ex: e?.mid ?? null, total: s.total }); return nodeView(Atlas.byId.get(id));
 }
 let nodeBusy = false;
 async function scanNode() {
@@ -358,7 +360,7 @@ function ipc() {
     return { rows: f ? gear(f, exchange.rates()).map(r => { const it = (G.byName.en.get(r.name) || []).filter(i => i.s === 'U').sort((a, b) => (b.b === r.base) - (a.b === r.base))[0] || G.find(r.name, 'I') || G.find(r.base, 'I'); return { ...itemView(it), ...r, n: r.name, uniq: /^Unique/.test(r.cat), ...(it ? {} : { icon: /^https:\/\/web\.poecdn\.com\//.test(r.art) ? r.art : null, c: G.find((r.base || '').replace(/^Rune(master|forg)ed /, ''), 'I')?.c }) }; }) : [], at: f?.at || null, rates: exchange.rates() || (f?.rates ? { divine: f.rates.exalted, chaos: f.rates.chaos ? f.rates.exalted / f.rates.chaos : null, exalted: 1 } : null), error };
   });
   h('swings', () => { const seen = new Set(), l = []; for (const it of G.items) if (it.x && !seen.has(it.x[0])) { seen.add(it.x[0]); l.push({ id: it.x[0], ids: it.x, item: it }); } return { rows: swings(l, exchange).map(({ item, ...r }) => ({ ...r, ...itemView(item), id: r.id, cat: catOf(item) })), rates: exchange.rates(), newest: Math.max(0, ...Object.keys(exchange.hours).map(Number)), busy: !!exchange.busy, error: exchange.error }; });
-  h('series', id => { const it = G.byExchange.get(id); return { item: itemView(it), price: exchange.price(it.x), band: exchange.band(it.x), series: exchange.series(it.x), rates: exchange.rates() }; });
+  h('series', id => { const it = G.byExchange.get(id); return it && { item: itemView(it), price: exchange.price(it.x), band: exchange.band(it.x), series: exchange.series(it.x), rates: exchange.rates() }; });
   h('seriesOf', k => { const it = G.items[k]; return it?.x ? { price: exchange.price(it.x) } : null; });
   h('findItems', q => Suggest.suggest(String(q)).map(({ it, bases, many }) => ({ ...itemView(it), k: G.items.indexOf(it), kind: it.s, base: it.b, bases, many, cat: it.c })));
   h('findStats', q => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); if (q.length < 3) return []; const r = []; for (const st of G.stats) { const t = [st.r, st.p?.[0]?.s || ''].map(x => x.toLowerCase()); if (t.some(x => w.every(y => x.includes(y)))) r.push(st); } return r.sort((a, b) => (b.t.pseudo ? 1 : 0) - (a.t.pseudo ? 1 : 0) || a.r.length - b.r.length).slice(0, 14).map(st => ({ ref: st.r, pt: st.p?.[0]?.s, opts: st.opt ? st.m.slice(0, 400).map(m => ({ s: m.s, v: m.v })) : null, types: Object.fromEntries(Object.entries(st.t)), inv: !!st.inv })); });

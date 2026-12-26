@@ -121,6 +121,10 @@ function drivers(rows, f, min = 40) {
   return ks.map((k, i) => { const x = Math.min(2.5, f[k] / med[i]), se = Math.sqrt(Math.max(1e-9, res * I[i][i])); return { k, x: Math.exp(Math.max(-3, Math.min(3, beta[i] * x))), t: Math.abs(beta[i]) / se, n }; }).filter(o => o.t > 2.5 && Math.abs(Math.log(o.x)) > 0.12).sort((a, b) => Math.abs(Math.log(b.x)) - Math.abs(Math.log(a.x)));
 }
 /** Soma as resistências elementais e de caos, como a busca faz, para comparar com a linha de total. */
-const ELE = [['#% to all Elemental Resistances', 3, 0], ['#% to Fire Resistance', 1, 0], ['#% to Cold Resistance', 1, 0], ['#% to Lightning Resistance', 1, 0], ['#% to Chaos Resistance', 0, 1], ['#% to Fire and Chaos Resistances', 1, 1], ['#% to Cold and Chaos Resistances', 1, 1], ['#% to Lightning and Chaos Resistances', 1, 1]];
-const fold = f => { const o = { ...f }; let e = 0, c = 0; for (const [k, a, b] of ELE) if (o[k]) { e += o[k] * a; c += o[k] * b; delete o[k]; } if (e) o['#% total Elemental Resistance'] = e; if (c) o['#% total to Chaos Resistance'] = c; if (o['# to maximum Life']) { o['+# total maximum Life'] = o['# to maximum Life'] + 2 * ((o['# to Strength'] || 0) + (o['# to all Attributes'] || 0)); delete o['# to maximum Life']; } return o; };
-module.exports = { fold, rank, choose, interest, share, top, drivers };
+const RES = [['#% to all Elemental Resistances', 3, 0], ['#% to Fire Resistance', 1, 0], ['#% to Cold Resistance', 1, 0], ['#% to Lightning Resistance', 1, 0],
+  ['#% to Fire and Lightning Resistances', 2, 0], ['#% to Fire and Cold Resistances', 2, 0], ['#% to Cold and Lightning Resistances', 2, 0],
+  ['#% to Chaos Resistance', 0, 1], ['#% to Fire and Chaos Resistances', 1, 1], ['#% to Cold and Chaos Resistances', 1, 1], ['#% to Lightning and Chaos Resistances', 1, 1], ['#% to All Resistances', 3, 1]];
+/** Atributos que dão Força, e com ela vida. */
+const STR = { '# to Strength': 1, '# to all Attributes': 1, '# to Strength and Intelligence': 1, '# to Strength and Dexterity': 1 };
+const fold = f => { const o = { ...f }; let e = 0, c = 0; for (const [k, a, b] of RES) if (o[k]) { e += o[k] * a; c += o[k] * b; delete o[k]; } if (e) o['#% total Elemental Resistance'] = e; if (c) o['#% total to Chaos Resistance'] = c; if (o['# to maximum Life']) { o['+# total maximum Life'] = o['# to maximum Life'] + 2 * Object.keys(STR).reduce((a, k) => a + (o[k] || 0), 0); delete o['# to maximum Life']; } return o; };
+module.exports = { RES, STR, fold, rank, choose, interest, share, top, drivers };

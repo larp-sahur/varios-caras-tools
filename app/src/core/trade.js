@@ -2,6 +2,7 @@
 const { tr } = require('./i18n');
 const { Limiter } = require('./ratelimit');
 const { toQuery, size, shrink } = require('./filters');
+const { matchStat, toNum } = require('./parser');
 const BIG = /too complex/i;
 const BASE = 'https://www.pathofexile.com';
 
@@ -60,7 +61,7 @@ class Trade {
   async bulk(tag, have, league, why, minimum) {
     const body = { engine: 'new', query: { status: { option: 'online' }, have, want: [tag], ...(minimum ? { minimum } : {}) }, sort: { have: 'asc' } };
     const d = await this.#realm('exchange', 'exchange', league, body, why);
-    const rows = Object.values(d.result || {}).flatMap(r => r.listing.offers.map(o => ({
+    const rows = Object.values(d.result || {}).flatMap(r => (r.listing?.offers || []).map(o => ({
       seller: r.listing.account.name, char: r.listing.account.lastCharacterName, afk: r.listing.account.online?.status === 'afk', at: Date.parse(r.listing.indexed),
       currency: o.exchange.currency, pay: o.exchange.amount, get: o.item.amount, stock: o.item.stock, unit: o.exchange.amount / o.item.amount })));
     return { id: d.id, total: d.total, rows, url: `${BASE}/trade2/exchange/poe2/${encodeURIComponent(league)}/${d.id}` };
@@ -92,7 +93,8 @@ function parseListing(r) {
   for (const k of ['enchantMods', 'runeMods', 'implicitMods', 'fracturedMods', 'explicitMods', 'mutatedMods', 'desecratedMods', 'craftedMods']) for (const [i, m] of (it[k] || []).entries()) {
     const old = typeof m === 'string' ? it.extended?.hashes?.[k.replace('Mods', '')]?.[i]?.[0] : null; // formato antigo: ids à parte, na mesma ordem
     const text = unmark(typeof m === 'string' ? m : m.description);
-    const nums = (text.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+    // números fixos do texto ("com pelo menos 200 de Destreza") não são rolagem: conta só o que varia, como no item lido
+    let nums = (text.match(/-?\d+(?:,\d{3})*(?:\.\d+)?/g) || []).map(toNum); if (nums.length > 1) { const r = matchStat(text)?.rolls; if (r?.length) nums = r.map(x => x.v); }
     mods.push({ type: k.replace('Mods', ''), text, id: typeof m === 'object' && m.hash ? m.hash.replace(/^stat\./, '') : old, value: nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null, tier: m.mods?.[0]?.tier || null });
   }
   return { id: r.id, name: it.name || '', type: it.typeLine, rarity: it.rarity, ilvl: it.ilvl, corrupted: !!it.corrupted, quality: null, icon: it.icon, mods, card: card(it, l),

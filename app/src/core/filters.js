@@ -13,10 +13,7 @@ const WEAPON = /^weapon\.(?!sceptre|wand|staff)/;
 const ARMOUR = /^armour\.(?!quiver)/;
 
 const EL = { fire: 1, cold: 1, lightning: 1 };
-const RES = [['#% to all Elemental Resistances', 3, 0], ['#% to Fire Resistance', 1, 0], ['#% to Cold Resistance', 1, 0], ['#% to Lightning Resistance', 1, 0],
-  ['#% to Fire and Lightning Resistances', 2, 0], ['#% to Fire and Cold Resistances', 2, 0], ['#% to Cold and Lightning Resistances', 2, 0],
-  ['#% to Chaos Resistance', 0, 1], ['#% to Fire and Chaos Resistances', 1, 1], ['#% to Cold and Chaos Resistances', 1, 1], ['#% to Lightning and Chaos Resistances', 1, 1], ['#% to All Resistances', 3, 1]];
-const STR = { '# to Strength': 1, '# to all Attributes': 1, '# to Strength and Intelligence': 1, '# to Strength and Dexterity': 1 };
+const { RES, STR } = V;
 const ATTR = { '# to Strength': 1, '# to Dexterity': 1, '# to Intelligence': 1, '# to all Attributes': 3, '# to Strength and Intelligence': 2, '# to Strength and Dexterity': 2, '# to Dexterity and Intelligence': 2 };
 const LOCAL_DEF = /^(#% increased (Armour|Evasion|Energy Shield|Runic Ward)(, | and |\b)|# to (Armour|Evasion Rating|maximum Energy Shield|maximum Runic Ward)$)/;
 const LOCAL_WEAPON = /^(#% increased Physical Damage$|Adds # to # (Physical|Fire|Cold|Lightning|Chaos) Damage$|#% increased Attack Speed$)/;

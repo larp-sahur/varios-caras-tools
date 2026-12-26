@@ -42,7 +42,7 @@ async function swPick(id) { PF.swi = id; PF.series = null; drawProfit(); if (id.
 /** A contagem do poe.ninja para em 10 mil. */
 const swN = x => nf(x.count) + (x.count >= 1e4 ? '+' : '');
 /** Abre a busca do app já com o item e procura: só no clique. */
-function swTrade(x) { backB(); B = { ...blank(), name: x.uniq ? x.n : null, baseRef: x.uniq ? x.base : x.base || x.n, raw: { ...(x.rarity ? { type_filters: { rarity: { option: x.rarity.toLowerCase() } } } : {}), ...(x.corrupted ? { misc_filters: { corrupted: { option: 'true' } } } : {}) } }; bTitle = x.uniq ? `${nm(x)}, ${x.base}` : nm(x); bRes = null; bErr = ''; AL2.pick = null; go('busca'); doB(); }
+function swTrade(x) { backB(); B = { ...blank(), name: x.uniq ? x.n : null, baseRef: x.uniq ? x.base : x.base || x.n, raw: { ...(x.rarity ? { type_filters: { rarity: { option: x.rarity.toLowerCase() } } } : {}), ...(x.corrupted ? { misc_filters: { corrupted: { option: 'true' } } } : {}) } }; bTitle = x.uniq ? `${nm(x)}, ${x.base}` : nm(x); dropB(); bErr = ''; AL2.pick = null; go('busca'); doB(); }
 function swRows() {
   const q = PF.swq.toLowerCase(), [k, c, p] = PF.swc.split(':'), best = (a, b) => b.score - a.score, by = { best, swing: (a, b) => b.swing - a.swing, day: (a, b) => !!a.gear - !!b.gear || (b.day || b.count) - (a.day || a.count), up: (a, b) => b.change - a.change, down: (a, b) => a.change - b.change, low: (a, b) => a.pos - b.pos || best(a, b), high: (a, b) => b.pos - a.pos || best(a, b) }[PF.sws];
   return swAll().filter(x => swOk(x) && (!k || (k === 'u') === !!x.gear) && (!c || x.cat === c) && (!p || x.slot === p) && (!q || [nm(x), x.n, x.base || ''].some(t => t.toLowerCase().includes(q)))).sort(by);

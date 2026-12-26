@@ -11,7 +11,7 @@ function similarity(l, model) {
   const on = (model.stats || []).filter(s => s.on && s.value && s.option === undefined), pr = (model.props || []).filter(p => p.on && l.ext?.[p.key]); let s = 0, n = 0, tot = null; const w = f => (f.score ? 0.4 + f.score / 6 : 1), put = (f, v, x) => { if (!v) return; s += w(f) * ratio(Math.abs(v), Math.abs(x)); n += w(f); };
   for (const f of on) {
     if (f.sum) put(f, l.mods.filter(x => x.id && f.id.includes(x.id)).reduce((a, x) => a + Math.abs(x.value || 0), 0), f.value);
-    else if (f.pseudo) { tot ??= V.fold(features(l.mods, null, G.idToStat)); put(f, tot[f.ref], f.value); }
+    else if (f.pseudo) { tot ??= V.fold(features(l.mods, null, G.idToStat, true)); put(f, tot[f.ref], f.value); }
     else put(f, l.mods.find(x => x.id && f.id.includes(x.id))?.value, f.value);
   }
   for (const p of pr) put(p, l.ext[p.key], p.value);
@@ -43,10 +43,10 @@ function estimate(listings, model, rateOf, now = Date.now()) {
   return { low, mid, high, n, removed: removed.map(r => r.l.id), score: Math.round(score), level: score >= 68 ? 'high' : score >= 42 ? 'medium' : 'low', few: n < FEW, source: 'anúncios' };
 }
 
-/** Características numéricas de um item: atributos por referência + DPS/defesas. */
-function features(mods, props, idToStat) {
+/** Características numéricas de um item: atributos por referência + DPS/defesas. `all`: com runas e encantos, que também entram nos totais do site. */
+function features(mods, props, idToStat, all) {
   const f = {};
-  for (const m of mods) { const ref = m.ref || (m.id && idToStat.get(m.id)?.r); if (!ref || ['rune', 'enchant'].includes(m.type)) continue; f[ref] = (f[ref] || 0) + Math.abs(m.value ?? 1); }
+  for (const m of mods) { const ref = m.ref || (m.id && idToStat.get(m.id)?.r); if (!ref || (!all && ['rune', 'enchant'].includes(m.type))) continue; f[ref] = (f[ref] || 0) + Math.abs(m.value ?? 1); }
   // os anúncios já trazem dano e defesa com 20% de qualidade: o item precisa vir na mesma conta
   for (const k of ['dps', 'pdps', 'edps', 'ar', 'ev', 'es']) if (props?.[k]) f['@' + k] = k === 'dps' && props.pdps20 ? props.dps - props.pdps + props.pdps20 : props[k + '20'] || props[k];
   return f;
@@ -59,7 +59,7 @@ function likeness(a, b, imp) {
 
 class Learner {
   constructor(data) { this.rows = data?.rows || []; this.ids = new Set(this.rows.map(r => r.i)); }
-  add(row) { if (this.ids.has(row.i)) { const o = this.rows.find(r => r.i === row.i); o.p = row.p; o.t = row.t; return; } this.rows.push(row); this.ids.add(row.i); if (this.rows.length > 20000) { const d = this.rows.splice(0, 2000); d.forEach(r => this.ids.delete(r.i)); } }
+  add(row) { if (this.ids.has(row.i)) { const o = this.rows.find(r => r.i === row.i); o.p = row.p; o.t = row.t; if (row.f) o.f = row.f; return; } this.rows.push(row); this.ids.add(row.i); if (this.rows.length > 20000) { const d = this.rows.splice(0, 2000); d.forEach(r => this.ids.delete(r.i)); } }
   /** Resposta instantânea, sem consultar o site. null quando não há base suficiente. */
   predict({ league, key, f, imp, now = Date.now() }) {
     const near = [];

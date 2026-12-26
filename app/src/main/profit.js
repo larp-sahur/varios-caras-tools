@@ -47,7 +47,7 @@ class Profit {
       let bad = 0; while (id === this.run && queue.length) { const ms = Math.max(this.trade.lim.search.waitMs(2, 0), this.trade.lim.fetch.waitMs(2, 0)); if (ms > 0) { this.wait = Math.ceil(ms / 1000); this.update({ running: true, wait: this.wait, left: queue.length }); await wait(Math.min(ms, 1000)); continue; } this.wait = 0; const t = queue[0];
         try { const s = await this.trade.search(t.model, league, 'profit'), rows = await this.trade.listings(s, 0, 10); if (id !== this.run) return; const old = this.results[t.id], r = P.summarize(rows, s.total, this.rateOf, old); this.results[t.id] = { ...r, hist: [...(old?.hist || []), { at: r.at, low: r.low || null, likely: r.likely || null, total: r.total }].slice(-20), url: this.link ? this.link(t.model, s) : s.url }; queue.shift(); bad = 0; this.write(league, this.results); this.update(this.view()); } catch (e) { if (e.code === 'RATE') { await wait(1500); continue; } this.error = e.message; queue.push(queue.shift()); if (++bad >= 3) break; } }
       if (id === this.run) await this.#sim(id); if (id === this.run) { this.running = false; this.wait = 0; this.update(this.view()); }
-    })().catch(e => { this.running = false; this.diag?.('lucro', e.stack); }); return this.view();
+    })().catch(e => { if (id === this.run) this.running = false; this.diag?.('lucro', e.stack); }); return this.view();
   }
 }
 module.exports = { Profit, DEF };

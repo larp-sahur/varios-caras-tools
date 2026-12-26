@@ -4,12 +4,13 @@ const CF = { bases: null, inv: [], type: 'Boots', it: null, st: null, m: 'trans0
 const cf = (f, ...a) => api.call('craft', f, ...a); const TAGN = t => t.replace(/_mod$/, '').replace(/_/g, ' ');
 const CTAB = [['cur', tr('Currencies')], ['ess', tr('Essences')], ['des', tr('Desecrate')], ['ref', tr('Reforge')]];
 async function loadCraft() { if (CF.bases) return drawCraft(); try { const d = await cf('init'); CF.bases = d.bases; CF.inv = d.inv; await cfSet(await cf('make', 'Drakeskin Boots', 82), true); } catch (e) { page('craft', 'Craft', null, h('p', { class: 'err' }, e.message)); } }
-async function cfSet(it, fresh) { if (CF.it && !fresh) CF.hist.push(CF.it); if (fresh) { CF.hist = []; CF.log = []; } CF.it = it; CF.marks = CF.marks.filter(k => k < it.mods.length); await cfState(); }
+/** Troca o item. As marcas seguem o modificador, que pode mudar de posição; a escolha pendente do Well of Souls era do item anterior. */
+async function cfSet(it, fresh) { const was = CF.it; if (was && !fresh) CF.hist.push({ it: was, log: CF.log }); if (fresh) { CF.hist = []; CF.log = []; } CF.marks = fresh || !was ? [] : CF.marks.map(k => it.mods.findIndex(m => m.i === was.mods[k]?.i)).filter(k => k >= 0); CF.ask = null; CF.it = it; await cfState(); }
 async function cfState() { CF.st = await cf('state', CF.it, CF.omens, CF.marks); if (!CF.st.methods.some(m => m.id === CF.m)) CF.m = 'trans0'; drawCraft(); cfCalc(); }
 const cfTry = f => async (...a) => { try { CF.err = ''; await f(...a); } catch (e) { CF.err = e.message; drawCraft(); } };
 const cfDiff = (a, b, name) => { const A = a.mods.map(m => m.text), B = b.mods.map(m => m.text), left = [...B], gone = []; for (const x of A) { const i = left.indexOf(x); if (i >= 0) left.splice(i, 1); else gone.push(x); } CF.log = [{ name, add: left.concat(b.ench && b.ench !== a.ench ? [b.ench] : []), cut: gone, note: b.corrupted && !a.corrupted ? tr('Corrupted') : '' }, ...CF.log].slice(0, 12); };
 const cfUse = cfTry(async () => { const m = CF.st.methods.find(x => x.id === CF.m), before = CF.st.v; if (!m || m.why) return; const r = await cf('apply', CF.it, CF.m, { omens: CF.omens, marks: CF.marks }); if (r.ask) { CF.ask = r; return drawCraft(); } if (!r.item) return; CF.marks = []; await cfSet(r.item, false); cfDiff(before, CF.st.v, m.n); drawCraft(); });
-const cfUndo = cfTry(async () => { const x = CF.hist.pop(); if (!x) return; CF.it = x; CF.marks = []; CF.log.shift(); await cfState(); });
+const cfUndo = cfTry(async () => { const x = CF.hist.pop(); if (!x) return; CF.it = x.it; CF.log = x.log; CF.marks = []; CF.ask = null; await cfState(); });
 async function cfCalc() { const goals = CF.goals; CF.calc = { wait: true }; cfCalcBox(); try { const r = await cf('calc', CF.it, CF.m, { omens: CF.omens, marks: CF.marks }, goals); if (r.stale) return; CF.calc = r; } catch (e) { CF.calc = { why: e.message }; } cfCalcBox(); }
 const pc = p => (p === 0 ? '0%' : p < 1e-4 ? '<0.01%' : (p * 100).toLocaleString(LOC, { maximumFractionDigits: p < 0.01 ? 3 : 2 }) + '%');
 

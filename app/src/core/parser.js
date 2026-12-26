@@ -121,14 +121,16 @@ function parseItem(textIn) {
     for (const l of sec) {
       const set = (k, prop, f) => { const x = pr(k, l); if (x !== null) { it.props[prop] = f(x); isProp = true; } };
       const n1 = x => toNum((x.match(NUM) || ['0'])[0]);
-      const avg = x => { const m = x.match(/(\d[\d.,]*)-(\d[\d.,]*)/); return m ? (toNum(m[1]) + toNum(m[2])) / 2 : 0; };
+      // números inteiros: em português o ponto separa os milhares ("1.234")
+      const int = r => toNum(lang === 'pt' && /^[+-]?\d{1,3}\.\d{3}$/.test(r) ? r.replace('.', '') : r), i1 = x => int((x.match(NUM) || ['0'])[0]);
+      const avg = x => { const m = x.match(/(\d[\d.,]*)-(\d[\d.,]*)/); return m ? (int(m[1]) + int(m[2])) / 2 : 0; };
       const sumAvg = x => x.split(/,\s(?=\d)/).reduce((a, p) => a + avg(p), 0);
       set('ITEM_LEVEL', 'ilvl', n1); if (pr('ITEM_LEVEL', l) !== null) sawLevel = true;
-      set('QUALITY', 'quality', n1); set('STACK_SIZE', 'stack', x => toNum(x.split('/')[0]));
+      set('QUALITY', 'quality', n1); set('STACK_SIZE', 'stack', i1);
       set('PHYSICAL_DAMAGE', 'phys', avg); set('ELEMENTAL_DAMAGE', 'eleSum', sumAvg);
       set('FIRE_DAMAGE', 'fire', avg); set('COLD_DAMAGE', 'cold', avg); set('LIGHTNING_DAMAGE', 'light', avg); set('CHAOS_DAMAGE', 'chaos', avg);
       set('CRIT_CHANCE', 'crit', n1); set('ATTACK_SPEED', 'aps', n1); set('RELOAD_SPEED', 'reload', n1);
-      set('ARMOUR', 'ar', n1); set('EVASION', 'ev', n1); set('ENERGY_SHIELD', 'es', n1); set('RUNIC_WARD', 'ward', n1); set('BLOCK_CHANCE', 'block', n1); set('BASE_SPIRIT', 'spirit', n1);
+      set('ARMOUR', 'ar', i1); set('EVASION', 'ev', i1); set('ENERGY_SHIELD', 'es', i1); set('RUNIC_WARD', 'ward', i1); set('BLOCK_CHANCE', 'block', n1); set('BASE_SPIRIT', 'spirit', n1);
       set('GEM_LEVEL', 'gemLevel', n1); set('AREA_LEVEL', 'areaLevel', n1);
       set('WAYSTONE_REVIVES', 'revives', n1); set('WAYSTONE_PACK_SIZE', 'packSize', n1); set('WAYSTONE_MAGIC_MONSTERS', 'magicMonsters', n1);
       set('WAYSTONE_RARE_MONSTERS', 'rareMonsters', n1); set('WAYSTONE_DROP_CHANCE', 'dropChance', n1); set('WAYSTONE_RARITY', 'itemRarity', n1); set('WAYSTONE_EFFECTIVENESS', 'monsterEff', n1); set('WAYSTONE_MONSTER_RARITY', 'monsterRarity', n1);
@@ -217,7 +219,7 @@ function derive(it) {
     const ele = p.eleSum || (p.fire || 0) + (p.cold || 0) + (p.light || 0);
     p.pdps = (p.phys || 0) * p.aps; p.edps = ele * p.aps; p.cdps = (p.chaos || 0) * p.aps; p.dps = p.pdps + p.edps + p.cdps;
     // dano físico com 20% de qualidade
-    if (!it.flags.corrupted && p.phys && (p.quality || 0) < 20 && it.rarity !== 'unique') {
+    if (!it.flags.corrupted && !it.flags.mirrored && p.phys && (p.quality || 0) < 20 && it.rarity !== 'unique') {
       const inc = it.mods.filter(m => m.ref === '#% increased Physical Damage').reduce((a, m) => a + (m.value || 0), 0);
       // no PoE 2 a qualidade multiplica à parte dos aumentos locais
       p.pdps20 = p.pdps / (1 + (p.quality || 0) / 100) * 1.2; p.incPhys = inc;
