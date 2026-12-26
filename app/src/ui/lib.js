@@ -48,7 +48,7 @@ function chart(series, rates, { height = 190, useDiv, daily } = {}) {
   const day = t => new Date(t * 1000).toLocaleDateString(LOC, { day: '2-digit', month: '2-digit' }), hr = t => new Date(t * 1000).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }), long = t1 - t0 > 40 * 3600;
   for (let i = 0; i < 4; i++) { const t = t0 + (t1 - t0) * i / 3; s.append(txt(X(t), H - 6, long ? day(t) : hr(t), i === 0 ? 'start' : i === 3 ? 'end' : 'middle')); }
   s.append(svgEl('polyline', { points: series.map(p => `${X(p.h).toFixed(1)},${Y(p[key]).toFixed(1)}`).join(' '), fill: 'none', stroke: '#dcb365', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-  const line = svgEl('line', { y1: T, y2: H - B, stroke: '#c9a566', visibility: 'hidden' }), dot = svgEl('circle', { r: 3.5, fill: '#dcb365', stroke: '#0b0f10', 'stroke-width': 2, visibility: 'hidden' }); s.append(line, dot);
+  const line = svgEl('line', { y1: T, y2: H - B, stroke: '#c9a566', visibility: 'hidden' }), dot = svgEl('circle', { r: 3.5, fill: '#dcb365', stroke: '#0c0a08', 'stroke-width': 2, visibility: 'hidden' }); s.append(line, dot);
   const read = h('div', { class: 'sm dim num', style: 'min-height:18px;margin-top:4px' }); const show = p => { read.textContent = daily ? tr('{0}: {1} {2}', day(p.h), nf(p[key]), useDiv ? 'div' : 'ex') : tr('{0} {1}: {2} {3}, {4} traded that hour', day(p.h), hr(p.h), nf(p[key]), useDiv ? 'div' : 'ex', nf(p.q)); };
   s.addEventListener('mousemove', e => { const r = s.getBoundingClientRect(), t = t0 + ((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (t1 - t0); const p = series.reduce((m, q) => (Math.abs(q.h - t) < Math.abs(m.h - t) ? q : m)); line.setAttribute('x1', X(p.h)); line.setAttribute('x2', X(p.h)); dot.setAttribute('cx', X(p.h)); dot.setAttribute('cy', Y(p[key])); line.setAttribute('visibility', 'visible'); dot.setAttribute('visibility', 'visible'); show(p); });
   show(series.at(-1)); return fill(box, s, read);
@@ -79,6 +79,8 @@ function estimateBox(e, rates, instant) {
     h('div', { class: 'sm dim', style: 'margin-top:5px' }, instant ? tr('Instant estimate from the local model, using {0} similar items you\'ve seen. Confidence: {1}.', e.n, tr(e.level)) : tr('{0} {1} sampled. Confidence: {2}.{3}', e.n, e.n === 1 ? tr('seller') : tr('sellers'), tr(e.level), e.removed?.length ? ` ${e.removed.length} ${e.removed.length === 1 ? tr('suspicious price ignored') : tr('suspicious prices ignored')}.` : '')),
     !instant && e.few && h('div', { class: 'sm dim', style: 'margin-top:4px' }, tr('Few sellers: treat this as the most you could ask, not a sure sale.'))];
 }
+/** Faixa das trocas recentes na troca de moedas, com aviso quando elas estão espalhadas demais para confiar num número só. */
+const bandLine = (b, rates) => b && [b.high > b.low * 1.02 && h('div', { class: 'sm dim', style: 'margin-top:4px' }, tr('Most trades in 24 h: '), range(b.low, b.high, rates)), b.wide && h('div', { class: 'sm', style: 'margin-top:4px;color:var(--amber)' }, tr('Trade prices vary a lot, so this one is less certain.'))];
 const VCOL = { '-1': 'pl', 0: '', 1: 'r-magic', 4: 'v-fire', 5: 'v-cold', 6: 'v-ligh', 7: 'v-chaos' };
 const segs = l => l.map(([t, c]) => h('span', { class: VCOL[c] ?? '' }, c === -1 ? kwText(t) : t));
 const FLAGN = { Unidentified: tr('Unidentified'), Corrupted: tr('Corrupted'), 'Twice Corrupted': tr('Twice Corrupted'), Mirrored: tr('Mirrored'), Sanctified: tr('Sanctified'), Desecrated: tr('Desecrated') };
