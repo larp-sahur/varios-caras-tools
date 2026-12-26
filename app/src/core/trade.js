@@ -39,10 +39,12 @@ class Trade {
   /** `why`: a ação do usuário que pediu a consulta. Sem ela, nada sai. */
   async search(model, league, why) {
     // o site limita o tamanho da busca de quem não está logado, e o limite muda: ao ser recusada, solta o atributo menos importante e tenta de novo
-    let m = model, d = null; const cut = [], drop = () => { const x = shrink(m); if (x) { m = x.model; cut.push(x.cut.replace(/\n/g, ' / ')); } return !!x; };
+    // único com várias bases vai só pelo nome, para pegar todas; se o site não aceitar, usa a base atual
+    const typed = x => (x.name && !x.baseRef && x.baseAlt ? { ...x, baseRef: x.baseAlt } : null);
+    let m = (this.needBase && typed(model)) || model, d = null; const cut = [], drop = () => { const x = shrink(m); if (x) { m = x.model; cut.push(x.cut.replace(/\n/g, ' / ')); } return !!x; };
     while (this.big && this.now() - this.big.t < 30 * 60e3 && size(toQuery(m)) >= this.big.n && drop());
     for (let n = 0; !d; n++) try { d = await this.#realm('search', 'search', league, toQuery(m), why); } catch (e) {
-      if (!BIG.test(e.message)) throw e; if (!m.groups) this.big = { n: size(toQuery(m)), t: this.now() };
+      if (!BIG.test(e.message)) { const x = e.code === 'API' && typed(m); if (!x) throw e; m = x; d = await this.#realm('search', 'search', league, toQuery(m), why); this.needBase = true; continue; } if (!m.groups) this.big = { n: size(toQuery(m)), t: this.now() };
       if (n < 3 && drop()) continue; const x = new Error(m.groups?.some(g => ['weight', 'weight2'].includes(g.type)) ? tr('The trade site only accepts weighted sums from people logged in on its page. Use a "count" group here instead.') : tr('The trade site says this search has too many filters. Turn some off and search again.')); x.code = 'BIG'; throw x;
     }
     return { why, model: m, cut, id: d.id, ids: d.result || [], total: d.total ?? (d.result || []).length, url: `${BASE}/trade2/search/poe2/${encodeURIComponent(league)}/${d.id}` };

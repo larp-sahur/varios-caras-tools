@@ -3,6 +3,8 @@ const LANG = new URLSearchParams(location.search).get('lang') === 'pt' ? 'pt' : 
 /** Textos em inglês no código; português vem de data/pt.js. */
 const tr = (s, ...a) => String((PTL && window.PT && window.PT[s]) || s).replace(/\{(\d)\}/g, (_, i) => a[i] ?? '');
 const nm = x => (PTL && x.p) || x.n;
+/** Uma sugestão de item: imagem, nome e, nos únicos, a base embaixo, como no jogo. */
+const sgItem = (x, s = 28) => [itemImg({ ...x, quiet: 1 }, s), h('span', { class: 'sgn' }, h('span', { class: x.kind === 'U' ? 'r-unique' : '' }, nm(x)), x.kind === 'U' && x.bases?.length ? h('span', { class: 'dim sm' }, x.bases.join(tr(' or '))) : PTL && x.p && x.p !== x.n ? h('span', { class: 'faint sm' }, x.n) : null)];
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 /** Cria elementos sem innerHTML: todo texto vindo do site ou do jogo entra como texto puro. */
 function h(tag, a, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(a || {})) { if (v === null || v === undefined || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (['value', 'checked', 'disabled', 'selected'].includes(k)) e[k] = v; else e.setAttribute(k, v); } e.append(...kids.flat(9).filter(x => x !== null && x !== undefined && x !== false).map(x => (x instanceof Node ? x : document.createTextNode(String(x))))); return e; }

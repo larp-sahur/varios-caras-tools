@@ -209,7 +209,7 @@ function groupQuery(m) {
 const num = v => v !== '' && v !== null && v !== undefined && Number.isFinite(+v);
 
 /** Busca de um único pelo nome, sem olhar rolagem: sem os corrompidos, que costumam ser mais baratos, como na avaliação do item. */
-const byName = (d, listing) => emptyModel({ rarity: d.s === 'U' ? 'unique' : 'any', name: d.s === 'U' ? d.n : null, baseRef: d.s === 'U' ? d.b : d.n, listing, misc: d.s === 'U' ? { corrupted: false } : {} });
+const byName = (d, listing) => emptyModel({ rarity: d.s === 'U' ? 'unique' : 'any', name: d.s === 'U' ? d.n : null, baseRef: d.s !== 'U' ? d.n : d.many ? '' : d.b, ...(d.many ? { baseAlt: d.b } : {}), listing, misc: d.s === 'U' ? { corrupted: false } : {} });
 /** Quantas condições de atributo a busca tem, contando cada alternativa. */
 const size = q => q.query.stats.reduce((a, g) => a + g.filters.length, 0);
 /** Uma cópia da busca sem o atributo ligado de menor peso, ou null se só restar um. Busca montada pelo usuário não é mexida. */
