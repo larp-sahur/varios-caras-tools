@@ -1,15 +1,17 @@
 'use strict';
 // Resultados da busca: clicar numa linha ordena por ela, Ctrl+clique a põe na busca, e a comparação de itens lado a lado.
 let bSort = null, bCmp = [], bCmpOn = false, bNote = null, STX = null; const CMPMAX = 5;
-const PROPK = { Armour: 'ar', Evasion: 'ev', 'Evasion Rating': 'ev', 'Energy Shield': 'es' };
+const PROPK = { Armour: 'ar', Evasion: 'ev', 'Evasion Rating': 'ev', 'Energy Shield': 'es', 'Critical Hit Chance': 'crit', 'Attacks per Second': 'aps' };
 const cleanT = t => t.replace(/\[(?:[^\]|]+\|)?([^\]]+)\]/g, '$1');
 const numsOf = t => (cleanT(t).match(/[+-]?\d+(?:\.\d+)?/g) || []).map(Number);
 /** O mesmo atributo vindo de fontes diferentes (explícito, fraturado, profanado) é a mesma linha; runas, encantamentos e implícitos ficam à parte. */
 const famOf = m => { const t = cleanT(m.text); if (!m.id) return m.type + ':' + t.replace(/[+-]?\d+(?:\.\d+)?/g, '#'); const i = m.id.indexOf('.'), p = m.id.slice(0, i); return (['explicit', 'fractured', 'desecrated', 'crafted'].includes(p) ? 'mod' : p) + (/^Bonded:/.test(t) ? '~' : '') + m.id.slice(i); };
 /** Valor de uma linha com o sinal do site: "10% reduced" conta como -10 num atributo que o site chama de "increased". */
 function lineVal(m) { const n = numsOf(m.text), t = STX?.get(m.id)?.[1] || ''; if (!n.length) return 1; const v = n.reduce((a, b) => a + b, 0) / n.length; return (/\breduced\b/.test(m.text) && /\bincreased\b/.test(t)) || (/\bless\b/.test(m.text) && /\bmore\b/.test(t)) ? -v : v; }
+/** Valor de uma propriedade que só vem escrita no cartão, como "5.00%" de chance de crítico. */
+const propVal = (l, k) => parseFloat(l.card.props.find(p => PROPK[cleanT(p[0]?.[0] || '').replace(/: $/, '')] === k)?.[1]?.[0]) || null;
 /** Valor do anúncio na linha escolhida; null quando o item não tem. */
-function sortVal(l, s) { if (s.fam) { const m = l.card.mods.filter(x => famOf(x) === s.fam); return m.length ? m.reduce((a, x) => a + lineVal(x), 0) : null; } const v = s.key === 'ilvl' ? l.ilvl : l.card[s.key] || l.ext?.[s.key]; return v || null; }
+function sortVal(l, s) { if (s.fam) { const m = l.card.mods.filter(x => famOf(x) === s.fam); return m.length ? m.reduce((a, x) => a + lineVal(x), 0) : null; } const v = s.key === 'price' ? l.ex : s.key === 'ilvl' ? l.ilvl : ['crit', 'aps'].includes(s.key) ? propVal(l, s.key) : l.card[s.key] || l.ext?.[s.key]; return v || null; }
 function sortRows(rows, s) { if (!s) return rows; return rows.map(l => [l, sortVal(l, s)]).sort((a, b) => (a[1] === null) - (b[1] === null) || (s.dir === 'desc' ? b[1] - a[1] : a[1] - b[1])).map(x => x[0]); }
 const statTexts = async () => { if (!STX) try { STX = new Map((await statList()).map(x => [x[0], x])); } catch { /* sem a lista, vale o texto da linha */ } };
 const inSearch = id => B.groups.filter(g => g.type !== 'not').flatMap(g => g.stats).find(s => (s.id ? [s.id] : s.types?.[s.type] || []).includes(id));
@@ -20,25 +22,27 @@ function putStat(s, min) {
   if (!f) { const x = STX?.get(id); let g = B.groups.find(y => y.type === 'and'); if (!g) B.groups.push(g = { type: 'and', stats: [] }); f = { on: true, id, text: x ? (PTL && x[2]) || x[1] : s.label.replace(/[+-]?\d+(?:\.\d+)?/g, '#'), type: x?.[3].id || id.split('.')[0], label: x?.[3].label || id.split('.')[0] }; g.stats.push(f); }
   f.on = true; delete f.auto; if (min !== undefined) f.min = String(min); openG.add('stats'); return id;
 }
-/** Clique numa linha: maior primeiro, depois menor primeiro, depois a ordem original. */
+/** Clique numa linha: maior primeiro (no preço, o menor), depois menor primeiro, depois a ordem original. */
 async function lineClick(s, e) {
   if (getSelection()?.toString()) return; await statTexts();
-  if (e.ctrlKey || e.metaKey) {
+  if ((e.ctrlKey || e.metaKey) && s.key !== 'price') {
     const v = Math.round((s.fam ? lineVal(s.m) : s.v) * 100) / 100, has = s.fam ? numsOf(s.m.text).length > 0 : true;
     if (s.fam) { if (!s.id) return; putStat(s, has ? v : undefined); } else { const g = FL.find(x => x.filters.some(f => f.id === s.key)); if (!g) return; cell(g.id, s.key).min = String(v); openG.add(g.id); }
     bNote = has ? tr('Added to your search: {0}, at least {1}', s.fam ? s.label.replace(/[+-]?\d+(?:\.\d+)?/g, '#') : s.label, nf(v)) : tr('Added to your search: {0}', s.label); return drawBusca();
   }
-  const same = bSort && bSort.key === s.key; bSort = !same ? { ...s, dir: 'desc' } : bSort.dir === 'desc' ? { ...bSort, dir: 'asc' } : null; bNote = null; drawBusca(); $('#br').scrollTop = 0;
+  const same = bSort && bSort.key === s.key; const first = s.key === 'price' && sortOn(s) !== 'asc' ? 'asc' : 'desc'; // já em ordem de preço, o clique inverte
+  bSort = !same ? { ...s, dir: first } : (s.key === 'price' ? bSort.dir === 'asc' : bSort.dir === 'desc') ? { ...bSort, dir: bSort.dir === 'asc' ? 'desc' : 'asc' } : null; bNote = null; drawBusca(); $('#br').scrollTop = 0;
 }
 /** Busca no site inteiro com a linha como ordem. O site só ordena por atributo que esteja na busca, então ele entra nela. */
-function sortAll() { const s = bSort; let k = s.key; if (s.fam) { const was = inSearch(searchId(s))?.on, id = putStat(s); if (!was) inSearch(id).auto = true; k = 'stat.' + id; } B.sort = { [k]: s.dir }; B.sortText = s.label.replace(/[+-]?\d+(?:\.\d+)?/g, '#'); doB(); }
+function sortAll() { const s = bSort; let k = s.key; if (s.fam) { const was = inSearch(searchId(s))?.on, id = putStat(s); if (!was) inSearch(id).auto = true; k = 'stat.' + id; } B.sort = { [k]: s.dir }; if (k === 'price') delete B.sortText; else B.sortText = s.label.replace(/[+-]?\d+(?:\.\d+)?/g, '#'); doB(); }
 /** Antes de cada busca: sai o atributo que só entrou para uma ordem anterior (`auto`, sem mínimo nem máximo), e a ordem por atributo que não está mais na busca volta ao preço. */
 function fixSort() { const k = Object.keys(B.sort)[0]; for (const g of B.groups) g.stats = g.stats.filter(s => !(s.auto && 'stat.' + s.id !== k && !s.min && !s.max)); if (k.startsWith('stat.') && !inSearch(k.slice(5))?.on) { B.sort = { price: 'asc' }; delete B.sortText; } }
 /** Direção da ordem em uso nesta linha: a do clique ou, sem ela, a que o site usou para estes resultados. */
 let bSite = null; const sortOn = s => (bSort ? (bSort.key === s.key ? bSort.dir : '') : bSite && (s.fam ? bSite.fam === s.fam : bSite.k === s.key) ? bSite.dir : '');
-const setSite = sort => { const [k, dir] = Object.entries(sort)[0], id = k.startsWith('stat.') ? k.slice(5) : ''; bSite = k === 'price' || k === 'indexed' ? null : { k, dir, fam: id && famOf({ id, text: '', type: id.split('.')[0] }) }; };
+const setSite = sort => { const [k, dir] = Object.entries(sort)[0], id = k.startsWith('stat.') ? k.slice(5) : ''; bSite = k === 'indexed' ? null : { k, dir, fam: id && famOf({ id, text: '', type: id.split('.')[0] }) }; };
 /** Atributos de uma linha clicável do cartão. */
 const lineAttr = s => ({ class: 'ln' + (sortOn(s) ? ' srt ' + sortOn(s) : ''), role: 'button', tabindex: 0, onclick: e => lineClick(s, e), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); lineClick(s, e); } } });
+const priceLine = l => ({ key: 'price', label: tr('Price'), v: l?.ex });
 const modLine = m => { const f = famOf(m); return { key: f, fam: f, id: m.id, m, label: cleanT(m.text).replace(/\n/g, ' ') }; };
 const cmpOf = r => ({ has: l => bCmp.some(x => x.l.id === l.id), full: () => bCmp.length >= CMPMAX, flip: l => { const i = bCmp.findIndex(x => x.l.id === l.id); if (i >= 0) bCmp.splice(i, 1); else if (bCmp.length < CMPMAX) bCmp.push({ l, r: { rates: r.rates, url: r.url } }); if (!bCmp.length) bCmpOn = false; drawBusca(); } });
 function cmpBtn(l, c) { const on = c.has(l), no = !on && c.full(); return h('button', { class: 'sm cmpb' + (on ? ' on' : ''), 'aria-pressed': String(on), disabled: no, title: no ? tr('Up to {0} items at once', CMPMAX) : null, onclick: e => { e.stopPropagation(); c.flip(l); } }, on ? tr('Comparing') : tr('Compare')); }

@@ -1710,7 +1710,6 @@
  "This flask holds {0} charges at most, so {0} are counted.": "Este frasco guarda no máximo {0} cargas, então são contadas {0}.",
  "Same as a full flask, which is already what an empty field counts.": "Igual ao frasco cheio, que já é o que o campo vazio conta.",
  "Counting {0} of {1} charges: {2}% of damage as extra physical, before buff effect.": "Contando {0} de {1} cargas: {2}% do dano como físico extra, antes do efeito de buffs.",
- "Click a line to sort by it, Ctrl+click to add it to your search. Hold Shift over an underlined word to read what it means": "Clique numa linha para ordenar por ela, Ctrl+clique para pôr na busca. Segure Shift sobre uma palavra sublinhada para ler o que ela significa",
  "Added to your search: {0}, at least {1}": "Adicionado à busca: {0}, no mínimo {1}",
  "Added to your search: {0}": "Adicionado à busca: {0}",
  "Up to {0} items at once": "Até {0} itens por vez",
@@ -1896,5 +1895,7 @@
  "Priced as a crafting base: ": "Avaliado como base de craft: ",
  "The trade site only accepts weighted sums from people logged in on its page. Use a \"count\" group here instead.": "O site de trade só aceita soma com peso de quem está logado na página dele. Use um grupo \"count\" aqui.",
  "The trade site says this search has too many filters. Turn some off and search again.": "O site de trade diz que esta busca tem filtros demais. Desligue alguns e busque de novo.",
- "The trade site limits how big a search can be, so this was left out: {0}": "O site de trade limita o tamanho da busca, então isto ficou de fora: {0}"
+ "The trade site limits how big a search can be, so this was left out: {0}": "O site de trade limita o tamanho da busca, então isto ficou de fora: {0}",
+ "Click a line or the price to sort by it, Ctrl+click a line to add it to your search. Hold Shift over an underlined word to read what it means": "Clique numa linha ou no preço para ordenar, Ctrl+clique numa linha para adicioná-la à busca. Segure Shift sobre uma palavra sublinhada para ler o que ela significa",
+ "Sort by price": "Ordenar pelo preço"
 }
