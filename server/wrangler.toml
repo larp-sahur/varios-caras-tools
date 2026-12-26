@@ -7,7 +7,7 @@ workers_dev = true
 keep_vars = true # não apaga o que foi acrescentado no painel
 
 [vars]
-MAX_VIEWERS = "4"     # quem assiste, sem contar quem transmite
+MAX_VIEWERS = "8"     # quem assiste, sem contar quem transmite
 MAX_HOURS = "6"       # duração máxima de uma sala
 TURN_LIMIT_GB = "800" # estimativa mensal em que o TURN é desligado (a cota gratuita é de 1.000 GB)
 

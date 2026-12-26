@@ -3,7 +3,7 @@
 //   app -> servidor: hello {role, pass, name} | accept {id} | drop {id} | sig {to, data}
 //   servidor -> app: ready | wait | ask {id, name} | start {id, ice} | sig {from, data} | left {id} | end {why} | error {code}
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
-const HELLO_MS = 15e3, TRIES = 10, BLOCK_MS = 10 * 60e3, ROOMS = 20, ROOMS_MS = 3600e3, MAX_MSG = 64 * 1024, MAX_SIGS = 400, MAX_WAITING = 6;
+const HELLO_MS = 15e3, TRIES = 10, BLOCK_MS = 10 * 60e3, ROOMS = 20, ROOMS_MS = 3600e3, MAX_MSG = 64 * 1024, MAX_SIGS = 400, MAX_WAITING = 8;
 const GB_HOUR = 4; // pior caso por espectador: 8 Mbps o tempo todo pelo TURN, com folga
 const month = () => new Date().toISOString().slice(0, 7);
 
@@ -35,7 +35,7 @@ export class Room {
   shut(ws, m) { if (m) this.send(ws, m); this.set(ws, { bye: true }); try { ws.close(1000); } catch { /* já fechou */ } }
 
   async fetch(req) {
-    if (this.all().length > 16) return new Response('full', { status: 429 });
+    if (this.all().length > 24) return new Response('full', { status: 429 });
     const [client, ws] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment({ id: crypto.randomUUID(), at: Date.now(), n: 0, ip: req.headers.get('CF-Connecting-IP') || '' });
     await this.arm(); return new Response(null, { status: 101, webSocket: client });
@@ -55,7 +55,7 @@ export class Room {
     const me = ws.deserializeAttachment(); if (!me || me.bye || !m) return;
     if (!me.role) return m.t === 'hello' && !me.busy ? this.hello(ws, me, m) : this.shut(ws, { t: 'error', code: 'bad' });
     if (m.t === 'sig') {
-      if (me.n >= MAX_SIGS * (me.role === 'host' ? 4 : 1)) return this.shut(ws, { t: 'error', code: 'bad' }); this.set(ws, { n: me.n + 1 });
+      if (me.n >= MAX_SIGS * (me.role === 'host' ? 8 : 1)) return this.shut(ws, { t: 'error', code: 'bad' }); this.set(ws, { n: me.n + 1 });
       const to = me.role === 'host' ? this.all().find(x => x.id === m.to && x.on) : me.on ? this.host() : null; if (to) this.send(to.ws, { t: 'sig', from: me.id, data: m.data }); return;
     }
     if (me.role !== 'host') return;

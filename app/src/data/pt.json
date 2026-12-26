@@ -1996,7 +1996,7 @@
  "{0} wants to watch": "{0} quer assistir",
  "Accept": "Aceitar",
  "Decline": "Recusar",
- "Watching: {0} of 4": "Assistindo: {0} de 4",
+ "Watching: {0} of 8": "Assistindo: {0} de 8",
  "Stop sharing": "Parar de compartilhar",
  "Full screen": "Tela cheia",
  "Leave": "Sair",
@@ -2018,7 +2018,7 @@
  "Group password": "Senha do grupo",
  "Type it once to share or watch. No account needed. It stays encrypted on this computer.": "Digite uma vez para compartilhar ou assistir. Não precisa de conta. Ela fica criptografada neste computador.",
  "Change the group password": "Mudar a senha do grupo",
- "Choose a window and send the code to up to 4 people. You approve each one.": "Escolha uma janela e envie o código para até 4 pessoas. Você aprova cada uma.",
+ "Choose a window and send the code to up to 8 people. You approve each one.": "Escolha uma janela e envie o código para até 8 pessoas. Você aprova cada uma.",
  "{0}p at {1} FPS (up to {2} Mbps per person)": "{0}p a {1} FPS (até {2} Mbps por pessoa)",
  "Share the sound": "Compartilhar o som",
  "No sound: the shared program couldn’t be captured. With a whole screen, the game must be open.": "Sem som: não foi possível captar o programa compartilhado. Com a tela inteira, o jogo precisa estar aberto.",
@@ -2029,5 +2029,8 @@
  "Send": "Enviar",
  "You": "Você",
  "Host": "Quem compartilha",
- "{0} (sharing)": "{0} (compartilhando)"
+ "{0} (sharing)": "{0} (compartilhando)",
+ "In the room: {0}": "Na sala: {0}",
+ "sharing": "compartilhando",
+ "you": "você"
 }
