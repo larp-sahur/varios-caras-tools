@@ -21,6 +21,8 @@ const ratio = (a, b) => { const r = Math.min(a, b) / Math.max(a, b); return Numb
 
 /** Anúncio parado há dias mostra o que ninguém pagou: conta menos. */
 const fresh = (at, now) => { const d = at ? (now - at) / 864e5 : 0; return d <= 2 ? 1 : Math.max(0.4, 1 - (d - 2) * 0.06); };
+/** Só os mais baratos dizem o preço: os seguintes são cada vez mais caros, e carregar mais anúncios não pode encarecer o item. */
+const NEAR = 10, FEW = 5;
 function estimate(listings, model, rateOf, now = Date.now()) {
   const seen = new Set(); let rows = [];
   for (const l of listings) {
@@ -32,13 +34,13 @@ function estimate(listings, model, rateOf, now = Date.now()) {
   const removed = [];
   // iscas: muito abaixo dos próximos anúncios
   while (rows.length >= 4) { const next = rows.slice(1, 6).map(r => r.ex), med = next[Math.floor(next.length / 2)]; if (rows[0].ex < med * 0.4 || (!rows[0].std && rows[0].ex < med * 0.7)) removed.push(rows.shift()); else break; }
-  if (!rows.length) return null;
+  if (!rows.length) return null; rows = rows.slice(0, NEAR);
   const n = rows.length, w = rows.map((r, i) => [r.ex, (0.35 + r.sim) / (1 + i * 0.18) * fresh(r.l.at, now)]);
   const mid = weightedMedian(w), low = rows[0].ex, high = rows[Math.min(n - 1, Math.max(1, Math.ceil(n * 0.6)))]?.ex ?? mid;
   const spread = high / Math.max(low, 1e-9), sim = rows.reduce((a, r) => a + r.sim, 0) / n;
   let score = Math.min(n, 10) / 10 * 45 + (spread < 1.5 ? 35 : spread < 2.5 ? 22 : spread < 4 ? 10 : 0) + sim * 20;
-  if (n < 3) score = Math.min(score, 30);
-  return { low, mid, high, n, removed: removed.map(r => r.l.id), score: Math.round(score), level: score >= 68 ? 'high' : score >= 42 ? 'medium' : 'low', source: 'anúncios' };
+  if (n < 3) score = Math.min(score, 30); else if (n < FEW) score = Math.min(score, 67); // com poucos vendedores, preços iguais não provam nada
+  return { low, mid, high, n, removed: removed.map(r => r.l.id), score: Math.round(score), level: score >= 68 ? 'high' : score >= 42 ? 'medium' : 'low', few: n < FEW, source: 'anúncios' };
 }
 
 /** Características numéricas de um item: atributos por referência + DPS/defesas. */

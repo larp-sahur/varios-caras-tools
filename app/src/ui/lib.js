@@ -76,7 +76,8 @@ function filterEditor(model, onEnter, collapsed = false) {
 function estimateBox(e, rates, instant) {
   if (!e) return h('div', { class: 'dim' }, tr('Not enough listings for an estimate.'));
   return [h('div', { class: 'row', style: 'align-items:baseline;gap:12px' }, h('span', { class: 'big' }, money(e.mid, rates)), h('span', { class: 'dim' }, tr('from '), range(e.low, e.high, rates))),
-    h('div', { class: 'sm dim', style: 'margin-top:5px' }, instant ? tr('Instant estimate from the local model, using {0} similar items you\'ve seen. Confidence: {1}.', e.n, tr(e.level)) : tr('{0} {1} sampled. Confidence: {2}.{3}', e.n, e.n === 1 ? tr('seller') : tr('sellers'), tr(e.level), e.removed?.length ? ` ${e.removed.length} ${e.removed.length === 1 ? tr('suspicious price ignored') : tr('suspicious prices ignored')}.` : ''))];
+    h('div', { class: 'sm dim', style: 'margin-top:5px' }, instant ? tr('Instant estimate from the local model, using {0} similar items you\'ve seen. Confidence: {1}.', e.n, tr(e.level)) : tr('{0} {1} sampled. Confidence: {2}.{3}', e.n, e.n === 1 ? tr('seller') : tr('sellers'), tr(e.level), e.removed?.length ? ` ${e.removed.length} ${e.removed.length === 1 ? tr('suspicious price ignored') : tr('suspicious prices ignored')}.` : '')),
+    !instant && e.few && h('div', { class: 'sm dim', style: 'margin-top:4px' }, tr('Few sellers: treat this as the most you could ask, not a sure sale.'))];
 }
 const VCOL = { '-1': 'pl', 0: '', 1: 'r-magic', 4: 'v-fire', 5: 'v-cold', 6: 'v-ligh', 7: 'v-chaos' };
 const segs = l => l.map(([t, c]) => h('span', { class: VCOL[c] ?? '' }, c === -1 ? kwText(t) : t));
