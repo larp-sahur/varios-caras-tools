@@ -24,7 +24,7 @@ function treeTotals(nodes) { const m = new Map(); for (const n of nodes) for (co
 /** Cria o quadro da árvore. `jewel(id)`: item encaixado naquele soquete. */
 function treeView(t, m, ch, jewel, ed) {
   const cv = h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none', role: 'img', 'aria-label': tr('Skill tree') }), box = h('div', { class: 'treebox' }, cv), g = cv.getContext('2d'); let W = 0, H = 0, k = 1, z = 0.05, X = 0, Y = 0, raf = 0, find = '', hot = null, tip = null, art = null, hl = null, heat = null, moved = false;
-  const col = s => (s === 1 ? '#ff8f6b' : s === 2 ? '#6bd48f' : '#f2c94c');
+  const col = s => (m.col || ['#f2c94c', '#ff8f6b', '#6bd48f'])[s || 0];
   const artOf = ch.cls && t.art[ch.cls.toLowerCase()]; if (artOf) (t.arts[ch.cls] ??= t.img('background-' + ch.cls.toLowerCase())).then(i => { art = i && [i, artOf[m.asc?.f || 0] || artOf[0]]; draw(); });
   function paint() {
     raf = 0; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0c0a08'; g.fillRect(0, 0, cv.width, cv.height); const s = z * k; g.setTransform(s, 0, 0, s, cv.width / 2 - X * s, cv.height / 2 - Y * s); const vx = W / 2 / z + 200, vy = H / 2 / z + 200, seen = n => Math.abs(n.x - X) < vx && Math.abs(n.y - Y) < vy;
