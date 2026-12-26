@@ -21,7 +21,7 @@ const ago = t => { const m = Math.max(0, (Date.now() - t) / 6e4); return m < 1 ?
 const pct = v => (v === null || v === undefined ? h('span', { class: 'faint' }, '-') : h('span', { class: v > 0.005 ? 'good' : v < -0.005 ? 'bad' : 'dim' }, (v > 0 ? '+' : '') + NF[Math.abs(v) < 0.1 ? 1 : 0].format(v * 100) + '%'));
 const svgEl = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const icon = d => { const s = svgEl('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }); s.append(svgEl('path', { d })); return s; };
-const ICO = { x: 'M3.5 3.5l9 9M12.5 3.5l-9 9', pen: 'M3 13l.700-3L10.500 3.200l2.300 2.300L6 12.300zM9 4.700L11.300 7', pin: 'M6 2h4l-.5 5 2.5 2.5H4L6.500 7zM8 9.500V14', home: 'M2.500 7.500L8 3l5.500 4.500V13h-11z', min: 'M3 8h10', max: 'M3.500 3.500h9v9h-9z' };
+const ICO = { x: 'M3.5 3.5l9 9M12.5 3.5l-9 9', up: 'M13 7a5.200 5.200 0 0 0-9.300-2M3.500 2.300V5.200H6.400M3 9a5.200 5.200 0 0 0 9.300 2M12.500 13.700V10.800H9.600', copy: 'M6 6h7.500v7.500H6zM10 3.500V2.500H2.500V10H3.500', pen: 'M3 13l.700-3L10.500 3.200l2.300 2.300L6 12.300zM9 4.700L11.300 7', pin: 'M6 2h4l-.5 5 2.5 2.5H4L6.500 7zM8 9.500V14', home: 'M2.500 7.500L8 3l5.500 4.500V13h-11z', min: 'M3 8h10', max: 'M3.500 3.500h9v9h-9z' };
 const ibtn = (i, title, onclick) => h('button', { class: 'ibtn', title, 'aria-label': title, onclick }, icon(ICO[i]));
 /** Desenhos próprios, em traço, para abas e para item sem imagem. */
 const GL = {

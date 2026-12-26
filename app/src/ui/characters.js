@@ -15,7 +15,7 @@ async function chUpdate(c) {
     if (!r.why) { CC.id = CC.id.map(x => (x === c.id ? r.id : x)); CC.d.delete(c.id); if (CH.id === c.id) return chOpen(r.id); }
   } catch (e) { CH.busy = false; CH.msg = e.message; CH.bad = true; } drawChars();
 }
-const chUpBtn = c => h('button', { class: 'txt sm', disabled: CH.busy, title: tr('Replaces this character with the code you copied, keeping its name and favorite'), onclick: () => chUpdate(c) }, tr('update'));
+const chUpBtn = c => { const b = ibtn('up', tr('update') + '. ' + tr('Replaces this character with the code you copied, keeping its name and favorite'), () => chUpdate(c)); b.disabled = !!CH.busy; return b; };
 const chStar = (c, after) => h('button', { class: 'ibtn', style: 'font-size:20px;line-height:1;color:' + (c.fav ? 'var(--amber)' : 'var(--faint)'), 'aria-pressed': String(!!c.fav), 'aria-label': c.fav ? tr('Remove from favorites') : tr('Add to favorites'), title: c.fav ? tr('Remove from favorites') : tr('Add to favorites'), onclick: async () => { const v = !c.fav; CH.l = await api.call('charFav', c.id, v); if (CH.d?.id === c.id) CH.d.fav = v; drawChars(); } }, c.fav ? '★' : '☆');
 const chN = c => c.name || [c.skill, c.asc || c.cls].filter(Boolean).join(' '), chS = c => [c.asc || c.cls, tr('level {0}', c.level), c.name && c.skill].filter(Boolean).join(', ');
 const chItems = () => CH.d.slots[CH.set.slots].slots;
