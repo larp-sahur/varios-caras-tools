@@ -58,6 +58,8 @@ const saveSettings = () => store.write('ajustes', S);
 // ---------- janelas
 const zoom = () => Math.max(1, Math.min(1.75, (S.uiScale || 115) / 100));
 function applyZoom() { for (const w of [homeWin, popup, scanWin, tradeWin]) if (w && !w.isDestroyed()) w.webContents.setZoomFactor(zoom()); if (popup?.isVisible()) placePopup(); }
+/** Aba Temple: endereço da página e os links dela que podem abrir no navegador. */
+const TEMPLE_URL = require('url').pathToFileURL(path.join(UI, '../temple/index.html')).href, TEMPLE = ['https://github.com/HonorCodes/a-temple-solver', 'https://buymeacoffee.com/honorcodes', 'https://pathofexile2.com/en/community/post/26966'];
 function makeWin(file, o = {}) {
   const w = new BrowserWindow({ show: false, frame: false, backgroundColor: '#00000000', transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, ...o,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false } });
@@ -66,7 +68,7 @@ function makeWin(file, o = {}) {
   w.webContents.on('render-process-gone', (_e, d) => { diag('tela fechou', file, d.reason, d.exitCode); if (d.reason !== 'clean-exit' && !quitting) setTimeout(() => { if (!w.isDestroyed()) w.reload(); }, 2000); });
   w.webContents.on('did-finish-load', () => w.webContents.setZoomFactor(zoom()));
   w.webContents.on('did-fail-load', (_e, c, m) => diag('falha ao carregar', file, c, m));
-  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault());
+  w.webContents.setWindowOpenHandler(({ url }) => { if (TEMPLE.includes(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; }); w.webContents.on('will-navigate', e => e.preventDefault()); w.webContents.on('will-frame-navigate', e => { if (!e.isMainFrame && !e.url.startsWith(TEMPLE_URL)) e.preventDefault(); });
   return w;
 }
 function createWindows() {

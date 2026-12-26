@@ -1,0 +1,9 @@
+/* Vários Caras Tools: o Temple Solver com as cores e fontes do app. Tudo o mais é do style.css original. */
+@font-face { font-family: Cinzel; src: url(../data/cinzel.woff2); font-weight: 400 900; }
+:root { --gold: #dcb365; --line: rgba(190, 154, 96, 0.24); --ink: #e8dfcf; --muted: #aa9e8a; --bg: #110e0b; --surface: #17130f; --serif: Cinzel, Georgia, serif; }
+body { background: var(--bg); padding: 0 16px; }
+.brand { display: none; }
+header { justify-content: flex-end; height: auto; padding: 10px 0; }
+.panel, dialog, .banner, button { border-radius: 0 !important; }
+#nav { gap: 8px; }
+@media (min-width: 640px) { .navbtn { width: auto; padding: 7px 12px; } .navbtn span { display: inline; } }
