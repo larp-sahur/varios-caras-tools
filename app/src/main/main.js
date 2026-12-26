@@ -400,15 +400,17 @@ function ipc() {
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
   h('share', async (op, a) => {
-    if (op === 'view') return share.view(); if (op === 'setup') return share.setup(a || {}); if (op === 'sources') return share.sources(); if (op === 'pick') { share.pick = String(a || ''); return true; }
+    if (op === 'view') return share.view(); if (op === 'setup') return share.setup(a || {}); if (op === 'sources') return share.sources(); if (op === 'pick') { share.pick = { id: String(a?.id || ''), pid: a?.sound ? soundPid(String(a.id)) : 0 }; return !!share.pick.pid; }
     if (op === 'host') return share.connect('host'); if (op === 'join') return share.connect('view', a); if (op === 'post') return share.post(a); if (op === 'stop') return share.stop(); return null;
   });
   h('pin', v => { pinned = !!v; return pinned; }); h('hide', () => hidePopup()); h('home', tab => { hidePopup(); showHome(tab); }); h('win', op => { if (op === 'min') homeWin.minimize(); else if (op === 'max') homeWin.isMaximized() ? homeWin.unmaximize() : homeWin.maximize(); else homeWin.hide(); });
 }
+/** De quem é o som: do programa dono da janela. Ao compartilhar a tela inteira, só o do jogo. O id "applicationLoopback" é do Chromium (media/audio/audio_device_description.h) e o Electron o repassa; exige Windows 10 2004 ou mais novo. */
+let gameSource = ''; const soundPid = id => { const w = (id.startsWith('window:') ? id : gameSource).split(':')[1]; return (w && win32?.pid(w | 0)) || 0; };
 /** Janelas e telas que dá para compartilhar, com o jogo primeiro. As janelas deste app ficam de fora. */
 async function shareSources() {
   const own = new Set(BrowserWindow.getAllWindows().map(w => w.getMediaSourceId().split(':')[1])), l = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 320, height: 180 } });
-  const rank = s => (s.name === GAME ? 0 : s.id.startsWith('screen:') ? 1 : 2); return l.filter(s => s.name && (s.id.startsWith('screen:') || !own.has(s.id.split(':')[1]))).sort((a, b) => rank(a) - rank(b)).map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), img: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL() }));
+  gameSource = l.find(s => s.name === GAME && s.id.startsWith('window:'))?.id || ''; const rank = s => (s.name === GAME ? 0 : s.id.startsWith('screen:') ? 1 : 2); return l.filter(s => s.name && (s.id.startsWith('screen:') || !own.has(s.id.split(':')[1]))).sort((a, b) => rank(a) - rank(b)).map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), img: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL() }));
 }
 async function loadLeagues() {
   leagues = await trade.leagues(); store.write('ligas', leagues);
@@ -439,7 +441,7 @@ app.whenReady().then(async () => {
   let au = null; if (app.isPackaged) try { au = require('electron-updater').autoUpdater; } catch (e) { diag('atualizador', e.message); }
   updater = new Updater({ au, app, enabled: () => S.autoUpdate, diag, update: d => send(homeWin, 'update', d), notes: async v => { const r = await net.fetch(news.url(v), { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); } }); updater.start();
   share = new Share({ url: (DEV && process.env.VC_SHARE) || require('../data/share.json').url, read: () => store.read('tela'), write: d => store.write('tela', d), seal: s => safeStorage.encryptString(s).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')), send: m => { send(homeWin, 'share', m); if (m.t === 'ask' && !homeWin.isFocused() && Notification.isSupported()) { const n = new Notification({ title: tr('{0} wants to watch', m.name || tr('Someone')), body: tr('Click to accept or decline.') }); n.on('click', () => showHome('tela')); n.show(); } }, sources: shareSources, diag });
-  session.defaultSession.setDisplayMediaRequestHandler((req, cb) => { const id = share.pick; share.pick = null; try { cb(id && req.frame === homeWin?.webContents.mainFrame ? { video: { id, name: '' } } : null); } catch { /* pedido recusado */ } });
+  session.defaultSession.setDisplayMediaRequestHandler((req, cb) => { const p = share.pick; share.pick = null; try { cb(p?.id && req.frame === homeWin?.webContents.mainFrame ? { video: { id: p.id, name: '' }, ...(p.pid && { audio: 'applicationLoopback:' + p.pid }) } : null); } catch { /* pedido recusado */ } });
   log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess(); if (S.logOn) log.start(S.logPath);
   makeTray();
   if (!process.argv.includes('--hidden')) { homeWin.once('ready-to-show', () => showHome()); setTimeout(() => { if (!homeWin.isVisible()) showHome(); }, 5000).unref?.(); }

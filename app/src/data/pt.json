@@ -2005,7 +2005,6 @@
  "Choose what to share. The game’s window is safer: a whole screen also shows notifications and other windows.": "Escolha o que compartilhar. A janela do jogo é mais segura: a tela inteira também mostra notificações e outras janelas.",
  "Whole screen: {0}": "Tela inteira: {0}",
  "Share your screen": "Compartilhe sua tela",
- "Choose a window and send the code to up to 4 people. You approve each one. Video only, without sound.": "Escolha uma janela e envie o código para até 4 pessoas. Você aprova cada uma. Só vídeo, sem som.",
  "Choose what to share": "Escolher o que compartilhar",
  "Watch someone": "Assistir a alguém",
  "Watch": "Assistir",
@@ -2019,5 +2018,11 @@
  "The server has no group password set yet.": "O servidor ainda não tem uma senha do grupo.",
  "Group password": "Senha do grupo",
  "Type it once to share or watch. No account needed. It stays encrypted on this computer.": "Digite uma vez para compartilhar ou assistir. Não precisa de conta. Ela fica criptografada neste computador.",
- "Change the group password": "Mudar a senha do grupo"
+ "Change the group password": "Mudar a senha do grupo",
+ "Choose a window and send the code to up to 4 people. You approve each one.": "Escolha uma janela e envie o código para até 4 pessoas. Você aprova cada uma.",
+ "{0}p at {1} FPS (up to {2} Mbps per person)": "{0}p a {1} FPS (até {2} Mbps por pessoa)",
+ "Share the sound": "Compartilhar o som",
+ "No sound: the shared program couldn’t be captured. With a whole screen, the game must be open.": "Sem som: não foi possível captar o programa compartilhado. Com a tela inteira, o jogo precisa estar aberto.",
+ "Volume": "Volume",
+ "Only the sound of the window you share, without Discord or other programs. With a whole screen, only the game’s sound.": "Só o som da janela que você compartilha, sem Discord nem outros programas. Com a tela inteira, só o som do jogo."
 }

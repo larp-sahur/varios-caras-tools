@@ -7,7 +7,7 @@ if (process.platform === 'win32') {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const combo = async vk => { const had = n.chord(vk); await wait(14); n.key(vk, 1); if (!had) { await wait(12); n.key(VK.CTRL, 1); } };
   api = {
-    foregroundTitle: n.foreground, focus: n.focus,
+    pid: n.pid, foregroundTitle: n.foreground, focus: n.focus,
     copy: () => combo(VK.C), paste: () => combo(VK.V),
     enter: async () => { n.key(VK.ENTER, 0); await wait(12); n.key(VK.ENTER, 1); },
     altDown: () => n.held(0x12), shiftDown: () => n.held(0x10),

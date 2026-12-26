@@ -1,0 +1,33 @@
+name: som
+# Temporario: confere no Windows de verdade o som de um programa so.
+on:
+  push:
+    branches: [claude/zen-lamport-b6tp54]
+permissions:
+  contents: read
+jobs:
+  som:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: |
+          node -e "const n=require('./src/main/janela.node');console.log(Object.keys(n),n.pid(0))"
+          E=node_modules/electron/dist/electron.exe
+          $E test/som/tom.js "Path of Exile 2" 440 & $E test/som/tom.js "Outro programa" 1500 &
+          sleep 6
+          VC_DATA="$RUNNER_TEMP/vc" VC_MOCK=test/som/mock.js timeout 120 $E . 2>&1 | tee out.txt || true
+          grep -q "^FIM 0" out.txt
