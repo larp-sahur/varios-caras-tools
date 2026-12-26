@@ -41,7 +41,7 @@ const TOP = new Map();
 /** Maior valor que cada atributo alcança neste tipo de item. */
 function top(cls) {
   let o = TOP.get(cls); if (o) return o; TOP.set(cls, o = {}); const bs = new Map(), ts = typesOf(cls); for (const b of C.BASE.values()) if (ts.includes(b.type)) bs.set(b.type + [...b.tags].sort(), b);
-  for (const b of bs.values()) for (const k of ['e', 'd', 'c']) for (const { m } of C.pool(b.n, k)) for (const line of m.text.split('\n')) { const s = matchStat(line.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$2')); if (!s || !s.rolls.length) continue; const v = Math.abs(s.rolls.reduce((a, q) => a + q.v, 0) / s.rolls.length); o[s.st.r] = Math.max(o[s.st.r] || 0, v); }
+  for (const b of bs.values()) for (const k of ['e', 'd', 'c']) for (const { m } of C.possible(b.n, k)) for (const line of m.text.split('\n')) { const s = matchStat(line.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$2')); if (!s || !s.rolls.length) continue; const v = Math.abs(s.rolls.reduce((a, q) => a + q.v, 0) / s.rolls.length); o[s.st.r] = Math.max(o[s.st.r] || 0, v); }
   return o;
 }
 const DEF = { ar: 'Armour', ev: 'Evasion', es: 'EnergyShield', ward: 'Ward' }, DEFFLAT = { ar: '# to Armour', ev: '# to Evasion Rating', es: '# to maximum Energy Shield' }, MAX = new Map();

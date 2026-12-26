@@ -36,6 +36,9 @@ function rates(hours, upTo = Infinity) {
   return d ? { divine: d, chaos: c || null, exalted: 1 } : null;
 }
 
+/** Taxas de uma hora só. O resumo de uma hora não muda depois de pronto, então a conta é feita uma vez. */
+const HOUR = new WeakMap(), hourRates = hr => { let r = HOUR.get(hr); if (r === undefined) HOUR.set(hr, r = rates({ 0: hr })); return r; };
+
 /** Mediana ponderada; horas recentes pesam mais (meia-vida de 2 h) e param quando há volume suficiente. */
 function price(hours, ids, span = 24) {
   if (!ids?.length) return null; // item que não é negociado na troca de moedas
@@ -47,7 +50,7 @@ function price(hours, ids, span = 24) {
   const vals = []; let got = 0;
   for (const h of keys) {
     if (h < keys[0] - span * H || got >= 100) break;
-    const w = 0.5 ** ((keys[0] - h) / H / 2), r = rates({ [h]: hours[h] }) || now;
+    const w = 0.5 ** ((keys[0] - h) / H / 2), r = hourRates(hours[h]) || now;
     for (const id of ids) for (const [q, m, p] of hours[h][id] || []) { const worth = m === 0 ? r.divine : m === 1 ? (r.chaos || now.chaos) : 1; if (worth) { vals.push([p / q * worth, q * w]); got += q; } }
   }
   const ex = weightedMedian(vals);
@@ -59,7 +62,7 @@ function vol(hours, ids, span) { const k = Object.keys(hours).map(Number), top =
 function series(hours, ids) {
   const out = [];
   for (const h of Object.keys(hours).map(Number).sort((a, b) => a - b)) {
-    const r = rates({ [h]: hours[h] }) || rates(hours, h); if (!r) continue;
+    const r = hourRates(hours[h]) || rates(hours, h); if (!r) continue;
     let ex = null, q = 0;
     if (ids.includes(EX)) ex = 1; else {
       const v = []; for (const id of ids) for (const [n, m, p] of hours[h][id] || []) { const w = m === 0 ? r.divine : m === 1 ? r.chaos : 1; if (w) { v.push([p / n * w, n]); q += n; } }
@@ -103,7 +106,7 @@ class Exchange {
     if (ok) { this.error = null; this.save?.(league, { hours: this.hours }); }
   }
   rates() { return rates(this.hours); }
-  ratesAt(h) { return this.hours[h] ? rates({ [h]: this.hours[h] }) : null; }
+  ratesAt(h) { return this.hours[h] ? hourRates(this.hours[h]) : null; }
   price(ids) { return price(this.hours, ids); }
   series(ids) { return series(this.hours, ids); }
 }

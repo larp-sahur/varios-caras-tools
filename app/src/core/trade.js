@@ -45,7 +45,7 @@ class Trade {
     while (this.big && this.now() - this.big.t < 30 * 60e3 && size(toQuery(m)) >= this.big.n && drop());
     for (let n = 0; !d; n++) try { d = await this.#realm('search', 'search', league, toQuery(m), why); } catch (e) {
       if (!BIG.test(e.message)) { const x = e.code === 'API' && typed(m); if (!x) throw e; m = x; d = await this.#realm('search', 'search', league, toQuery(m), why); this.needBase = true; continue; } if (!m.groups) this.big = { n: size(toQuery(m)), t: this.now() };
-      if (n < 3 && drop()) continue; const x = new Error(m.groups?.some(g => ['weight', 'weight2'].includes(g.type)) ? tr('The trade site only accepts weighted sums from people logged in on its page. Use a "count" group here instead.') : tr('The trade site says this search has too many filters. Turn some off and search again.')); x.code = 'BIG'; throw x;
+      if (n < 3 && drop()) continue; const x = new Error(m.groups?.some(g => ['weight', 'weight2'].includes(g.type)) ? tr('The trade site only accepts weighted sums from users logged in on its page. Use a "count" group instead.') : tr('The trade site rejected this search for having too many filters. Turn some off and try again.')); x.code = 'BIG'; throw x;
     }
     return { why, model: m, cut, id: d.id, ids: d.result || [], total: d.total ?? (d.result || []).length, url: `${BASE}/trade2/search/poe2/${encodeURIComponent(league)}/${d.id}` };
   }

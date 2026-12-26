@@ -2,8 +2,8 @@
 // Subabas Expedition e Well of Souls do Value Scanner: a última leitura, do atalho ou de um print, com o valor de cada linha.
 const PN = { d: {}, hot: null };
 const PNT = {
-  expedition: { name: 'Expedition', alt: tr('The Expedition list that was read'), best: tr('Best reward'), how: k => tr('Shows what each Expedition reward is worth. Press {0} with the reward list open, or read a screenshot here.', k), more: tr('The prices also show next to the list in game. They come from the currency exchange and use no searches.') },
-  well: { name: 'Well of Souls', alt: tr('The Well of Souls options that were read'), best: tr('Best option'), how: k => tr('Shows what your item would be worth with each revealed option. Price check the item first, then press {0} with the options revealed, or read a screenshot here.', k), more: tr('The prices also show over the options in game when you press the hotkey again. Each option uses one search on the trade site.') },
+  expedition: { name: 'Expedition', alt: tr('The Expedition list that was read'), best: tr('Best reward'), how: k => tr('Shows the value of each Expedition reward. Press {0} with the reward list open, or read a screenshot here.', k), more: tr('Prices also appear next to the list in game. They come from the currency exchange and use no searches.') },
+  well: { name: 'Well of Souls', alt: tr('The Well of Souls options that were read'), best: tr('Best option'), how: k => tr('Shows your item’s value with each revealed option. Price check the item, then press {0} with the options revealed, or read a screenshot here.', k), more: tr('Press the hotkey again to show the prices over the options in game. Each option uses one trade site search.') },
 };
 api.on('panel', d => { PN.d[d.kind] = d; if (cur === d.kind) drawPanel(d.kind); });
 async function loadPanel(k) { try { PN.d[k] = await api.call('panel', k); } catch { /* nada lido ainda */ } if (cur === k) drawPanel(k); }

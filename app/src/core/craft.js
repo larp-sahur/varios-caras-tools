@@ -9,9 +9,11 @@ const JEWEL = ['Ring', 'Amulet', 'Belt'], ARM = ['Body Armour', 'Boots', 'Gloves
 const kindOf = b => (b.type === 'Jewel' ? 'jewel' : b.type === 'Belt' ? 'belt' : JEWEL.includes(b.type) ? 'jewellery' : ARM.includes(b.type) ? 'armour' : DOM[b.type] ? 'none' : 'weapon');
 let WEIGHT = {}; const setWeights = w => { WEIGHT = w || {}; POOL.clear(); };
 const spawn = (m, b) => { for (const [t, v] of m.w) if (b.tags.has(t)) return v; return 0; };
-const POOL = new Map();
+const POOL = new Map(), ALL = new Map(), KINDS = new Map(); for (const m of M) (KINDS.get(m.kind) || KINDS.set(m.kind, []).get(m.kind)).push(m);
+/** O que pode sair na base, sem os pesos que o usuário escolheu na aba Craft: é o que o preço e o Base Finder usam. */
+function possible(base, kind = 'e') { const k = base + kind; let p = ALL.get(k); if (p) return p; const b = BASE.get(base), dom = DOM[b.type] || 'i'; p = (KINDS.get(kind) || []).filter(m => m.dom === '*' || m.dom === dom).map(m => ({ m, w: spawn(m, b) })).filter(x => x.w > 0); ALL.set(k, p); return p; }
 /** Todos os modificadores possíveis para a base, com o peso já ajustado. */
-function pool(base, kind = 'e') { const k = base + kind; let p = POOL.get(k); if (p) return p; const b = BASE.get(base), dom = DOM[b.type] || 'i'; p = M.filter(m => m.kind === kind && (m.dom === '*' || m.dom === dom)).map(m => ({ m, w: spawn(m, b) * (WEIGHT[m.key] ?? 1) })).filter(x => x.w > 0); POOL.set(k, p); return p; }
+function pool(base, kind = 'e') { const k = base + kind; let p = POOL.get(k); if (p) return p; p = possible(base, kind).map(({ m, w }) => ({ m, w: w * (WEIGHT[m.key] ?? 1) })).filter(x => x.w > 0); POOL.set(k, p); return p; }
 
 const max = it => (it.rarity === 'rare' ? (BASE.get(it.base).type === 'Jewel' ? 2 : 3) : it.rarity === 'magic' ? 1 : 0);
 const count = (it, s) => it.mods.reduce((n, x) => n + (x.side === s), 0);
@@ -133,4 +135,4 @@ function table(it) {
 /** Clique num tier: põe, troca ou tira. */
 function toggle(it0, i, R = Math.random) { const it = clone(it0), m = M[i], k = it.mods.findIndex(x => x.i === i); if (k >= 0) { it.mods.splice(k, 1); return it; } const same = it.mods.findIndex(x => M[x.i].g === m.g); if (same >= 0) it.mods.splice(same, 1); const side = m.side || 'S'; if (it.rarity === 'normal') it.rarity = 'magic'; if (open(it, side) < 1 && it.rarity === 'magic' && !['Flask', 'Charm'].includes(BASE.get(it.base).type)) it.rarity = 'rare'; if (open(it, side) < 1) return null; it.mods.push(roll(m, R, { side, ...(m.kind === 'd' ? { des: true } : m.kind === 'b' ? { fr: true } : {}) })); return it; }
 const markNames = it => MARK[kindOf(BASE.get(it.base))] || [];
-module.exports = { M, BASE, METHODS, BY, OMENS, omensFor, flags, make, clone, pool, adds, why, apply, exact, met, trial, junk, view, text, fromParsed, table, toggle, setWeights, tierOf, roll, chooser, essenceText, kindOf, markNames };
+module.exports = { M, BASE, METHODS, BY, OMENS, omensFor, flags, make, clone, pool, possible, adds, why, apply, exact, met, trial, junk, view, text, fromParsed, table, toggle, setWeights, tierOf, roll, chooser, essenceText, kindOf, markNames };
