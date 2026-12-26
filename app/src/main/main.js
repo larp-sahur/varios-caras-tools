@@ -37,7 +37,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 
 const DEFAULTS = {
   language: 'en', autoUpdate: true, seenVersion: '', uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
-  league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualSpot: null, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
+  league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, fullLimit: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualSpot: null, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
 };
 const news = require('../core/changelog');
@@ -325,12 +325,13 @@ async function scanNode() {
 }
 
 // ---------- IPC
+const fullLimit = () => { for (const k in trade.lim) trade.lim[k].full = !!S.fullLimit; };
 const h = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { if (e?.code !== 'RATE') diag('erro', ch, e?.stack || e); return { err: e?.name === 'TimeoutError' ? tr('The site took too long to answer.') : /net::ERR|fetch failed/i.test(e?.message) ? tr('Can\'t reach the site.') : e?.message || (typeof e === 'string' && e.slice(0, 200)) || tr('Unexpected error'), code: e?.code }; } });
 const OPEN = ['https://poe.ninja/poe2/', 'https://images.findagrave.com/photos/2007/185/16721994_118375877259.jpg', 'https://www.pathofexile.com/', 'https://poe2db.tw/', 'https://www.poe2wiki.net/', 'https://beta.craftofexile.com/'];
 function ipc() {
   h('init', () => ({ settings: S, leagues, evals, bookmarks, trades, keyErrors, version: app.getVersion(), windows: !!win32, icons: Scan.iconState(path.join(store.dir, 'icones')), learned: learner.rows.length, logGuess: log.path, logOk: !!log.timer }));
   h('settings', async patch => {
-    const before = S; S = { ...S }; for (const k of Object.keys(patch)) if (k in DEFAULTS) S[k] = patch[k]; saveSettings();
+    const before = S; S = { ...S }; for (const k of Object.keys(patch)) if (k in DEFAULTS) S[k] = patch[k]; saveSettings(); if ('fullLimit' in patch) { fullLimit(); send(homeWin, 'use'); }
     if (patch.language && patch.language !== before.language) setTimeout(applyLang, 50);
     if (patch.uiScale) applyZoom();
     if (patch.keys) { const o = { ...before.keys }; for (const k of Object.values(o)) try { globalShortcut.unregister(k); } catch { /* inválido */ } keysOn = false; setKeys(gameActive); }
@@ -409,7 +410,7 @@ app.whenReady().then(async () => {
   store = new Store(app.getPath('userData')); const saved = store.read('ajustes', {}); S = { ...DEFAULTS, ...saved, keys: Object.fromEntries(Object.entries(DEFAULTS.keys).map(([k, v]) => [k, saved.keys?.[k] ?? v])) }; if (!Object.keys(saved).length) { S.seenVersion = app.getVersion(); saveSettings(); } // instalação nova: nada a anunciar
   if (!saved.v13) { S.autoSearch = true; S.v13 = true; store.write('ajustes', S); } // 1.12: apertar o atalho já é pedir o preço, então a busca volta a vir ligada (uma vez; depois vale o que o usuário escolher)
   leagues = store.read('ligas', []); evals = store.read('avaliacoes', []); bookmarks = store.read('favoritos', []);
-  learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch }); { const d = store.read('limite', {}); for (const k in trade.lim) trade.lim[k].load(d[k]); } G.icons.load(store.read('icones-vistos', [])); trade.onListings = l => { let n = 0; for (const x of l) if (G.learnIcon(x.card?.name, x.card?.base, x.card?.rarity, x.card?.icon)) n++; if (n) store.later('icones-vistos', () => G.icons.dump()); }; trade.onUse = d => { store.later('limite', () => d); send(homeWin, 'use'); };
+  learner = new Learner(store.read('aprendizado')); trade = new Trade({ fetch: httpFetch }); { const d = store.read('limite', {}); for (const k in trade.lim) trade.lim[k].load(d[k]); } fullLimit(); G.icons.load(store.read('icones-vistos', [])); trade.onListings = l => { let n = 0; for (const x of l) if (G.learnIcon(x.card?.name, x.card?.base, x.card?.rarity, x.card?.icon)) n++; if (n) store.later('icones-vistos', () => G.icons.dump()); }; trade.onUse = d => { store.later('limite', () => d); send(homeWin, 'use'); };
   exchange = new Exchange({ fetch: httpFetch, load: l => store.read('cambio-' + l), save: (l, d) => store.write('cambio-' + l, d), onChange: exchangeChanged }); if (S.league) exchange.setLeague(S.league);
   setLang(S.language); sales = new Sales({ read: l => store.read('vendidos-' + l), write: (l, d) => store.later('vendidos-' + l, () => d) });
   alerts = new Alerts({ trade, settings: () => S, read: () => store.read('avisos', []), write: l => store.later('avisos', () => l, 1000), hit: onAlert, update: d => send(homeWin, 'alerts', alView(d)), diag });

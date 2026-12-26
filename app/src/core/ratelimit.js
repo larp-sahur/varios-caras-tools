@@ -3,20 +3,22 @@ const { tr } = require('./i18n');
 // Fila que obedece aos cabeçalhos X-Rate-Limit-* do pathofexile.com, com folga de uma requisição.
 class Limiter {
   constructor(now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms))) {
-    this.now = now; this.sleep = sleep; this.rules = [{ max: 1, per: 5000 }]; this.hits = []; this.until = 0; this.chain = Promise.resolve();
+    this.now = now; this.sleep = sleep; this.rules = [{ max: 1, per: 5000 }]; this.hits = []; this.until = 0; this.full = false; this.chain = Promise.resolve();
   }
-  /** `reserve`: vagas deixadas livres para as consultas feitas à mão. `brief`: o mesmo nas janelas de poucos segundos, em que a vaga volta logo. */
+  /** `reserve`: vagas deixadas livres para as consultas feitas à mão. `brief`: o mesmo nas janelas de poucos segundos, em que a vaga volta logo.
+   * Com `full` (opção do usuário) o que ele pediu usa todas as vagas do site, sem folga; os avisos (brief > 0) continuam deixando vagas. O limite do site vale sempre. */
   waitMs(reserve = 0, brief = reserve) {
-    const t = this.now(); let w = Math.max(0, this.until - t);
+    const t = this.now(), all = this.full && !brief, late = all ? 1000 : 0; // sem folga, cada vaga volta 1 s depois: a rede pode atrasar a consulta antiga
+    let w = Math.max(0, this.until - t);
     for (const r of this.rules) {
-      const inside = this.hits.filter(h => h > t - r.per);
-      const room = Math.max(1, (r.max > 3 ? r.max - 1 : r.max) - Math.min(r.per <= 15e3 ? brief : reserve, Math.floor(r.max / 2)));
-      if (inside.length >= room) w = Math.max(w, inside[inside.length - room] + r.per - t + 150);
+      const inside = this.hits.filter(h => h > t - r.per - late);
+      const room = all ? r.max : Math.max(1, (r.max > 3 ? r.max - 1 : r.max) - Math.min(r.per <= 15e3 ? brief : reserve, Math.floor(r.max / 2)));
+      if (inside.length >= room) w = Math.max(w, inside[inside.length - room] + r.per - t + 150 + late);
     }
     return w;
   }
   /** Quanto resta em cada janela, já com a folga que o app guarda. Vazio até o site informar as regras. */
-  left() { const t = this.now(); return !this.known ? [] : this.rules.map(r => { const h = this.hits.filter(x => x > t - r.per), room = r.max > 3 ? r.max - 1 : r.max; return { per: r.per / 1000, max: r.max, left: Math.max(0, room - h.length), next: h.length ? Math.ceil((h[0] + r.per - t) / 1000) : 0 }; }).sort((a, b) => a.per - b.per); }
+  left() { const t = this.now(); return !this.known ? [] : this.rules.map(r => { const h = this.hits.filter(x => x > t - r.per), room = r.max > 3 && !this.full ? r.max - 1 : r.max; return { per: r.per / 1000, max: r.max, left: Math.max(0, room - h.length), next: h.length ? Math.ceil((h[0] + r.per - t) / 1000) : 0 }; }).sort((a, b) => a.per - b.per); }
   dump() { return { rules: this.rules, hits: this.hits, until: this.until, known: !!this.known }; }
   /** Retoma a contagem da última vez que o app rodou. */
   load(d) { if (!d?.known || !Array.isArray(d.rules) || !d.rules.length || !Array.isArray(d.hits)) return; const t = this.now(); this.rules = d.rules; this.known = true; this.until = +d.until || 0; this.hits = d.hits.filter(h => h <= t && h > t - Math.max(...d.rules.map(r => r.per))).sort((a, b) => a - b); }

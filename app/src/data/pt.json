@@ -1966,5 +1966,7 @@
 "{0} at 20% quality": "{0} com 20% de qualidade",
 "Most trades in 24 h: ": "Maioria das trocas em 24 h: ",
 "Trade prices vary a lot, so this one is less certain.": "Os preços das trocas variam muito, então este é menos certo.",
-"Check all again": "Avaliar tudo de novo"
+"Check all again": "Avaliar tudo de novo",
+"Use every search the trade site allows, without the app’s safety margin": "Usar todas as buscas que o site de trocas permite, sem a margem de segurança do app",
+"The site’s own limit always applies. If you also search in your browser, the site may block searches for a while.": "O limite do próprio site sempre vale. Se você também buscar no navegador, o site pode bloquear as buscas por um tempo."
 }
