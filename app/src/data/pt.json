@@ -2032,5 +2032,15 @@
  "{0} (sharing)": "{0} (compartilhando)",
  "In the room: {0}": "Na sala: {0}",
  "sharing": "compartilhando",
- "you": "você"
+ "you": "você",
+ "Accept everyone automatically": "Aceitar todos automaticamente",
+ "Anyone with the code and the group password joins without asking.": "Quem tiver o código e a senha do grupo entra sem pedir.",
+ "Turned off because you removed someone, who could come back with the same code.": "Desligado porque você removeu alguém, que poderia voltar com o mesmo código.",
+ "Pause": "Pausar",
+ "Resume": "Continuar",
+ "Sync": "Sincronizar",
+ "Skips any delay and goes back to live": "Pula o atraso e volta para o ao vivo",
+ "Mute": "Silenciar",
+ "Unmute": "Ativar o som",
+ "Exit full screen": "Sair da tela cheia"
 }

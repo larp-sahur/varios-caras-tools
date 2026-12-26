@@ -7,9 +7,9 @@ class Share {
   constructor({ url, read, write, seal, open, send, sources, WS = globalThis.WebSocket, diag = () => {} }) { Object.assign(this, { url, read, write, seal, open, send, sources, WS, diag }); this.ws = null; this.pick = null; }
   get name() { return this.read()?.name || ''; }
   get pass() { const p = this.read()?.pass; try { return p ? this.open(p) : ''; } catch { return ''; } }
-  view() { return { ready: !!this.url, name: this.name, hasPass: !!this.pass, quality: this.read()?.quality || '1080p60', sound: this.read()?.sound !== false, volume: this.read()?.volume ?? 1 }; }
-  /** Nome (opcional, para quem compartilha saber quem está pedindo), senha do grupo, qualidade, som e volume. */
-  setup({ name, pass, ...o }) { const d = { ...this.read() }; if (['1080p60', '1080p30', '720p60', '720p30', '480p30'].includes(o.quality)) d.quality = o.quality; if (typeof o.sound === 'boolean') d.sound = o.sound; if (o.volume >= 0 && o.volume <= 1) d.volume = +o.volume; if (typeof name === 'string') d.name = name.trim().slice(0, 24); if (typeof pass === 'string' && pass) d.pass = this.seal(pass.slice(0, 200)); this.write(d); return this.view(); }
+  view() { return { ready: !!this.url, name: this.name, hasPass: !!this.pass, quality: this.read()?.quality || '1080p60', sound: this.read()?.sound !== false, volume: this.read()?.volume ?? 1, auto: this.read()?.auto === true }; }
+  /** Nome (opcional, para quem compartilha saber quem está pedindo), senha do grupo, qualidade, som, volume e aceitar todos sem perguntar. */
+  setup({ name, pass, ...o }) { const d = { ...this.read() }; if (['1080p60', '1080p30', '720p60', '720p30', '480p30'].includes(o.quality)) d.quality = o.quality; if (typeof o.sound === 'boolean') d.sound = o.sound; if (typeof o.auto === 'boolean') d.auto = o.auto; if (o.volume >= 0 && o.volume <= 1) d.volume = +o.volume; if (typeof name === 'string') d.name = name.trim().slice(0, 24); if (typeof pass === 'string' && pass) d.pass = this.seal(pass.slice(0, 200)); this.write(d); return this.view(); }
   /** Abre a sala (role host) ou entra em uma (role view). Só acontece depois de um clique. */
   connect(role, code) {
     this.stop(); code = role === 'host' ? newCode() : cleanCode(code); if (code.length !== 8 || [...code].some(c => !ABC.includes(c))) { this.send({ t: 'error', code: 'gone' }); return ''; }
