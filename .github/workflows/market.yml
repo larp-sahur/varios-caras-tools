@@ -1,0 +1,23 @@
+name: market
+# Uma vez por hora: le os precos de unicos e tablets no poe.ninja e grava no ramo "data", de onde o app baixa. Nao mexe no main.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: market
+jobs:
+  market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: node app/tools/market.js /tmp/market
+      # Um commit so, sempre substituido: o ramo "data" nao cresce.
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/market && git init -q -b data && git add -A
+          git -c user.name=market -c user.email=actions@users.noreply.github.com commit -qm "Market data"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" data:data

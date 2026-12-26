@@ -33,4 +33,21 @@ function swings(items, exchange, { minSwing = 0.1, minDay = 2 } = {}) {
   }
   return out.map(r => ({ ...r, score: score(r) })).sort((a, b) => b.score - a.score);
 }
-module.exports = { swings, measure, bins, legs };
+// ---- equipamentos: únicos e tablets, com preço e quantidade à venda por dia
+/** Tira só o dia sozinho que foge mais de 2,5 vezes dos dois vizinhos: são poucos pontos para alisar tudo. */
+const calm = v => v.map((x, i) => { if (!i || i === v.length - 1) return x; const a = Math.min(v[i - 1], v[i + 1]), b = Math.max(v[i - 1], v[i + 1]); return x > b * 2.5 ? b : x < a / 2.5 ? a : x; });
+const slug = l => String(l).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** Linha do arquivo: [nome, base, tipo, categoria, valor em divine, à venda, corrompido, variação de cada um dos 7 dias em % sobre o primeiro]. */
+function gear(file, rates, { minSwing = 0.1, minCount = 10 } = {}) {
+  const out = [], dv = rates?.divine || file?.rates?.exalted; if (!(dv > 0) || !Array.isArray(file?.items)) return out;
+  for (const [name, base, type, sub, value, count, corrupted, days] of file.items) {
+    if (!(value > 0) || !(count >= minCount) || !Array.isArray(days)) continue; const last = days.findLast(x => Number.isFinite(x)); if (last === undefined || last <= -100) continue;
+    const pts = days.map((x, i) => (Number.isFinite(x) ? { i, v: value * (1 + x / 100) / (1 + last / 100) } : null)).filter(p => p?.v > 0); if (pts.length < 4) continue; // novo demais: não dá para falar em oscilação
+    // um dia isolado fora da curva não conta; o preço de agora conta, porque é o que se paga
+    const v = pts.map(p => p.v), s = calm(v), lo = Math.min(...s), hi = Math.max(...s); if (!(hi / lo - 1 >= minSwing)) continue; const n = legs(s, (hi - lo) * 0.6);
+    const r = { id: `u:${name}|${base}|${corrupted ? 1 : 0}`, gear: true, name, base, cat: type, sub, corrupted: !!corrupted, ex: value * dv, lo: lo * dv, hi: hi * dv, swing: hi / lo - 1, pos: Math.max(0, Math.min(1, (value - lo) / (hi - lo))), change: value / v[0] - 1, legs: n, way: n >= 2 ? 'both' : s.at(-1) > s[0] ? 'up' : 'down', pts: v, days: Math.max(1, pts.at(-1).i - pts[0].i), daily: pts.map(p => ({ h: Math.round(file.at / 1000) - (days.length - 1 - p.i) * 86400, ex: p.v * dv, div: p.v })), count };
+    r.score = Math.min(r.swing, 1.5) * (count >= 400 ? 1.3 : count >= 100 ? 1.1 : count >= 30 ? 0.9 : 0.5) * (r.way === 'both' ? 1.25 : 0.5); out.push(r);
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+module.exports = { swings, measure, bins, legs, gear, slug };
