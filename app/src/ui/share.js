@@ -14,7 +14,7 @@ async function shSources() { SH.busy = true; SH.err = ''; shDraw(); try { SH.src
 /** Primeiro a imagem, depois a sala: se a captura falhar, nenhum código é criado. */
 async function shHost(s) {
   SH.busy = true; shDraw();
-  try { await api.call('share', 'pick', s.id); SH.cam = await navigator.mediaDevices.getDisplayMedia({ audio: false, video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { max: 30 } } }); }
+  try { await api.call('share', 'pick', s.id); SH.cam = await navigator.mediaDevices.getDisplayMedia({ audio: false, video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 60, max: 60 } } }); }
   catch { return shEnd(tr('Couldn’t capture this window. Make sure it isn’t minimized and try again.')); }
   const t = SH.cam.getVideoTracks()[0]; t.contentHint = 'motion'; t.addEventListener('ended', () => { api.call('share', 'stop').catch(() => {}); shEnd(tr('The shared window was closed.')); }); shVideo.srcObject = SH.cam; SH.mode = 'host'; SH.src = null; SH.name = s.name;
   try { SH.pending = await api.call('share', 'host'); } catch (e) { shEnd(e.message); }
@@ -22,15 +22,15 @@ async function shHost(s) {
 async function shJoin() { if (!SH.in.trim()) return; Object.assign(SH, { mode: 'view', busy: true, err: '', live: false, src: null }); shDraw(); try { await api.call('share', 'join', SH.in); } catch (e) { shEnd(e.message); } }
 /** H.264 na frente: é o que as placas de vídeo codificam sozinhas, então pesa menos no jogo. */
 function shCodec(tx) { const c = RTCRtpSender.getCapabilities('video')?.codecs || [], k = x => (/H264/i.test(x.mimeType) ? 0 : 1); try { tx.setCodecPreferences([...c].sort((a, b) => k(a) - k(b))); } catch { /* fica o padrão */ } }
-/** Começa em 1,5 Mbps em vez de 0,3: sem isso a imagem leva uns 10 segundos para ficar nítida. */
-const shFast = t => String(t).replace(/^(a=fmtp:\d+ (?!apt=).*)$/gm, '$1;x-google-start-bitrate=1500');
+/** Começa em 4 Mbps em vez de 0,3: sem isso a imagem leva uns 10 segundos para ficar nítida. Se a internet não aguentar, cai sozinho. */
+const shFast = t => String(t).replace(/^(a=fmtp:\d+ (?!apt=).*)$/gm, '$1;x-google-start-bitrate=4000');
 async function shPeer(id, ice) {
   const host = SH.mode === 'host', pc = new RTCPeerConnection({ iceServers: ice }), p = { pc, name: SH.asks.find(a => a.id === id)?.name || '', state: 'new', wait: [], q: Promise.resolve() }; SH.asks = SH.asks.filter(a => a.id !== id); SH.peers.set(id, p);
   const sig = data => api.call('share', 'post', { t: 'sig', to: id, data }).catch(() => {});
   pc.addEventListener('icecandidate', e => { if (e.candidate) sig({ ice: e.candidate.toJSON() }); });
   pc.addEventListener('connectionstatechange', () => { if (SH.peers.get(id) !== p) return; p.state = pc.connectionState; if (p.state === 'connected') SH.live = true; if (p.state === 'failed') { if (!host) { api.call('share', 'stop').catch(() => {}); return shEnd(tr('Couldn’t connect to the other computer. The network may be blocking it.')); } api.call('share', 'post', { t: 'drop', id }).catch(() => {}); pc.close(); SH.peers.delete(id); } shDraw(); });
   if (!host) { pc.addEventListener('track', e => { shVideo.srcObject = new MediaStream([e.track]); }); SH.busy = false; return shDraw(); }
-  const tx = pc.addTransceiver(SH.cam.getVideoTracks()[0], { direction: 'sendonly', streams: [SH.cam], sendEncodings: [{ maxBitrate: 2.5e6, maxFramerate: 30 }] }); shCodec(tx); { const q = tx.sender.getParameters(); q.degradationPreference = 'maintain-resolution'; await tx.sender.setParameters(q).catch(() => {}); } await pc.setLocalDescription(); sig({ sdp: pc.localDescription.toJSON() }); shDraw();
+  const tx = pc.addTransceiver(SH.cam.getVideoTracks()[0], { direction: 'sendonly', streams: [SH.cam], sendEncodings: [{ maxBitrate: 8e6, maxFramerate: 60 }] }); shCodec(tx); { const q = tx.sender.getParameters(); q.degradationPreference = 'balanced'; await tx.sender.setParameters(q).catch(() => {}); } await pc.setLocalDescription(); sig({ sdp: pc.localDescription.toJSON() }); shDraw();
 }
 /** As mensagens de cada pessoa são tratadas em ordem; o que chega antes da descrição espera por ela. */
 function shSig(id, d) {

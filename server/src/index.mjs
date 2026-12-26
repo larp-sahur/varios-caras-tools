@@ -4,7 +4,7 @@
 //   servidor -> app: ready | wait | ask {id, name} | start {id, ice} | sig {from, data} | left {id} | end {why} | error {code}
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
 const HELLO_MS = 15e3, TRIES = 10, BLOCK_MS = 10 * 60e3, MAX_MSG = 64 * 1024, MAX_SIGS = 400, MAX_WAITING = 6;
-const GB_HOUR = 1.35; // pior caso por espectador: 2,5 Mbps o tempo todo pelo TURN, com folga
+const GB_HOUR = 4; // pior caso por espectador: 8 Mbps o tempo todo pelo TURN, com folga
 const month = () => new Date().toISOString().slice(0, 7);
 
 export default {
