@@ -1,8 +1,7 @@
 name: som
-# Temporario: confere no Windows de verdade o som de um programa so.
+# So a mao: confere no Windows que o compartilhamento capta o som de um programa so. O Electron repassa esse recurso do Chromium sem documentar: rode ao atualizar o Electron.
 on:
-  push:
-    branches: [claude/zen-lamport-b6tp54]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
