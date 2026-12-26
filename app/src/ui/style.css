@@ -151,3 +151,4 @@ iframe.temple{flex:1;min-height:0;width:100%;border:0;color-scheme:dark}#pages .
 .shtabs{padding:0 0 14px}.shnum{margin-left:7px;color:var(--amber)}
 #shcode,#shin{text-transform:uppercase}#shcode::placeholder,#shin::placeholder{text-transform:none}
 body.shpop{margin:0;height:100vh;overflow:hidden;background:#000}.shaway{border:1px solid var(--bd);padding:26px 20px;display:grid;gap:12px;justify-items:center;text-align:center}.shaway p{margin:0}
+.shtwo form+form{margin-top:8px}.shsaved{margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-height:300px;overflow-y:auto}.shsaved .row{flex-wrap:nowrap}.shsaved .grow{min-width:0}

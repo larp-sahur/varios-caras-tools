@@ -2055,5 +2055,11 @@
  "This screen is open in a separate window.": "Esta tela está aberta em uma janela separada.",
  "Show the window": "Mostrar a janela",
  "Watching: {0}": "Assistindo: {0}",
- "Watch one more": "Assistir a mais alguém"
+ "Watch one more": "Assistir a mais alguém",
+ "Type the code to save: 4 to 16 letters or numbers.": "Digite o código para salvar: 4 a 16 letras ou números.",
+ "You can save up to {0} codes.": "Você pode salvar até {0} códigos.",
+ "Tag or name": "Etiqueta ou nome",
+ "Save code": "Salvar código",
+ "Saved codes": "Códigos salvos",
+ "Rename": "Renomear"
 }

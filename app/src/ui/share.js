@@ -1,6 +1,6 @@
 'use strict';
 // Aba Share screen: transmite uma janela para quem tiver o código e assiste a quem está transmitindo, uma coisa, outra ou as duas ao mesmo tempo. O vídeo vai direto entre os apps (WebRTC).
-const SH = { v: null, src: null, err: '', busy: false, in: '', setup: false, tab: 'host', seq: 0 };
+const SH = { v: null, src: null, err: '', busy: false, in: '', setup: false, tab: 'host', seq: 0, tag: '' };
 // Sessões que não dependem umas das outras: HO transmite; cada item de VS assiste a uma pessoa e tem o seu player, o seu chat e, se quiser, a sua janela.
 const HO = { id: 'host', on: false, code: '', pending: '', name: '', cam: null, peers: new Map(), asks: [], kicked: false }, VS = [], SHMAX = 4;
 const shCall = (x, op, a) => api.call('share', op, x.id, a), shPost = (x, m) => shCall(x, 'post', m).catch(() => {}), shLeave = x => shCall(x, 'stop').catch(() => {});
@@ -47,12 +47,22 @@ const shResume = x => { if (!x.hold && x.vid.srcObject && x.vid.paused) x.vid.pl
 /** Leva o player para uma janela só dele. É o mesmo player, então o vídeo não recomeça e o chat continua na aba. */
 function shPop(x) {
   if (x.win) return x.win.focus(); const n = VS.indexOf(x) * 40, w = open('about:blank', 'shpop' + x.id, `width=860,height=484,left=${80 + n},top=${80 + n}`); if (!w) return;
-  if (x.inFull()) document.exitFullscreen().catch(() => {}); x.win = w; const d = w.document; d.title = x.code + ' - Vários Caras Tools'; d.documentElement.lang = document.documentElement.lang;
+  if (x.inFull()) document.exitFullscreen().catch(() => {}); x.win = w; const d = w.document; d.title = shTag(x.code) + ' - Vários Caras Tools'; d.documentElement.lang = document.documentElement.lang;
   const css = d.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('style.css', location.href).href; d.head.append(css); d.body.className = 'shpop'; d.body.append(x.play); shResume(x); x.bar();
   w.addEventListener('pagehide', () => { if (x.win === w) shBack(x); }); shDraw();
 }
 /** Traz o player de volta para a aba. Fechar a janela faz o mesmo, sem parar de assistir. */
 function shBack(x) { const w = x.win; if (!w) return; x.win = null; document.adoptNode(x.play); w.close(); x.bar(); shDraw(); }
+/** Códigos salvos: a etiqueta aparece no lugar do código em todo o app. */
+const shTag = code => SH.v.saved.find(s => s.code === code)?.tag || code, shSaved = async saved => { await shSave({ saved }); for (const x of VS) if (x.win) x.win.document.title = shTag(x.code) + ' - Vários Caras Tools'; shDraw(); };
+async function shKeep(e, raw) {
+  e.preventDefault(); const code = shClean(raw), l = SH.v.saved, tag = SH.tag.trim() || code, has = l.some(s => s.code === code); SH.err = ''; if ($('#shname')) SH.v.name = $('#shname').value;
+  if (code.length < 4) { SH.err = tr('Type the code to save: 4 to 16 letters or numbers.'); return shDraw(); } if (!has && l.length >= 50) { SH.err = tr('You can save up to {0} codes.', 50); return shDraw(); }
+  SH.tag = ''; if (SH.tab === 'view' || !VS.length) SH.in = ''; await shSave({ name: SH.v.name }); return shSaved(has ? l.map(s => (s.code === code ? { code, tag } : s)) : [...l, { code, tag }]);
+}
+const shKeepForm = raw => h('form', { class: 'row wrap', onsubmit: e => shKeep(e, raw()) }, h('input', { id: 'shtag', placeholder: tr('Tag or name'), maxlength: 24, value: SH.tag, 'aria-label': tr('Tag or name'), oninput: e => { SH.tag = e.target.value; } }), h('button', { type: 'submit' }, tr('Save code')));
+const shList = () => SH.v.saved.length > 0 && h('div', { class: 'shsaved' }, h('h3', null, tr('Saved codes')), SH.v.saved.map(s => h('div', { class: 'row' }, h('div', { class: 'grow', title: s.tag }, h('div', { class: 'cut' }, s.tag), s.tag !== s.code && h('div', { class: 'dim sm cut' }, s.code)),
+  h('button', { class: 'pri', 'aria-label': tr('Watch') + ' ' + s.tag, onclick: () => shJoin(s.code) }, tr('Watch')), h('button', { class: 'txt sm', 'aria-label': tr('Rename') + ' ' + s.tag, onclick: () => { SH.in = s.code; SH.tag = s.tag; shDraw(); $('#shtag')?.focus(); } }, tr('Rename')), h('button', { class: 'txt sm', 'aria-label': tr('Remove') + ' ' + s.tag, onclick: () => shSaved(SH.v.saved.filter(o => o.code !== s.code)) }, tr('Remove')))));
 /** A mesma limpeza que o app faz antes de usar um código. */
 const shClean = c => String(c || '').normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
 const shDraw = () => { shWho(); shSign(); if (cur === 'tela') drawShare(); };
@@ -73,9 +83,9 @@ $('.top .grow').before(shSHost, shSView);
 function shSign() {
   const n = [...HO.peers.values()].filter(p => p.state === 'connected').length, set = (b, on, t, k) => { b.hidden = !on; b.title = t; b.setAttribute('aria-label', t); b.n.textContent = k; };
   set(shSHost, HO.on, tr('You are sharing your screen. Watching: {0}', n) + (HO.asks.length ? '. ' + tr('Waiting for you to accept: {0}', HO.asks.length) : ''), n || ''); shSHost.classList.toggle('ask', HO.asks.length > 0);
-  const l = VS.filter(x => x.live); set(shSView, l.length > 0, tr('You are watching: {0}', l.map(x => x.code).join(', ')), l.length > 1 ? l.length : '');
+  const l = VS.filter(x => x.live); set(shSView, l.length > 0, tr('You are watching: {0}', l.map(x => shTag(x.code)).join(', ')), l.length > 1 ? l.length : '');
 }
-async function loadShare() { try { SH.v = await api.call('share', 'view'); SH.in ||= SH.v.last; } catch (e) { SH.err = e.message; } shDraw(); }
+async function loadShare() { try { SH.v = await api.call('share', 'view'); if (!SH.v.saved.some(s => s.code === SH.v.last)) SH.in ||= SH.v.last; } catch (e) { SH.err = e.message; } shDraw(); }
 /** O código é da pessoa e não muda: sem um, não dá para começar. */
 async function shStart(e) {
   e.preventDefault(); const code = shClean($('#shcode').value); if (code.length < 4) { SH.err = tr('Choose a code with 4 to 16 letters or numbers.'); return shDraw(); }
@@ -92,11 +102,11 @@ async function shHost(s) {
   const t = HO.cam.getVideoTracks()[0]; t.contentHint = 'motion'; t.addEventListener('ended', () => { shLeave(HO); shEnd(HO, tr('The shared window was closed.')); }); shPrev.srcObject = HO.cam; const a = HO.cam.getAudioTracks()[0]; if (a) { a.enabled = SH.v.sound; a.addEventListener('ended', () => { HO.cam?.removeTrack(a); shDraw(); }); } Object.assign(HO, { on: true, name: s.name }); SH.tab = 'host'; SH.src = null; SH.busy = false; shDraw();
   try { HO.pending = await shCall(HO, 'open'); } catch (e) { shEnd(HO, e.message); }
 }
-async function shJoin() {
-  const code = shClean(SH.in); if (!code) return; const no = t => { SH.err = t; shDraw(); }, same = VS.find(x => x.code === code);
+async function shJoin(raw = SH.in) {
+  const code = shClean(raw); if (!code) return; const no = t => { SH.err = t; shDraw(); }, same = VS.find(x => x.code === code);
   if (HO.code && code === HO.code) return no(tr('This is your own code. Type the code of the person you want to watch.')); if (same) { SH.tab = same.id; return no(''); }
   if (VS.length >= SHMAX) return no(tr('You can watch up to {0} people at the same time.', SHMAX));
-  const x = { id: 'v' + ++SH.seq, code, on: true, busy: true, live: false, hold: false, peers: new Map(), asks: [], win: null }; shPlayer(x); shTalk(x); VS.push(x); SH.err = ''; SH.in = ''; SH.tab = x.id; const name = $('#shname')?.value ?? SH.v.name; shDraw();
+  const x = { id: 'v' + ++SH.seq, code, on: true, busy: true, live: false, hold: false, peers: new Map(), asks: [], win: null }; shPlayer(x); shTalk(x); VS.push(x); SH.err = ''; SH.in = ''; SH.tag = ''; SH.tab = x.id; const name = $('#shname')?.value ?? SH.v.name; shDraw();
   try { SH.v = await api.call('share', 'setup', { name, last: code }); } catch { /* o nome é opcional */ }
   if (x.on) try { await shCall(x, 'open', code); } catch (e) { shEnd(x, e.message); }
 }
@@ -193,25 +203,25 @@ const shSide = (x, p) => p?.chat && h('div', { class: 'shside' }, p.who && shRoo
 const shAway = x => h('div', { class: 'shaway' }, h('p', null, tr('This screen is open in a separate window.')), h('div', { class: 'row' }, h('button', { onclick: () => x.win?.focus() }, tr('Show the window')), h('button', { onclick: () => shBack(x) }, tr('Bring back to the app'))));
 function shWatching(x) {
   const out = l => h('div', { class: 'row' }, h('button', { onclick: () => shStop(x) }, l)); x.bar();
-  return x.live ? h('div', { class: 'shlive' }, h('div', { class: 'shbox shwatch' }, x.win ? shAway(x) : x.play, out(tr('Leave'))), shSide(x, [...x.peers.values()][0])) : h('div', null, h('p', null, x.peers.size ? tr('Connecting to the other computer…') : tr('Waiting for the person sharing to accept you…')), out(tr('Cancel')));
+  return x.live ? h('div', { class: 'shlive' }, h('div', { class: 'shbox shwatch' }, x.win ? shAway(x) : x.play, out(tr('Leave')), !SH.v.saved.some(s => s.code === x.code) && shKeepForm(() => x.code)), shSide(x, [...x.peers.values()][0])) : h('div', null, h('p', null, x.peers.size ? tr('Connecting to the other computer…') : tr('Waiting for the person sharing to accept you…')), out(tr('Cancel')));
 }
 const shPick = () => h('div', null, h('p', { class: 'dim' }, tr('Choose what to share. The game’s window is safer: a whole screen also shows notifications and other windows.')), h('div', { class: 'shopts' }, shQSel(), h('div', null, shSound(), h('div', { class: 'dim sm' }, tr('Only the sound of the window you share, without Discord or other programs. With a whole screen, only the game’s sound.')), shAutoBox(), h('div', { class: 'dim sm' }, tr('Anyone with the code and the group password joins without asking.')))), h('div', { class: 'shsrc' }, SH.src.map(s => h('button', { disabled: SH.busy, onclick: () => shHost(s) }, h('img', { src: s.img, alt: '' }), h('span', { class: 'cut' }, s.screen ? tr('Whole screen: {0}', s.name) : s.name)))), h('div', { class: 'row' }, h('button', { onclick: shSources }, tr('Refresh')), h('button', { onclick: () => { SH.src = null; shDraw(); } }, tr('Cancel'))));
 const shCardHost = () => h('section', null, h('h3', null, tr('Share your screen')), h('p', { class: 'dim' }, tr('Choose your code. It stays the same, so up to 8 people can use it to join whenever you are sharing.')), h('form', { class: 'row wrap', onsubmit: shStart }, h('input', { id: 'shcode', placeholder: tr('Your code'), maxlength: 16, value: SH.code ?? SH.v.code, 'aria-label': tr('Your code'), oninput: e => { SH.code = e.target.value; } }), h('button', { class: 'pri', type: 'submit', disabled: SH.busy }, tr('Choose what to share'))));
-const shCardView = () => h('section', null, h('h3', null, tr('Watch someone')), h('p', { class: 'dim' }, tr('Type the person’s code. They approve you.')), h('form', { class: 'row wrap', onsubmit: e => { e.preventDefault(); shJoin(); } }, h('input', { id: 'shin', placeholder: tr('Code'), maxlength: 20, value: SH.in, 'aria-label': tr('Code'), oninput: e => { SH.in = e.target.value.toUpperCase(); } }), h('input', { id: 'shname', placeholder: tr('Your name (optional)'), maxlength: 24, value: SH.v.name, 'aria-label': tr('Your name (optional)') }), h('button', { class: 'pri', type: 'submit' }, tr('Watch'))));
+const shCardView = () => h('section', null, h('h3', null, tr('Watch someone')), h('p', { class: 'dim' }, tr('Type the person’s code. They approve you.')), h('form', { class: 'row wrap', onsubmit: e => { e.preventDefault(); shJoin(); } }, h('input', { id: 'shin', placeholder: tr('Code'), maxlength: 20, value: SH.in, 'aria-label': tr('Code'), oninput: e => { SH.in = e.target.value.toUpperCase(); } }), h('input', { id: 'shname', placeholder: tr('Your name (optional)'), maxlength: 24, value: SH.v.name, 'aria-label': tr('Your name (optional)'), oninput: e => { SH.v.name = e.target.value; }, onchange: e => shSave({ name: e.target.value }) }), h('button', { class: 'pri', type: 'submit' }, tr('Watch'))), shKeepForm(() => SH.in), shList());
 const shHome = () => h('div', { class: 'shtwo' }, shCardHost(), shCardView());
 /** Com alguma sessão aberta, cada uma tem a sua parte na aba, e dá para começar outra sem parar as demais. */
 function shBody() {
   const start = f => (!SH.v.hasPass || SH.setup ? shSetup() : f()), one = c => () => h('div', { class: 'shtwo' }, c()); if (!HO.on && !VS.length) return start(SH.src ? shPick : shHome);
   const x = VS.find(v => v.id === SH.tab); if (!x && SH.tab !== 'host') SH.tab = 'view';
   const tab = (k, l, n) => h('button', { class: SH.tab === k ? 'on' : '', 'aria-pressed': String(SH.tab === k), onclick: () => { SH.tab = k; SH.err = ''; shDraw(); } }, l, n > 0 && h('b', { class: 'shnum' }, n));
-  return [h('div', { class: 'tabs shtabs' }, tab('host', HO.on ? tr('Your screen') : tr('Share your screen'), SH.tab === 'host' ? 0 : HO.asks.length), VS.map(v => tab(v.id, tr('Watching: {0}', v.code))), VS.length < SHMAX && tab('view', VS.length ? tr('Watch one more') : tr('Watch someone'))),
+  return [h('div', { class: 'tabs shtabs' }, tab('host', HO.on ? tr('Your screen') : tr('Share your screen'), SH.tab === 'host' ? 0 : HO.asks.length), VS.map(v => tab(v.id, tr('Watching: {0}', shTag(v.code)))), VS.length < SHMAX && tab('view', VS.length ? tr('Watch one more') : tr('Watch someone'))),
     x ? shWatching(x) : SH.tab === 'host' ? (HO.on ? shHosting() : start(SH.src ? shPick : one(shCardHost))) : start(one(shCardView))];
 }
 function drawShare() {
   if (!SH.v) return page('tela', tr('Share screen'), null, h('p', { class: 'bad' }, SH.err));
   if (VS.some(x => !x.win && x.inFull())) return; // redesenhar tiraria da tela cheia; a aba se atualiza na saída
-  const all = [HO, ...VS], typing = all.find(x => document.activeElement === x.msg), top = all.map(x => x.log.isConnected && x.log.scrollTop);
+  const all = [HO, ...VS], typing = all.find(x => document.activeElement === x.msg), top = all.map(x => x.log.isConnected && x.log.scrollTop), f = document.activeElement, at = ['shtag', 'shin', 'shname', 'shcode'].includes(f?.id) && [f.id, f.selectionStart, f.selectionEnd];
   page('tela', tr('Share screen'), null, SH.err && h('p', { class: 'bad', role: 'alert' }, SH.err), shBody());
   if (shPrev.isConnected && shPrev.srcObject && shPrev.paused) shPrev.play().catch(() => {}); for (const x of VS) shResume(x);
-  all.forEach((x, i) => { if (x.log.isConnected) x.log.scrollTop = top[i] === false ? x.log.scrollHeight : top[i]; }); if (typing?.msg.isConnected) typing.msg.focus(); // redesenhar não atrapalha quem está escrevendo
+  all.forEach((x, i) => { if (x.log.isConnected) x.log.scrollTop = top[i] === false ? x.log.scrollHeight : top[i]; }); if (typing?.msg.isConnected) typing.msg.focus(); if (at && $('#' + at[0])) { $('#' + at[0]).focus(); $('#' + at[0]).setSelectionRange(at[1], at[2]); } // redesenhar não atrapalha quem está escrevendo
 }
