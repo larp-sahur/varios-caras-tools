@@ -1810,8 +1810,6 @@
  "Name found: {0}. Now copy the “Import Code for Path of Building” on the same page and press “Import copied code”.": "Nome encontrado: {0}. Agora copie o “Import Code for Path of Building” na mesma página e clique em “Importar código copiado”.",
  "The code has no name. To add it, copy the address of the character’s page and press “Import copied code” again.": "O código não traz o nome. Para incluir, copie o endereço da página do personagem e clique em “Importar código copiado” de novo.",
  "The code doesn’t include the character’s name. To add it, copy the page’s address and press the button again.": "O código não traz o nome do personagem. Para incluí-lo, copie o endereço da página e clique no botão novamente.",
- "Already taken": "Já levado",
- "Grey: you already took it, so it isn’t counted.": "Cinza: você já levou, então não entra na conta.",
  "DPS of this skill": "DPS desta habilidade",
  "{0}/s": "{0}/s",
  "{0} hit": "{0} de acerto",
