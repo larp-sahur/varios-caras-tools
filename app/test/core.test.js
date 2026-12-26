@@ -245,3 +245,11 @@ test('Building: calcula, desfaz e exporta uma build que volta igual', { skip: pr
     await assert.rejects(b.run('import', { text: 'nada' })); await assert.rejects(b.run('load', { xml: 'x' }));
   } finally { b.stop(); }
 });
+test('oscilações: vai e volta na frente, pico isolado e pouco negócio ficam fora', () => {
+  const { swings, legs } = require('../src/core/swing'), hours = {}, top = 3600 * 24 * 100, ks = []; for (let i = 0; i < 24; i++) ks.push(top - i * 3600); for (let h = top - 24 * 3600; h > top - 7 * 86400; h -= 4 * 3600) ks.push(h); ks.sort((a, b) => a - b);
+  ks.forEach((h, i) => { const t = (h - ks[0]) / 86400, wave = 10 + 3 * Math.sin(t * Math.PI), div = 200 + 20 * t; hours[h] = { [X.DIV]: [[10, 2, 10 * div]], [X.CHAOS]: [[100, 2, 1000]], wave: [[500, 2, 500 * wave]], fall: [[500, 2, 500 * (14 - t)]], flat: [[500, 2, 5000]], spike: [[i === 20 ? 1 : 500, 2, i === 20 ? 90 : 5000]], thin: [[1, 2, wave]], dear: [[50, 0, 50 * 3]] }; });
+  const ex = new X.Exchange({}); ex.hours = hours; const r = swings(['wave', 'fall', 'flat', 'spike', 'thin', 'dear', 'none'].map(id => ({ id, ids: [id], item: { n: id } })), ex), by = Object.fromEntries(r.map(x => [x.id, x]));
+  assert.deepEqual(r.map(x => x.id), ['wave', 'fall']); assert.equal(by.wave.way, 'both'); assert.equal(by.fall.way, 'down'); assert.ok(by.wave.swing > 0.5 && by.wave.swing < 0.9, String(by.wave.swing)); assert.ok(by.wave.lo >= 7 && by.wave.hi <= 13); assert.ok(by.wave.day > 300);
+  assert.equal(legs([1, 2, 3, 2, 1, 2, 3], 1.5), 3); assert.equal(legs([1, 2, 3, 4], 1.5), 1); assert.equal(legs([3, 3, 3], 1), 0);
+  ex.hours = {}; assert.deepEqual(swings([{ id: 'wave', ids: ['wave'], item: {} }], ex), []);
+});
