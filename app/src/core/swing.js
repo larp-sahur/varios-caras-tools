@@ -39,6 +39,8 @@ const calm = v => v.map((x, i) => { if (!i || i === v.length - 1) return x; cons
 /** Oscilar 300% entre 1 e 4 exalted não paga o trabalho: conta também quanto a diferença vale, em divine. */
 const worthIt = d => (d >= 5 ? 1.3 : d >= 1 ? 1.1 : d >= 0.3 ? 0.9 : d >= 0.1 ? 0.6 : 0.25);
 const slug = l => String(l).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** Tipo da peça a partir do texto do poe.ninja: "[Mace|Two Hand Mace]", "[TowerShield|Tower Shield]", "Socketless Boots". */
+const slotOf = s => { s = String(s || '').replace(/[[\]]/g, '').split('|').pop().trim(); return /Shield|Targe/.test(s) ? 'Shield' : /Boots$/.test(s) ? 'Boots' : s; };
 /** Linha do arquivo: [nome, base, tipo, categoria, valor em divine, à venda, corrompido, variação de cada um dos 7 dias em % sobre o primeiro, raridade (tabletes), imagem (só do que o app não conhece)]. */
 function gear(file, rates, { minSwing = 0.1, minCount = 10 } = {}) {
   const out = [], dv = rates?.divine || file?.rates?.exalted; if (!(dv > 0) || !Array.isArray(file?.items)) return out;
@@ -47,9 +49,9 @@ function gear(file, rates, { minSwing = 0.1, minCount = 10 } = {}) {
     const pts = days.map((x, i) => (Number.isFinite(x) ? { i, v: value * (1 + x / 100) / (1 + last / 100) } : null)).filter(p => p?.v > 0); if (pts.length < 4) continue; // novo demais: não dá para falar em oscilação
     // um dia isolado fora da curva não conta; o preço de agora conta, porque é o que se paga
     const v = pts.map(p => p.v), s = calm(v), lo = Math.min(...s), hi = Math.max(...s); if (!(hi / lo - 1 >= minSwing)) continue; const n = legs(s, (hi - lo) * 0.6);
-    const r = { id: `u:${name}|${base}|${corrupted ? 1 : 0}${rarity && '|' + rarity}`, rarity, art: icon, gear: true, name, base, cat: type, sub, corrupted: !!corrupted, ex: value * dv, lo: lo * dv, hi: hi * dv, swing: hi / lo - 1, pos: Math.max(0, Math.min(1, (value - lo) / (hi - lo))), change: value / v[0] - 1, legs: n, way: n >= 2 ? 'both' : s.at(-1) > s[0] ? 'up' : 'down', pts: v, days: Math.max(1, pts.at(-1).i - pts[0].i), daily: pts.map(p => ({ h: Math.round(file.at / 1000) - (days.length - 1 - p.i) * 86400, ex: p.v * dv, div: p.v })), count };
+    const r = { id: `u:${name}|${base}|${corrupted ? 1 : 0}${rarity && '|' + rarity}`, rarity, art: icon, gear: true, name, base, cat: type, slot: slotOf(sub), corrupted: !!corrupted, ex: value * dv, lo: lo * dv, hi: hi * dv, swing: hi / lo - 1, pos: Math.max(0, Math.min(1, (value - lo) / (hi - lo))), change: value / v[0] - 1, legs: n, way: n >= 2 ? 'both' : s.at(-1) > s[0] ? 'up' : 'down', pts: v, days: Math.max(1, pts.at(-1).i - pts[0].i), daily: pts.map(p => ({ h: Math.round(file.at / 1000) - (days.length - 1 - p.i) * 86400, ex: p.v * dv, div: p.v })), count };
     r.score = Math.min(r.swing, 1.5) * (count >= 400 ? 1.3 : count >= 100 ? 1.1 : count >= 30 ? 0.9 : 0.5) * (r.way === 'both' ? 1.25 : 0.5) * worthIt(hi - lo); out.push(r);
   }
   return out.sort((a, b) => b.score - a.score);
 }
-module.exports = { swings, measure, bins, legs, gear, slug };
+module.exports = { swings, measure, bins, legs, gear, slug, slotOf };

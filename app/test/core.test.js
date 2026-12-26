@@ -254,7 +254,7 @@ test('oscilações: vai e volta na frente, pico isolado e pouco negócio ficam f
   ex.hours = {}; assert.deepEqual(swings([{ id: 'wave', ids: ['wave'], item: {} }], ex), []);
 });
 test('oscilações de equipamentos: preço por dia, anúncios e dia isolado', () => {
-  const { gear, slug } = require('../src/core/swing'); assert.equal(slug('HC Conquerors of Wraeclast'), 'hc-conquerors-of-wraeclast');
+  const { gear, slug, slotOf } = require('../src/core/swing'); assert.deepEqual(['Helmet', '[Mace|Two Hand Mace]', '[TowerShield|Tower Shield]', '[Targe]', 'Socketless Boots', '[Quarterstaff]', ''].map(slotOf), ['Helmet', 'Two Hand Mace', 'Shield', 'Shield', 'Boots', 'Quarterstaff', '']); assert.equal(slug('HC Conquerors of Wraeclast'), 'hc-conquerors-of-wraeclast');
   const row = (n, v, c, d, t = 'UniqueArmours') => [n, 'Silk Robe', t, 'Body Armour', v, c, 0, d], f = { v: 1, at: 7 * 864e5, rates: { exalted: 300 }, items: [row('rise', 2565, 36, [0, 34.95, 40.19, 38.52, 69.51, 62.24, null]), row('wave', 10, 500, [0, 60, 100, 40, 0, 50, 100]), row('few', 10, 5, [0, 60, 100, 40, 0, 50, 100]), row('new', 10, 50, [null, null, null, null, 0, -37.5, null]), row('spike', 10, 500, [0, 0, 400, 0, 0, 0, 0]), row('flat', 10, 500, [0, 0, 1, 0, 0, 1, 0])] };
   const r = gear(f, { divine: 200 }), by = Object.fromEntries(r.map(x => [x.name, x])); assert.deepEqual(r.map(x => x.name), ['wave', 'rise']);
   assert.equal(by.rise.ex, 2565 * 200); assert.ok(Math.abs(by.rise.change - 0.6224) < 1e-9); assert.equal(by.rise.way, 'up'); assert.ok(Math.abs(by.rise.lo / 200 - 2565 / 1.6224) < 1e-6); assert.equal(by.rise.daily.at(-1).h, 6 * 86400);

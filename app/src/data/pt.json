@@ -1952,5 +1952,14 @@
  "no equipment prices for this league yet": "ainda não há preços de equipamentos para esta liga",
  "the equipment prices are more than three days old": "os preços de equipamentos têm mais de três dias",
  "Equipment for sale, at least": "Equipamentos à venda, no mínimo",
- "worth at least (ex)": "valendo no mínimo (ex)"
+ "worth at least (ex)": "valendo no mínimo (ex)",
+ "One hand maces": "Maças de uma mão",
+ "Two hand maces": "Maças de duas mãos",
+ "One hand swords": "Espadas de uma mão",
+ "Two hand swords": "Espadas de duas mãos",
+ "One hand axes": "Machados de uma mão",
+ "Two hand axes": "Machados de duas mãos",
+ "All armours": "Todas as armaduras",
+ "All weapons": "Todas as armas",
+ "All accessories": "Todos os acessórios"
 }
