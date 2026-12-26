@@ -51,7 +51,7 @@ if (DEV && process.env.VC_MOCK) httpFetch = require(path.resolve(process.env.VC_
 const rateOf = tag => { const it = G.byTag.get(tag); return it?.x ? exchange.price(it.x)?.ex ?? null : null; };
 const send = (w, ch, d) => { if (w && !w.isDestroyed()) w.webContents.send(ch, d); };
 const all = (ch, d) => [homeWin, popup, scanWin, tradeWin].forEach(w => send(w, ch, d));
-const itemView = it => it && ({ n: it.n, p: it.p, t: it.t, icon: G.iconUrl(it), c: it.c, x: !!it.x });
+const itemView = it => it && ({ n: it.n, p: it.p, t: it.t, icon: G.iconUrl(it), c: it.c || (it.s === 'U' && G.find((it.b || '').replace(/^Rune(master|forg)ed /, ''), 'I')?.c) || undefined, x: !!it.x });
 const saveSettings = () => store.write('ajustes', S);
 
 // ---------- janelas

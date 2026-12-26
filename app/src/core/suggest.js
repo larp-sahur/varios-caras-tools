@@ -5,6 +5,9 @@ const FORGED = /^Rune(master|forg)ed /, plain = b => (b || '').replace(FORGED, '
 /** Únicos com o mesmo nome e efeitos diferentes em cada base: são itens separados. */
 const SPLIT = new Set(['Grand Spectrum']);
 let UNI = null;
+const GEAR = new Set(['Body Armour', 'Helmet', 'Gloves', 'Boots', 'Shield', 'Buckler', 'Focus', 'Quiver', 'Warstaff', 'Staff', 'Wand', 'Sceptre', 'Bow', 'Crossbow', 'Spear', 'Flail', 'Dagger', 'Claw', 'Talisman', 'One Hand Sword', 'Two Hand Sword', 'One Hand Axe', 'Two Hand Axe', 'One Hand Mace', 'Two Hand Mace', 'Ring', 'Amulet', 'Belt']);
+/** Base de equipamento que o jogo não tem mais ou ainda não tem: nem imagem nem dados de craft. O site recusa a busca por ela. */
+const gone = i => i.s === 'I' && GEAR.has(i.c) && !C.BASE.has(plain(i.n)) && !G.iconUrl(i);
 /** Os únicos por nome: { it: entrada que representa, bases: bases atuais, many: aparece em mais de uma base }. */
 function uniques() {
   if (UNI) return UNI; UNI = new Map(); const by = new Map();
@@ -17,7 +20,7 @@ const uniqueOf = i => uniques().get(i.n + (SPLIT.has(i.n) ? '|' + i.b : ''));
 function suggest(q, max = 12) {
   q = q.toLowerCase().trim(); if (q.length < 2) return []; const r = [], seen = new Set();
   for (const i of G.items) {
-    const u = i.s === 'U' ? uniqueOf(i) : null; if (i.s === 'U' && !u) continue; const k = i.s + '|' + i.n + '|' + (u ? u.it.b : ''); if (seen.has(k)) continue;
+    const u = i.s === 'U' ? uniqueOf(i) : null; if (i.s === 'U' && !u) continue; if (gone(i)) continue; const k = i.s + '|' + i.n + '|' + (u ? u.it.b : ''); if (seen.has(k)) continue;
     const a = i.n.toLowerCase(), b = (i.p || '').toLowerCase(), s = a.startsWith(q) || b.startsWith(q) ? 0 : a.includes(q) || b.includes(q) ? 1 : -1; if (s < 0) continue; seen.add(k);
     r.push([s, i.n.length, { it: u ? u.it : i, bases: u ? u.bases : [], many: !!u?.many }]);
   }
