@@ -47,7 +47,8 @@ function estimate(listings, model, rateOf, now = Date.now()) {
 function features(mods, props, idToStat) {
   const f = {};
   for (const m of mods) { const ref = m.ref || (m.id && idToStat.get(m.id)?.r); if (!ref || ['rune', 'enchant'].includes(m.type)) continue; f[ref] = (f[ref] || 0) + Math.abs(m.value ?? 1); }
-  for (const k of ['dps', 'pdps', 'edps', 'ar', 'ev', 'es']) if (props?.[k]) f['@' + k] = props[k];
+  // os anúncios já trazem dano e defesa com 20% de qualidade: o item precisa vir na mesma conta
+  for (const k of ['dps', 'pdps', 'edps', 'ar', 'ev', 'es']) if (props?.[k]) f['@' + k] = k === 'dps' && props.pdps20 ? props.dps - props.pdps + props.pdps20 : props[k + '20'] || props[k];
   return f;
 }
 function likeness(a, b, imp) {

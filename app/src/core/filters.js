@@ -23,14 +23,14 @@ const LOCAL_WEAPON = /^(#% increased Physical Damage$|Adds # to # (Physical|Fire
 
 const floor = (v, dp) => (dp ? Math.floor(v * 100) / 100 : Math.floor(v));
 
-function rollFilter(mod, pct) {
+function rollFilter(mod, pct, range) {
   const st = G.statByRef.get(mod.ref);
   const v = mod.value;
   const f = { kind: 'stat', id: mod.ids, ref: mod.ref, text: mod.text, type: mod.type, tier: mod.tier, affix: mod.affix, value: v, lo: mod.lo, hi: mod.hi, on: false, option: mod.option, inv: mod.negate !== !!(st && st.inv) };
   if (v === null || v === undefined) return f;
   const dp = !Number.isInteger(v) || st?.dp;
   const dir = (st?.b ?? 1) * (mod.negate ? -1 : 1);
-  const d = Number.isInteger(v) && Math.abs(v) <= 5 ? 0 : Math.abs(v) * pct / 100;
+  const d = Number.isInteger(v) && Math.abs(v) <= 5 ? 0 : (range && mod.hi !== undefined && mod.hi !== mod.lo ? Math.abs(mod.hi - mod.lo) : Math.abs(v)) * pct / 100; // único: a folga é parte da faixa dele, senão a rolagem no teto é comparada com as medianas
   if (dir > 0) f.min = v > 0 ? Math.max(floor(v - d, dp), 0) : floor(v - d, dp);
   else if (dir < 0) f.max = dp ? Math.ceil((v + d) * 100) / 100 : Math.ceil(v + d);
   else f.min = f.max = v;
@@ -91,8 +91,8 @@ function buildFilters(it, opt = {}) {
   }
   if (armour) {
     const n = it.rarity !== 'unique';
-    const top = Math.max(p.ar || 0, p.ev || 0, p.es || 0);
-    for (const [k, l] of [['ar', tr('Armour')], ['ev', tr('Evasion')], ['es', tr('Energy shield')], ['ward', tr('Runic ward')]]) prop(k, 'equipment_filters', l, p[k], n && it.rarity !== 'normal' && p[k] >= top * 0.5 && top > (k === 'es' ? 60 : 150));
+    const d = k => p[k + '20'] || p[k] || 0, top = Math.max(d('ar'), d('ev'), d('es'));
+    for (const [k, l] of [['ar', tr('Armour')], ['ev', tr('Evasion')], ['es', tr('Energy shield')], ['ward', tr('Runic ward')]]) prop(k, 'equipment_filters', p[k + '20'] ? tr('{0} at 20% quality', l) : l, d(k), n && it.rarity !== 'normal' && d(k) >= top * 0.5 && top > (k === 'es' ? 60 : 150));
     prop('block', 'equipment_filters', tr('Block'), p.block, false);
   }
   if (p.spirit) prop('spirit', 'equipment_filters', tr('Spirit'), p.spirit, it.rarity !== 'unique' && p.spirit > 100);
@@ -129,7 +129,7 @@ function buildFilters(it, opt = {}) {
   // mods
   for (const mod of it.mods) {
     if (!mod.ids.length) continue;
-    const f = rollFilter(mod, it.rarity === 'unique' ? Math.min(pct, 10) : pct);
+    const f = rollFilter(mod, it.rarity === 'unique' ? Math.min(pct, 10) : pct, it.rarity === 'unique');
     if (covered.has(mod)) f.covered = true;
     if ((weapon && LOCAL_WEAPON.test(mod.ref)) || (armour && LOCAL_DEF.test(mod.ref))) f.covered = true;
     if (p.spirit && mod.ref === '#% increased Spirit') f.covered = true;

@@ -211,6 +211,8 @@ function longestBase(name, lang) {
 
 function derive(it) {
   const p = it.props;
+  // o site filtra a defesa como se a peça já tivesse 20% de qualidade (que multiplica à parte dos aumentos locais)
+  if (!it.flags.corrupted && !it.flags.mirrored && it.rarity !== 'unique' && (p.quality || 0) < 20) for (const k of ['ar', 'ev', 'es']) if (p[k]) p[k + '20'] = Math.round(p[k] / (1 + (p.quality || 0) / 100) * 1.2);
   if (p.aps) {
     const ele = p.eleSum || (p.fire || 0) + (p.cold || 0) + (p.light || 0);
     p.pdps = (p.phys || 0) * p.aps; p.edps = ele * p.aps; p.cdps = (p.chaos || 0) * p.aps; p.dps = p.pdps + p.edps + p.cdps;
