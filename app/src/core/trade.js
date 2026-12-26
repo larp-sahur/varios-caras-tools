@@ -88,6 +88,12 @@ function card(it, l) {
   return { kw, name: it.name || '', type: it.typeLine || it.baseType || '', base: it.baseType || '', rarity: String(it.rarity || it.frameTypeId || '').toLowerCase() || ['normal', 'magic', 'rare', 'unique', 'gem', 'currency'][it.frameType] || 'normal', icon: it.icon || null, w: it.w || 1, h: it.h || 1, ilvl: it.ilvl || 0, stack: it.stackSize || 0, props: (it.properties || []).map(propLine), extra: (it.additionalProperties || []).map(propLine), reqs: (it.requirements || []).map(propLine), skills: (it.grantedSkills || []).map(propLine), mods,
     sockets: (it.sockets || []).length, socketed: (it.socketedItems || []).map(s => ({ n: s.typeLine || s.baseType || s.name || '', icon: s.icon || null })), flavour: (it.flavourText || []).map(unmark).join(' ').trim(), desc: unmark(it.descrText || it.secDescrText || ''), flags: [it.identified === false && 'Unidentified', it.corrupted && 'Corrupted', it.doubleCorrupted && 'Twice Corrupted', it.duplicated && 'Mirrored', it.sanctified && 'Sanctified', it.desecrated && 'Desecrated'].filter(Boolean), dps: x.dps || 0, pdps: x.pdps || 0, edps: x.edps || 0, note: it.note || '', league: it.league || '' };
 }
+/** Página do site só com este anúncio (vendedor, base e nível do item), onde quem está logado viaja ao esconderijo e compra. É só um link: o app não consulta nada. */
+function buyUrl(it, l) {
+  const league = it.league, seller = l.account?.name, type = it.baseType || it.typeLine; if (!l.fee || !league || !seller || !type) return null;
+  const q = { query: { status: { option: 'securable' }, ...(it.name && /unique/i.test(it.rarity) ? { name: it.name } : {}), type, stats: [{ type: 'and', filters: [] }], filters: { trade_filters: { filters: { account: { input: seller } } }, ...(it.ilvl ? { type_filters: { filters: { ilvl: { min: it.ilvl, max: it.ilvl } } } } : {}) } }, sort: { price: 'asc' } };
+  return `${BASE}/trade2/search/poe2/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(q))}`;
+}
 function parseListing(r) {
   const it = r.item, l = r.listing, mods = [];
   for (const k of ['enchantMods', 'runeMods', 'implicitMods', 'fracturedMods', 'explicitMods', 'mutatedMods', 'desecratedMods', 'craftedMods']) for (const [i, m] of (it[k] || []).entries()) {
@@ -100,6 +106,6 @@ function parseListing(r) {
   return { id: r.id, name: it.name || '', type: it.typeLine, rarity: it.rarity, ilvl: it.ilvl, corrupted: !!it.corrupted, quality: null, icon: it.icon, mods, card: card(it, l),
     ext: it.extended ? { dps: it.extended.dps, pdps: it.extended.pdps, edps: it.extended.edps, ar: it.extended.ar, ev: it.extended.ev, es: it.extended.es } : {},
     price: l.price ? { amount: l.price.amount, currency: l.price.currency } : null, instant: !!l.fee, fee: l.fee || 0, seller: l.account?.name || '?', char: l.account?.lastCharacterName || '',
-    online: !!l.account?.online, afk: l.account?.online?.status === 'afk', at: Date.parse(l.indexed), whisper: l.whisper || null, gone: !!r.gone };
+    online: !!l.account?.online, afk: l.account?.online?.status === 'afk', at: Date.parse(l.indexed), whisper: l.whisper || null, buy: buyUrl(it, l), gone: !!r.gone };
 }
 module.exports = { Trade, parseListing, unmark, BASE };
