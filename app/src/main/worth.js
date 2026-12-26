@@ -43,8 +43,8 @@ class Worth {
   async #slot(id) { for (;;) { if (id !== this.run) return false; const ms = Math.max(this.trade.lim.search.waitMs(2), this.trade.lim.fetch.waitMs(2)); if (ms <= 0) { this.wait = 0; return true; } this.wait = Math.ceil(ms / 1000); this.update({ tick: true, ...this.#st() }); await wait(Math.min(ms, 1000)); } }
   async #price(id, x) {
     const model = plan(x.it, this.settings(), x.mode, await this.weapon?.(x.it)); if (!model) return { v: VER, at: Date.now(), total: 0, level: 'low' }; if (!(await this.#slot(id))) return null;
-    const s = await this.trade.search(model, this.settings().league, 'check'), o = { v: VER, by: why(model), craft: !!model.craft, plain: !!model.plain, at: Date.now(), total: s.total, url: s.url, level: 'low' }; if (!s.ids.length) return o; if (!(await this.#slot(id))) return null;
-    const e = estimate(await this.trade.listings(s, 0, 10), model, this.rateOf); return e ? { ...o, low: e.low, mid: e.mid, high: e.high, n: e.n, level: e.level } : o;
+    const s = await this.trade.search(model, this.settings().league, 'check'), o = { v: VER, by: why(s.model || model), craft: !!model.craft, plain: !!model.plain, at: Date.now(), total: s.total, url: s.url, level: 'low' }; if (!s.ids.length) return o; if (!(await this.#slot(id))) return null;
+    const e = estimate(await this.trade.listings(s, 0, 10), s.model || model, this.rateOf); return e ? { ...o, low: e.low, mid: e.mid, high: e.high, n: e.n, level: e.level } : o;
   }
   async #go(id) {
     let bad = 0; while (id === this.run && this.queue.length) {

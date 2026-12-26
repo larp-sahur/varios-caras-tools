@@ -1,7 +1,8 @@
 'use strict';
 const { tr } = require('./i18n');
 const { Limiter } = require('./ratelimit');
-const { toQuery } = require('./filters');
+const { toQuery, size, shrink } = require('./filters');
+const BIG = /too complex/i;
 const BASE = 'https://www.pathofexile.com';
 
 class Trade {
@@ -37,8 +38,14 @@ class Trade {
   async stats() { const d = await this.#json('data', `${BASE}/api/trade2/data/stats`); if (!Array.isArray(d.result) || !d.result[0]?.entries?.length) throw new Error('stats'); return d.result; }
   /** `why`: a ação do usuário que pediu a consulta. Sem ela, nada sai. */
   async search(model, league, why) {
-    const d = await this.#realm('search', 'search', league, toQuery(model), why);
-    return { why, id: d.id, ids: d.result || [], total: d.total ?? (d.result || []).length, url: `${BASE}/trade2/search/poe2/${encodeURIComponent(league)}/${d.id}` };
+    // o site limita o tamanho da busca de quem não está logado, e o limite muda: ao ser recusada, solta o atributo menos importante e tenta de novo
+    let m = model, d = null; const cut = [], drop = () => { const x = shrink(m); if (x) { m = x.model; cut.push(x.cut.replace(/\n/g, ' / ')); } return !!x; };
+    while (this.big && this.now() - this.big.t < 30 * 60e3 && size(toQuery(m)) >= this.big.n && drop());
+    for (let n = 0; !d; n++) try { d = await this.#realm('search', 'search', league, toQuery(m), why); } catch (e) {
+      if (!BIG.test(e.message)) throw e; if (!m.groups) this.big = { n: size(toQuery(m)), t: this.now() };
+      if (n < 3 && drop()) continue; const x = new Error(m.groups?.some(g => ['weight', 'weight2'].includes(g.type)) ? tr('The trade site only accepts weighted sums from people logged in on its page. Use a "count" group here instead.') : tr('The trade site says this search has too many filters. Turn some off and search again.')); x.code = 'BIG'; throw x;
+    }
+    return { why, model: m, cut, id: d.id, ids: d.result || [], total: d.total ?? (d.result || []).length, url: `${BASE}/trade2/search/poe2/${encodeURIComponent(league)}/${d.id}` };
   }
   async listings(search, from = 0, n = 10) {
     const ids = search.ids.slice(from, from + Math.min(n, 10));

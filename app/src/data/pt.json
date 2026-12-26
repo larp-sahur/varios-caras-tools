@@ -1893,5 +1893,8 @@
  "Monster rarity": "Raridade dos monstros",
  "{0} uses remaining": "{0} usos restantes",
  "{0} average elemental damage to attacks, in total": "{0} de dano elemental médio em ataques, no total",
- "Priced as a crafting base: ": "Avaliado como base de craft: "
+ "Priced as a crafting base: ": "Avaliado como base de craft: ",
+ "The trade site only accepts weighted sums from people logged in on its page. Use a \"count\" group here instead.": "O site de trade só aceita soma com peso de quem está logado na página dele. Use um grupo \"count\" aqui.",
+ "The trade site says this search has too many filters. Turn some off and search again.": "O site de trade diz que esta busca tem filtros demais. Desligue alguns e busque de novo.",
+ "The trade site limits how big a search can be, so this was left out: {0}": "O site de trade limita o tamanho da busca, então isto ficou de fora: {0}"
 }

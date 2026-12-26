@@ -155,7 +155,7 @@ function payload() {
 }
 async function doSearch(model, own = true) {
   if (!S.league) throw new Error(tr('Choose a league at the top of the main window.'));
-  const s = await trade.search(model, S.league, own ? 'check' : 'search'); const key = s.id + S.league; searches.set(key, { s, model, rows: [] }); if (searches.size > 30) searches.delete(searches.keys().next().value);
+  const s = await trade.search(model, S.league, own ? 'check' : 'search'); const key = s.id + S.league; searches.set(key, { s, model: s.model, rows: [] }); if (searches.size > 30) searches.delete(searches.keys().next().value);
   return fetchMore(key, 0, own);
 }
 async function fetchMore(key, from, own) {
@@ -167,7 +167,7 @@ async function fetchMore(key, from, own) {
   const est = estimate(q.rows, q.model, rateOf);
   if (it && from === 0 && state.worth) worth.note(state.worth, q.model.mode, est, q.s, q.model);
   if (it && from === 0 && est) addEval({ name: it.uniq?.n || it.name || it.baseRef, base: it.baseRef, rarity: it.rarity, icon: G.iconUrl(it.uniq || it.info), ex: est.mid, low: est.low, high: est.high, level: est.level, text: it.raw });
-  return { key, total: q.s.total, url: q.s.url, shown: from + rows.length, max: q.s.ids.length, rows: q.rows.map(l => ({ ...l, ex: toEx(l.price, rateOf), sim: similarity(l, q.model), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n })), estimate: est, rates: exchange.rates() };
+  return { key, cut: q.s.cut, total: q.s.total, url: q.s.url, shown: from + rows.length, max: q.s.ids.length, rows: q.rows.map(l => ({ ...l, ex: toEx(l.price, rateOf), sim: similarity(l, q.model), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n })), estimate: est, rates: exchange.rates() };
 }
 /** O que cada atributo acrescenta: repete a busca sem ele e compara os preços. Só quando o usuário pede, uma busca por atributo. */
 async function probe(model, mid) {

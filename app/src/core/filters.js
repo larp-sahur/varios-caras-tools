@@ -124,7 +124,7 @@ function buildFilters(it, opt = {}) {
   // tablet quase gasto vale menos: compara com os que têm usos parecidos
   if (cat === 'map.tablet') { const u = it.mods.map(x => x.text.match(/(\d+) uses? remaining/)?.[1]).find(Boolean), st = G.statByRef.get('# uses remaining'); if (u && st) m.stats.push({ kind: 'stat', pseudo: true, id: st.t.pseudo, ref: '# uses remaining', text: tr('{0} uses remaining', u), type: 'pseudo', value: +u, min: +u, ...(+u <= 6 ? { max: +u + 2 } : {}), on: +u <= 6 }); }
   // dano elemental somado nos ataques: quem compra um anel de ataque aceita qualquer mistura de elementos
-  if (gear && !weapon && it.rarity !== 'unique' && !it.flags.unidentified) { const fl = it.mods.filter(x => /^Adds # to # (Cold|Fire|Lightning) damage to Attacks$/.test(x.ref) && !['rune', 'enchant', 'implicit'].includes(x.type)); if (fl.length >= 2) { const v = fl.reduce((a, x) => a + (x.value || 0), 0), ids = ['Cold', 'Fire', 'Lightning'].flatMap(e => { const t = G.statByRef.get(`Adds # to # ${e} damage to Attacks`)?.t || {}; return ['explicit', ...new Set(fl.map(x => x.type).filter(k => k !== 'explicit'))].flatMap(k => t[k] || []); }); m.stats.push({ kind: 'stat', pseudo: true, sum: true, id: ids, ref: 'Adds # to # elemental damage to Attacks', text: tr('{0} average elemental damage to attacks, in total', Math.round(v * 10) / 10), type: 'pseudo', value: v, min: floor(v * (1 - pct / 100)), on: false }); for (const x of fl) covered.add(x); } }
+  if (gear && !weapon && it.rarity !== 'unique' && !it.flags.unidentified) { const fl = it.mods.filter(x => /^Adds # to # (Cold|Fire|Lightning) damage to Attacks$/.test(x.ref) && !['rune', 'enchant', 'implicit'].includes(x.type)); if (fl.length >= 2) { const v = fl.reduce((a, x) => a + (x.value || 0), 0), ids = ['Cold', 'Fire', 'Lightning'].flatMap(e => { const t = G.statByRef.get(`Adds # to # ${e} damage to Attacks`)?.t || {}; return ['explicit', ...new Set(fl.map(x => x.type).filter(k => k !== 'explicit'))].flatMap(k => t[k] || []); }); m.stats.push({ kind: 'stat', pseudo: true, sum: true, parts: fl.map(x => x.value || 0).filter((x, _, a) => x >= Math.max(...a) / 2), id: ids, ref: 'Adds # to # elemental damage to Attacks', text: tr('{0} average elemental damage to attacks, in total', Math.round(v * 10) / 10), type: 'pseudo', value: v, min: floor(v * (1 - pct / 100)), on: false }); for (const x of fl) covered.add(x); } }
 
   // mods
   for (const mod of it.mods) {
@@ -182,7 +182,8 @@ function toQuery(m) {
     let r = rng(s);
     if (s.inv) { const o = {}; if (r.max !== undefined) o.min = -r.max; if (r.min !== undefined) o.max = -r.min; r = o; }
     const mk = id => ({ id: s.option !== undefined ? `${id}|${s.option}` : id, ...(Object.keys(r).length && s.option === undefined ? { value: r } : {}), disabled: false });
-    if (s.sum) q.stats.push({ type: 'weight', value: r, filters: s.id.map(id => ({ id, value: { weight: 1 }, disabled: false })) }); else if (s.id.length === 1) q.stats[0].filters.push(mk(s.id[0]));
+    // o site recusa soma com peso de quem não está logado: pede a mesma quantidade de elementos, cada um a partir da menor rolagem do item
+    if (s.sum) { const each = Math.max(1, Math.floor(Math.min(...s.parts) * (num(s.min) ? +s.min : s.value) / s.value)); q.stats.push({ type: 'count', value: { min: s.parts.length }, filters: s.id.map(id => ({ id, value: { min: each }, disabled: false })) }); } else if (s.id.length === 1) q.stats[0].filters.push(mk(s.id[0]));
     else q.stats.push({ type: 'count', value: { min: 1 }, filters: s.id.map(mk) });
   }
   if (m.currency) set('trade_filters', 'price', { option: m.currency });
@@ -209,4 +210,8 @@ const num = v => v !== '' && v !== null && v !== undefined && Number.isFinite(+v
 
 /** Busca de um único pelo nome, sem olhar rolagem: sem os corrompidos, que costumam ser mais baratos, como na avaliação do item. */
 const byName = (d, listing) => emptyModel({ rarity: d.s === 'U' ? 'unique' : 'any', name: d.s === 'U' ? d.n : null, baseRef: d.s === 'U' ? d.b : d.n, listing, misc: d.s === 'U' ? { corrupted: false } : {} });
-module.exports = { byName, buildFilters, toQuery, groupStats, emptyModel, CATEGORY, rollFilter };
+/** Quantas condições de atributo a busca tem, contando cada alternativa. */
+const size = q => q.query.stats.reduce((a, g) => a + g.filters.length, 0);
+/** Uma cópia da busca sem o atributo ligado de menor peso, ou null se só restar um. Busca montada pelo usuário não é mexida. */
+function shrink(m) { if (m.groups) return null; const l = (m.stats || []).filter(s => s.on && s.id?.length); if (l.length < 2 && !(l.length && m.props?.some(p => p.on))) return null; const v = s => s.score ?? s.weight ?? 0, w = l.reduce((a, s) => (v(s) <= v(a) ? s : a)), c = structuredClone(m); c.stats[m.stats.indexOf(w)].on = false; return { model: c, cut: w.text }; }
+module.exports = { size, shrink, byName, buildFilters, toQuery, groupStats, emptyModel, CATEGORY, rollFilter };
