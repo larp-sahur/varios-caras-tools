@@ -7,7 +7,7 @@ const { parseItem } = require('../core/parser');
 const F = require('../core/filters');
 const { Trade, BASE } = require('../core/trade');
 const { Exchange } = require('../core/exchange');
-const { swings } = require('../core/swing');
+const { swings, gear, slug } = require('../core/swing');
 const { estimate, features, Learner, toEx, similarity } = require('../core/estimate');
 const { links, wiki } = require('../core/links');
 const Atlas = require('../core/atlas');
@@ -347,6 +347,15 @@ function ipc() {
   h('more', (key, from, own) => fetchMore(key, from, own));
   h('bulk', async tag => { const r = await trade.bulk(tag, tag === 'exalted' ? ['divine', 'chaos'] : tag === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'offers'); return { ...r, rows: r.rows.map(x => ({ ...x, ex: toEx({ amount: x.unit, currency: x.currency }, rateOf), icon: G.iconUrl(G.byTag.get(x.currency)) })).sort((a, b) => (a.ex ?? 1e9) - (b.ex ?? 1e9)).slice(0, 20) }; });
   h('market', marketList); h('syncMarket', async () => { const top = () => Math.max(0, ...Object.keys(exchange.hours).map(Number)), was = top(); exchange.error = null; await syncMarket(); return { fresh: top() > was, newest: top(), error: exchange.error || null }; });
+  // Preços de equipamentos: um arquivo pronto por liga, atualizado de hora em hora no repositório do app. Só é baixado com a aba aberta, no máximo a cada 30 min.
+  h('swingGear', async force => {
+    const l = S.league, k = 'equip-' + slug(l), old = store.read(k); let f = old, error = null;
+    if (force || !old || old.league !== l || Date.now() - old.got > 30 * 6e4) {
+      try { const r = await httpFetch(`https://raw.githubusercontent.com/larp-sahur/varios-caras-tools/data/${slug(l)}.json`, { credentials: 'omit' }); if (r.status === 404) throw new Error(tr('no equipment prices for this league yet')); if (!r.ok) throw new Error('HTTP ' + r.status); const d = await r.json(); if (d.v !== 1 || d.league !== l || !d.items?.length) throw new Error(tr('no equipment prices for this league yet')); f = { ...d, got: Date.now() }; store.write(k, f); } catch (e) { error = e.message; if (old?.league !== l) f = null; }
+    }
+    if (f && Date.now() - f.at > 3 * 864e5) { f = null; error = tr('the equipment prices are more than three days old'); }
+    return { rows: f ? gear(f, exchange.rates()).map(r => { const it = (G.byName.en.get(r.name) || []).filter(i => i.s === 'U').sort((a, b) => (b.b === r.base) - (a.b === r.base))[0] || G.find(r.name, 'I') || G.find(r.base, 'I'); return { ...itemView(it), ...r, n: r.name, uniq: /^Unique/.test(r.cat), ...(it ? {} : { icon: /^https:\/\/web\.poecdn\.com\//.test(r.art) ? r.art : null, c: G.find((r.base || '').replace(/^Rune(master|forg)ed /, ''), 'I')?.c }) }; }) : [], at: f?.at || null, rates: exchange.rates() || (f?.rates ? { divine: f.rates.exalted, chaos: f.rates.chaos ? f.rates.exalted / f.rates.chaos : null, exalted: 1 } : null), error };
+  });
   h('swings', () => { const seen = new Set(), l = []; for (const it of G.items) if (it.x && !seen.has(it.x[0])) { seen.add(it.x[0]); l.push({ id: it.x[0], ids: it.x, item: it }); } return { rows: swings(l, exchange).map(({ item, ...r }) => ({ ...r, ...itemView(item), id: r.id, cat: catOf(item) })), rates: exchange.rates(), newest: Math.max(0, ...Object.keys(exchange.hours).map(Number)), busy: !!exchange.busy, error: exchange.error }; });
   h('series', id => { const it = G.byExchange.get(id); return { item: itemView(it), price: exchange.price(it.x), series: exchange.series(it.x), rates: exchange.rates() }; });
   h('seriesOf', k => { const it = G.items[k]; return it?.x ? { price: exchange.price(it.x) } : null; });

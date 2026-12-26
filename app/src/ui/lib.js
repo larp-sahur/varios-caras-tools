@@ -39,7 +39,7 @@ function itemImg(x, size = 28) { const tag = e => { if (!x.quiet && (x.n || x.ca
 const verText = v => String(v || '').replace(/^\d+/, m => (m > 1 ? m - 1 : m)).replace(/^(\d+\.\d+)\.0$/, '$1');
 function spark(v, w = 90, hh = 24) { const s = svgEl('svg', { width: w, height: hh, viewBox: `0 0 ${w} ${hh}`, 'aria-hidden': 'true' }); if (v.length < 2) return s; const a = Math.min(...v), b = Math.max(...v), k = b - a || 1; const up = v.at(-1) >= v[0]; s.append(svgEl('polyline', { points: v.map((y, i) => `${(i / (v.length - 1) * (w - 4) + 2).toFixed(1)},${(hh - 3 - (y - a) / k * (hh - 6)).toFixed(1)}`).join(' '), fill: 'none', stroke: up ? '#8fc475' : '#e27a62', 'stroke-width': 1.5, 'stroke-linejoin': 'round' })); return s; }
 /** Gráfico de preço por hora, com leitura ao passar o mouse. */
-function chart(series, rates, { height = 190, useDiv } = {}) {
+function chart(series, rates, { height = 190, useDiv, daily } = {}) {
   const box = h('div', { style: 'position:relative' }); if (series.length < 2) return fill(box, h('p', { class: 'dim sm' }, tr('Not much history yet. It grows every hour.')));
   const key = useDiv ? 'div' : 'ex', W = 420, H = height, L = 46, R = 8, T = 10, B = 22; const s = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': tr('Price history'), style: 'display:block' });
   const v = series.map(p => p[key]); let a = Math.min(...v), b = Math.max(...v); if (a === b) { a *= 0.95; b *= 1.05; } const pad = (b - a) * 0.08; a = Math.max(0, a - pad); b += pad; const t0 = series[0].h, t1 = series.at(-1).h; const X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = y => T + (b - y) / (b - a) * (H - T - B);
@@ -49,7 +49,7 @@ function chart(series, rates, { height = 190, useDiv } = {}) {
   for (let i = 0; i < 4; i++) { const t = t0 + (t1 - t0) * i / 3; s.append(txt(X(t), H - 6, long ? day(t) : hr(t), i === 0 ? 'start' : i === 3 ? 'end' : 'middle')); }
   s.append(svgEl('polyline', { points: series.map(p => `${X(p.h).toFixed(1)},${Y(p[key]).toFixed(1)}`).join(' '), fill: 'none', stroke: '#f2b632', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
   const line = svgEl('line', { y1: T, y2: H - B, stroke: '#ffffff', visibility: 'hidden' }), dot = svgEl('circle', { r: 3.5, fill: '#f2b632', stroke: '#0b0f10', 'stroke-width': 2, visibility: 'hidden' }); s.append(line, dot);
-  const read = h('div', { class: 'sm dim num', style: 'min-height:18px;margin-top:4px' }); const show = p => { read.textContent = tr('{0} {1}: {2} {3}, {4} traded that hour', day(p.h), hr(p.h), nf(p[key]), useDiv ? 'div' : 'ex', nf(p.q)); };
+  const read = h('div', { class: 'sm dim num', style: 'min-height:18px;margin-top:4px' }); const show = p => { read.textContent = daily ? tr('{0}: {1} {2}', day(p.h), nf(p[key]), useDiv ? 'div' : 'ex') : tr('{0} {1}: {2} {3}, {4} traded that hour', day(p.h), hr(p.h), nf(p[key]), useDiv ? 'div' : 'ex', nf(p.q)); };
   s.addEventListener('mousemove', e => { const r = s.getBoundingClientRect(), t = t0 + ((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (t1 - t0); const p = series.reduce((m, q) => (Math.abs(q.h - t) < Math.abs(m.h - t) ? q : m)); line.setAttribute('x1', X(p.h)); line.setAttribute('x2', X(p.h)); dot.setAttribute('cx', X(p.h)); dot.setAttribute('cy', Y(p[key])); line.setAttribute('visibility', 'visible'); dot.setAttribute('visibility', 'visible'); show(p); });
   show(series.at(-1)); return fill(box, s, read);
 }

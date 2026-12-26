@@ -28,6 +28,10 @@ for f in sorted(glob.glob(os.path.join(D, 'Uniques/*.lua'))):
                 elif k.startswith(('Selected', 'Has', 'Allow')) and ':' not in l: body.append(l)
                 continue
             body.append(l)
+        # base que mudou de uma versão para outra: "{version:1}Velour Shoes" e, na linha seguinte, a de agora
+        while (g := re.match(r'\{version:([\d,]+)\}(.*)', base)) and body:
+            if str(len(ver)) in g[1].split(','): base = g[2].strip(); break
+            base = body.pop(0)
         last = lambda q: next((k + 1 for k, v in enumerate(q) if v.lower().startswith('current')), len(q)); old = any(re.match(r'(?i)(pre|current)', v) for v in vs); mods = []
         for l in body:
             bad = False
