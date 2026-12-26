@@ -1,6 +1,6 @@
 {
   "name": "varios-caras-tools",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "description": "Overlay for Path of Exile 2",
   "main": "src/main/main.js",
   "scripts": {

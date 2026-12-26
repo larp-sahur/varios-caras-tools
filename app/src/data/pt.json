@@ -2042,5 +2042,11 @@
  "Skips any delay and goes back to live": "Pula o atraso e volta para o ao vivo",
  "Mute": "Silenciar",
  "Unmute": "Ativar o som",
- "Exit full screen": "Sair da tela cheia"
+ "Exit full screen": "Sair da tela cheia",
+ "This is your own code. Type the code of the person you want to watch.": "Este é o seu próprio código. Digite o código de quem você quer assistir.",
+ "You are sharing your screen. Watching: {0}": "Você está compartilhando sua tela. Assistindo: {0}",
+ "Waiting for you to accept: {0}": "Esperando você aceitar: {0}",
+ "You are watching a screen": "Você está assistindo a uma tela",
+ "Your screen": "Sua tela",
+ "Watching": "Assistindo"
 }

@@ -399,9 +399,9 @@ function ipc() {
   h('icons', () => Scan.downloadIcons(path.join(store.dir, 'icones'), httpFetch, s => send(homeWin, 'icons', s)));
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
-  h('share', async (op, a) => {
-    if (op === 'view') return share.view(); if (op === 'setup') return share.setup(a || {}); if (op === 'sources') return share.sources(); if (op === 'pick') { share.pick = { id: String(a?.id || ''), pid: a?.sound ? soundPid(String(a.id)) : 0 }; return !!share.pick.pid; }
-    if (op === 'host') return share.connect('host'); if (op === 'join') return share.connect('view', a); if (op === 'post') return share.post(a); if (op === 'stop') return share.stop(); return null;
+  h('share', async (op, a, b) => { // nas operações de uma sessão, "a" é o papel (host ou view) e "b" o conteúdo
+    if (op === 'view') return share.view(); if (op === 'setup') return share.setup(a || {}); if (op === 'sources') return share.sources(); if (op === 'pick') { share.pick = { id: String(b?.id || ''), pid: b?.sound ? soundPid(String(b.id)) : 0 }; return !!share.pick.pid; }
+    if (op === 'open') return share.connect(a, b); if (op === 'post') return share.post(a, b); if (op === 'stop') return share.stop(a); return null;
   });
   h('pin', v => { pinned = !!v; return pinned; }); h('hide', () => hidePopup()); h('home', tab => { hidePopup(); showHome(tab); }); h('win', op => { if (op === 'min') homeWin.minimize(); else if (op === 'max') homeWin.isMaximized() ? homeWin.unmaximize() : homeWin.maximize(); else homeWin.hide(); });
 }
@@ -440,7 +440,7 @@ app.whenReady().then(async () => {
   craft = new Craft({ read: () => store.read('oficina'), write: d => store.write('oficina', d), exchange, parse: parseItem, update: d => send(homeWin, 'craft', d) });
   let au = null; if (app.isPackaged) try { au = require('electron-updater').autoUpdater; } catch (e) { diag('atualizador', e.message); }
   updater = new Updater({ au, app, enabled: () => S.autoUpdate, diag, update: d => send(homeWin, 'update', d), notes: async v => { const r = await net.fetch(news.url(v), { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); } }); updater.start();
-  share = new Share({ url: (DEV && process.env.VC_SHARE) || require('../data/share.json').url, read: () => store.read('tela'), write: d => store.write('tela', d), seal: s => safeStorage.encryptString(s).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')), send: m => { send(homeWin, 'share', m); if (m.t === 'ask' && !share.view().auto && !homeWin.isFocused() && Notification.isSupported()) { const n = new Notification({ title: tr('{0} wants to watch', m.name || tr('Someone')), body: tr('Click to accept or decline.') }); n.on('click', () => showHome('tela')); n.show(); } }, sources: shareSources, diag });
+  share = new Share({ url: (DEV && process.env.VC_SHARE) || require('../data/share.json').url, read: () => store.read('tela'), write: d => store.write('tela', d), seal: s => safeStorage.encryptString(s).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')), send: m => { send(homeWin, 'share', m); if (m.t === 'ask' && !share.view().auto && (!homeWin.isFocused() || homeWin.isFullScreen()) && Notification.isSupported()) { const n = new Notification({ title: tr('{0} wants to watch', m.name || tr('Someone')), body: tr('Click to accept or decline.') }); n.on('click', () => showHome('tela')); n.show(); } }, sources: shareSources, diag });
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => { const p = share.pick; share.pick = null; try { cb(p?.id && req.frame === homeWin?.webContents.mainFrame ? { video: { id: p.id, name: '' }, ...(p.pid && { audio: 'applicationLoopback:' + p.pid }) } : null); } catch { /* pedido recusado */ } });
   log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess(); if (S.logOn) log.start(S.logPath);
   makeTray();
