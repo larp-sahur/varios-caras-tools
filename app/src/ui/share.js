@@ -77,8 +77,9 @@ function shEnd(x, msg = '') {
 }
 const shStop = x => { shLeave(x); shEnd(x); };
 /** Sinais no topo do app, em qualquer aba: um enquanto transmite, outro enquanto assiste. Clicar abre a transmissão. */
+const SHEYE = 'M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z';
 const shSignBtn = (tab, cls, ic) => { const n = h('span', { class: 'num' }), b = h('button', { class: 'shsign ' + cls, hidden: '', onclick: () => { SH.tab = tab(); if (cur === 'tela') shDraw(); else go('tela'); } }, h('i'), icon(ic), n); b.n = n; return b; };
-const shSHost = shSignBtn(() => 'host', 'host', 'M2 3h12v8H2zM6 13.5h4M8 11v2.5'), shSView = shSignBtn(() => VS.find(x => x.live)?.id || 'view', 'view', 'M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z');
+const shSHost = shSignBtn(() => 'host', 'host', 'M2 3h12v8H2zM6 13.5h4M8 11v2.5'), shSView = shSignBtn(() => VS.find(x => x.live)?.id || 'view', 'view', SHEYE);
 $('.top .grow').before(shSHost, shSView);
 function shSign() {
   const n = [...HO.peers.values()].filter(p => p.state === 'connected').length, set = (b, on, t, k) => { b.hidden = !on; b.title = t; b.setAttribute('aria-label', t); b.n.textContent = k; };
@@ -213,8 +214,8 @@ const shHome = () => h('div', { class: 'shtwo' }, shCardHost(), shCardView());
 function shBody() {
   const start = f => (!SH.v.hasPass || SH.setup ? shSetup() : f()), one = c => () => h('div', { class: 'shtwo' }, c()); if (!HO.on && !VS.length) return start(SH.src ? shPick : shHome);
   const x = VS.find(v => v.id === SH.tab); if (!x && SH.tab !== 'host') SH.tab = 'view';
-  const tab = (k, l, n) => h('button', { class: SH.tab === k ? 'on' : '', 'aria-pressed': String(SH.tab === k), onclick: () => { SH.tab = k; SH.err = ''; shDraw(); } }, l, n > 0 && h('b', { class: 'shnum' }, n));
-  return [h('div', { class: 'tabs shtabs' }, tab('host', HO.on ? tr('Your screen') : tr('Share your screen'), SH.tab === 'host' ? 0 : HO.asks.length), VS.map(v => tab(v.id, tr('Watching: {0}', shTag(v.code)))), VS.length < SHMAX && tab('view', VS.length ? tr('Watch one more') : tr('Watch someone'))),
+  const tab = (k, l, n, t) => h('button', { class: SH.tab === k ? 'on' : '', title: t, 'aria-label': t, 'aria-pressed': String(SH.tab === k), onclick: () => { SH.tab = k; SH.err = ''; shDraw(); } }, l, n > 0 && h('b', { class: 'shnum' }, n));
+  return [h('div', { class: 'tabs shtabs' }, tab('host', HO.on ? tr('Your screen') : tr('Share your screen'), SH.tab === 'host' ? 0 : HO.asks.length), VS.map(v => tab(v.id, [icon(SHEYE), h('span', null, shTag(v.code))], 0, tr('Watching: {0}', shTag(v.code)))), VS.length < SHMAX && (VS.length ? tab('view', icon('M8 3v10M3 8h10'), 0, tr('Watch one more')) : tab('view', tr('Watch someone')))),
     x ? shWatching(x) : SH.tab === 'host' ? (HO.on ? shHosting() : start(SH.src ? shPick : one(shCardHost))) : start(one(shCardView))];
 }
 function drawShare() {
