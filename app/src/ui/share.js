@@ -88,7 +88,7 @@ const shPick = () => h('div', null, h('p', { class: 'dim' }, tr('Choose what to 
 const shHome = () => h('div', { class: 'shtwo' },
   h('section', null, h('h3', null, tr('Share your screen')), h('p', { class: 'dim' }, tr('Choose a window and send the code to up to 4 people. You approve each one.')), h('button', { class: 'pri', disabled: SH.busy, onclick: shSources }, tr('Choose what to share'))),
   h('section', null, h('h3', null, tr('Watch someone')), h('p', { class: 'dim' }, tr('Type the code you received. The person sharing approves you.')), h('form', { class: 'row wrap', onsubmit: e => { e.preventDefault(); shJoin(); } }, h('input', { id: 'shin', placeholder: 'ABCD-EFGH', maxlength: 12, value: SH.in, 'aria-label': tr('Invite code'), oninput: e => { SH.in = e.target.value.toUpperCase(); } }), h('input', { id: 'shname', placeholder: tr('Your name (optional)'), maxlength: 24, value: SH.v.name, 'aria-label': tr('Your name (optional)') }), h('button', { class: 'pri', type: 'submit' }, tr('Watch')))),
-  h('p', { class: 'dim sm shnote' }, tr('The video goes straight between the computers, so people in the same room may see each other’s IP address.'), ' ', h('button', { class: 'txt sm', onclick: () => { SH.setup = true; SH.err = ''; shDraw(); } }, tr('Change the group password'))));
+  h('p', { class: 'dim sm shnote' }, h('button', { class: 'txt sm', onclick: () => { SH.setup = true; SH.err = ''; shDraw(); } }, tr('Change the group password'))));
 function drawShare() {
   if (!SH.v) return page('tela', tr('Share screen'), null, h('p', { class: 'bad' }, SH.err));
   const body = SH.mode === 'host' ? shHosting() : SH.mode === 'view' ? shWatching() : !SH.v.hasPass || SH.setup ? shSetup() : SH.src ? shPick() : shHome();
