@@ -122,7 +122,12 @@ function shTalk(x) { x.may = shRate(8); x.log = h('div', { class: 'shlog', role:
 /** No máximo tantas mensagens a cada 5 segundos. Quem escreve é segurado antes, com o texto no campo; quem compartilha confere com folga. */
 const shRate = max => { let n = 0, t0 = 0; return () => { const now = Date.now(); if (now - t0 > 5000) { t0 = now; n = 0; } return ++n <= max; }; }; shTalk(HO);
 const shOpen = x => [...x.peers.values()].filter(p => p.chat?.readyState === 'open');
+/** Som de mensagem nova. Se ainda está tocando, não recomeça nem se sobrepõe. */
+const shDing = new Audio('../data/chat.mp3'); shDing.volume = .5; const shRing = () => { if (SH.v?.ding !== false && shDing.paused) shDing.play().catch(() => {}); };
+const SHBELL = 'M8 2.2a3.6 3.6 0 0 1 3.600 3.600V9l1.400 2.300H3L4.400 9V5.800A3.600 3.600 0 0 1 8 2.200zM6.500 13.500h3';
+const shBell = () => { const off = SH.v?.ding === false, t = off ? tr('Turn on the message sound') : tr('Mute the message sound'); return h('button', { class: 'ibtn shbell', title: t, 'aria-label': t, onclick: async () => { if (!off) { shDing.pause(); shDing.currentTime = 0; } await shSave({ ding: off }); shDraw(); } }, icon(SHBELL + (off ? 'M2.500 2.500l11 11' : ''))); };
 function shSay({ log }, name, text, me) {
+  if (!me) shRing();
   const end = log.scrollHeight - log.scrollTop - log.clientHeight < 40; log.append(h('div', null, h('b', me ? { class: 'me' } : null, name), ' ', text));
   while (log.childElementCount > 200) log.firstChild.remove(); if (end || me) log.scrollTop = log.scrollHeight;
 }
@@ -149,7 +154,7 @@ function shChan(x, p, c) {
     shSay(x, p.name || tr('Someone'), text); for (const o of shOpen(x)) if (o !== p) o.chat.send(JSON.stringify({ name: p.name, text }));
   });
 }
-const shChat = x => { const on = shOpen(x).length > 0; x.msg.disabled = !on; return h('div', { class: 'shchat' }, h('h3', null, tr('Chat')), x.log, h('form', { class: 'row', onsubmit: e => shSend(e, x) }, x.msg, h('button', { type: 'submit', disabled: !on }, tr('Send')))); };
+const shChat = x => { const on = shOpen(x).length > 0; x.msg.disabled = !on; return h('div', { class: 'shchat' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, tr('Chat')), shBell()), x.log, h('form', { class: 'row', onsubmit: e => shSend(e, x) }, x.msg, h('button', { type: 'submit', disabled: !on }, tr('Send')))); };
 async function shPeer(x, id, ice) {
   const host = x === HO, pc = new RTCPeerConnection({ iceServers: ice }), p = { pc, name: x.asks.find(a => a.id === id)?.name || '', state: 'new', wait: [], q: Promise.resolve() }; x.asks = x.asks.filter(a => a.id !== id); x.peers.set(id, p);
   const sig = data => shPost(x, { t: 'sig', to: id, data });

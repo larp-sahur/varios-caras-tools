@@ -39,7 +39,7 @@ const EG_TIPS = () => [
   ['Waystones', tr('Always run tier 16. Enough tier 15 drop to roll your own. For remnants or Aldur\'s Saga, look for monster rarity and effectiveness. For cheap chest runs, item rarity is enough.')],
   [tr('Rumors'), tr('Turning Sagas on and off changes the rumors shown on the island, so you can see what else is there.')],
   [tr('Ruins'), tr('Always go down into them: they can have recipes for the anvil.')],
-  [tr('Unproven'), tr('The author suspects that waystone drop chance improves remnants, and that turning greater currency into perfect loses some of it.')],
+  [tr('Unproven'), tr('The author suspects that turning greater currency into perfect loses some of it.')],
 ];
 let egQ = '';
 const egRows = () => { const q = egQ.trim().toLowerCase(), l = EG.map(([t, r]) => [t, r.filter(x => !q || x.join(' ').toLowerCase().includes(q))]).filter(x => x[1].length);
