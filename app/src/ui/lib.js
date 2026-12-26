@@ -21,7 +21,7 @@ const ago = t => { const m = Math.max(0, (Date.now() - t) / 6e4); return m < 1 ?
 const pct = v => (v === null || v === undefined ? h('span', { class: 'faint' }, '-') : h('span', { class: v > 0.005 ? 'good' : v < -0.005 ? 'bad' : 'dim' }, (v > 0 ? '+' : '') + NF[Math.abs(v) < 0.1 ? 1 : 0].format(v * 100) + '%'));
 const svgEl = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const icon = d => { const s = svgEl('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }); s.append(svgEl('path', { d })); return s; };
-const ICO = { x: 'M3.5 3.5l9 9M12.5 3.5l-9 9', pin: 'M6 2h4l-.5 5 2.5 2.5H4L6.500 7zM8 9.500V14', home: 'M2.500 7.500L8 3l5.500 4.500V13h-11z', min: 'M3 8h10', max: 'M3.500 3.500h9v9h-9z' };
+const ICO = { x: 'M3.5 3.5l9 9M12.5 3.5l-9 9', pen: 'M3 13l.700-3L10.500 3.200l2.300 2.300L6 12.300zM9 4.700L11.300 7', pin: 'M6 2h4l-.5 5 2.5 2.5H4L6.500 7zM8 9.500V14', home: 'M2.500 7.500L8 3l5.500 4.500V13h-11z', min: 'M3 8h10', max: 'M3.500 3.500h9v9h-9z' };
 const ibtn = (i, title, onclick) => h('button', { class: 'ibtn', title, 'aria-label': title, onclick }, icon(ICO[i]));
 /** Desenhos próprios, em traço, para abas e para item sem imagem. */
 const GL = {
@@ -68,7 +68,7 @@ function filterEditor(model, onEnter, collapsed = false) {
   const out = [], x = model.misc || {}, byRel = [...model.stats].sort((a, b) => !!a.covered - !!b.covered || (b.score ?? -1) - (a.score ?? -1));
   for (const [k, l] of [['mapTier', tr('Waystone tier')], ['ilvl', tr('Item level')], ['sockets', tr('Sockets')], ['quality', tr('Quality')], ['gemLevel', tr('Gem level')], ['gemSockets', tr('Gem sockets')]]) if (x[k]) out.push(line(x[k], l));
   for (const p of model.props) out.push(line(p, p.label + (p.value ? ` ${nf(p.value)}` : ''), p.on || p.lv !== 'low' ? rel(p) : null));
-  for (const s of byRel) { const b = [rel(s)]; if (s.tier) b.push(h('span', { class: `badge t-${s.tier}`, title: tr('Modifier tier') }, 'T' + s.tier)); if (TYPE[s.type]) b.push(h('span', { class: `badge y-${s.type}` }, TYPE[s.type])); out.push(line(s, s.text, b, s.option === undefined && (s.value !== null && s.value !== undefined || s.manual), s.manual ? h('button', { class: 'txt sm', title: tr('Remove'), onclick: () => { model.stats.splice(model.stats.indexOf(s), 1); onEnter('redraw'); } }, tr('remove')) : null)); }
+  for (const s of byRel) { const b = [rel(s)]; if (s.tier) b.push(h('span', { class: `badge t-${s.tier}`, title: tr('Modifier tier') }, 'T' + s.tier)); if (TYPE[s.type]) b.push(h('span', { class: `badge y-${s.type}` }, TYPE[s.type])); out.push(line(s, s.text, b, s.option === undefined && (s.value !== null && s.value !== undefined || s.manual), s.manual ? ibtn('x', tr('remove'), () => { model.stats.splice(model.stats.indexOf(s), 1); onEnter('redraw'); }) : null)); }
   if (!collapsed) return h('div', { class: 'filters' }, out);
   const off = out.filter(r => !r.classList.contains('on')); if (off.length < 3) return h('div', { class: 'filters' }, out);
   const box = h('div', { class: 'filters' }, out.filter(r => r.classList.contains('on')), h('button', { class: 'txt sm', style: 'margin:3px 0 0 16px', onclick: () => { onEnter('expand'); } }, tr('Show {0} more filters', off.length))); return box;
