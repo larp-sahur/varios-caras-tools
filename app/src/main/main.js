@@ -331,7 +331,7 @@ async function scanNode() {
 // ---------- IPC
 const fullLimit = () => { for (const k in trade.lim) trade.lim[k].full = !!S.fullLimit; };
 const h = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { if (e?.code !== 'RATE') diag('erro', ch, e?.stack || e); return { err: e?.name === 'TimeoutError' ? tr('The site took too long to answer.') : /net::ERR|fetch failed/i.test(e?.message) ? tr('Can\'t reach the site.') : e?.message || (typeof e === 'string' && e.slice(0, 200)) || tr('Unexpected error'), code: e?.code }; } });
-const OPEN = ['https://poe.ninja/poe2/', 'https://images.findagrave.com/photos/2007/185/16721994_118375877259.jpg', 'https://www.pathofexile.com/', 'https://poe2db.tw/', 'https://www.poe2wiki.net/', 'https://beta.craftofexile.com/'];
+const OPEN = ['https://www.twitch.tv/Jestra1220', 'https://docs.google.com/spreadsheets/d/16YU8mSS7TdLPdmOunVjiPn_NrKVGfcnMkuMQDy8jgZA/', 'https://poe.ninja/poe2/', 'https://images.findagrave.com/photos/2007/185/16721994_118375877259.jpg', 'https://www.pathofexile.com/', 'https://poe2db.tw/', 'https://www.poe2wiki.net/', 'https://beta.craftofexile.com/'];
 function ipc() {
   h('init', () => ({ settings: S, share: !!share.url, online: online.n, leagues, evals, bookmarks, trades, keyErrors, version: app.getVersion(), windows: !!win32, icons: Scan.iconState(path.join(store.dir, 'icones')), learned: learner.rows.length, logGuess: log.path, logOk: !!log.timer }));
   h('settings', async patch => {
