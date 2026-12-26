@@ -2023,5 +2023,11 @@
  "Share the sound": "Compartilhar o som",
  "No sound: the shared program couldn’t be captured. With a whole screen, the game must be open.": "Sem som: não foi possível captar o programa compartilhado. Com a tela inteira, o jogo precisa estar aberto.",
  "Volume": "Volume",
- "Only the sound of the window you share, without Discord or other programs. With a whole screen, only the game’s sound.": "Só o som da janela que você compartilha, sem Discord nem outros programas. Com a tela inteira, só o som do jogo."
+ "Only the sound of the window you share, without Discord or other programs. With a whole screen, only the game’s sound.": "Só o som da janela que você compartilha, sem Discord nem outros programas. Com a tela inteira, só o som do jogo.",
+ "Chat": "Chat",
+ "Write a message": "Escreva uma mensagem",
+ "Send": "Enviar",
+ "You": "Você",
+ "Host": "Quem compartilha",
+ "{0} (sharing)": "{0} (compartilhando)"
 }

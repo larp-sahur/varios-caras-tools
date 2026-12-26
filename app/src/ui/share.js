@@ -18,7 +18,7 @@ const shVideo = h('video', { autoplay: '', playsinline: '', class: 'shvid', ondb
 const shFull = () => (document.fullscreenElement ? document.exitFullscreen() : shVideo.requestFullscreen()).catch(() => {});
 const shCode = c => c.slice(0, 4) + '-' + c.slice(4);
 const shDraw = () => { if (cur === 'tela') drawShare(); };
-function shEnd(msg = '') { for (const p of SH.peers.values()) p.pc.close(); SH.peers.clear(); SH.cam?.getTracks().forEach(t => t.stop()); shVideo.srcObject = null; if (document.fullscreenElement === shVideo) document.exitFullscreen().catch(() => {}); Object.assign(SH, { mode: '', code: '', cam: null, asks: [], err: msg, busy: false, live: false, src: null }); shDraw(); }
+function shEnd(msg = '') { for (const p of SH.peers.values()) p.pc.close(); SH.peers.clear(); SH.cam?.getTracks().forEach(t => t.stop()); shVideo.srcObject = null; fill(shLog); shMsg.value = ''; if (document.fullscreenElement === shVideo) document.exitFullscreen().catch(() => {}); Object.assign(SH, { mode: '', code: '', cam: null, asks: [], err: msg, busy: false, live: false, src: null }); shDraw(); }
 const shStop = () => { api.call('share', 'stop').catch(() => {}); shEnd(); };
 async function loadShare() { try { SH.v = await api.call('share', 'view'); } catch (e) { SH.err = e.message; } shDraw(); }
 async function shSources() { SH.busy = true; SH.err = ''; shDraw(); try { SH.src = await api.call('share', 'sources'); if (!SH.src.length) { SH.src = null; SH.err = tr('No window to share was found.'); } } catch (e) { SH.src = null; SH.err = e.message; } SH.busy = false; shDraw(); }
@@ -39,13 +39,37 @@ function shCodec(tx) { const c = RTCRtpSender.getCapabilities('video')?.codecs |
 const shFast = t => String(t).replace(/^(a=fmtp:\d+ (?!apt=)(?!.*useinbandfec).*)$/gm, '$1;x-google-start-bitrate=' + Math.round(Math.min(4e6, shQ()[2] / 2) / 1e3));
 /** Música e efeitos em estéreo: o padrão das chamadas é voz em mono. */
 const shStereo = t => String(t).replace(/^(a=fmtp:\d+ .*useinbandfec=1.*)$/gm, '$1;stereo=1;maxaveragebitrate=128000');
+// Chat: vai direto entre os apps, junto com o vídeo, sem passar pelo servidor. Quem compartilha repassa as mensagens e põe o nome de quem escreveu.
+const shLog = h('div', { class: 'shlog', role: 'log', 'aria-label': tr('Chat') }), shMsg = h('input', { maxlength: 300, placeholder: tr('Write a message'), 'aria-label': tr('Write a message') });
+/** No máximo tantas mensagens a cada 5 segundos. Quem escreve é segurado antes, com o texto no campo; quem compartilha confere com folga. */
+const shRate = max => { let n = 0, t0 = 0; return () => { const now = Date.now(); if (now - t0 > 5000) { t0 = now; n = 0; } return ++n <= max; }; }, shMay = shRate(8);
+const shOpen = () => [...SH.peers.values()].filter(p => p.chat?.readyState === 'open');
+function shSay(name, text, me) {
+  const end = shLog.scrollHeight - shLog.scrollTop - shLog.clientHeight < 40; shLog.append(h('div', null, h('b', me ? { class: 'me' } : null, name), ' ', text));
+  while (shLog.childElementCount > 200) shLog.firstChild.remove(); if (end || me) shLog.scrollTop = shLog.scrollHeight;
+}
+function shSend(e) {
+  e.preventDefault(); const text = shMsg.value.trim(), to = shOpen(); if (!text || !to.length || !shMay()) return; shMsg.value = '';
+  for (const p of to) p.chat.send(JSON.stringify(SH.mode === 'host' ? { name: SH.v.name, host: true, text } : { text })); shSay(tr('You'), text, true);
+}
+/** Liga o canal do chat de uma pessoa. */
+function shChan(p, c) {
+  p.chat = c; const may = shRate(20), host = SH.mode === 'host'; c.addEventListener('open', shDraw); c.addEventListener('close', shDraw);
+  c.addEventListener('message', e => {
+    if (![...SH.peers.values()].includes(p) || (host && !may())) return;
+    let m; try { m = JSON.parse(e.data); } catch { return; } const text = typeof m?.text === 'string' ? m.text.trim().slice(0, 300) : ''; if (!text) return;
+    if (!host) return shSay(m.host ? tr('{0} (sharing)', String(m.name || tr('Host')).slice(0, 24)) : String(m.name || tr('Someone')).slice(0, 24), text);
+    shSay(p.name || tr('Someone'), text); for (const o of shOpen()) if (o !== p) o.chat.send(JSON.stringify({ name: p.name, text }));
+  });
+}
+const shChat = () => { const on = shOpen().length > 0; shMsg.disabled = !on; return h('div', { class: 'shchat' }, h('h3', null, tr('Chat')), shLog, h('form', { class: 'row', onsubmit: shSend }, shMsg, h('button', { type: 'submit', disabled: !on }, tr('Send')))); };
 async function shPeer(id, ice) {
   const host = SH.mode === 'host', pc = new RTCPeerConnection({ iceServers: ice }), p = { pc, name: SH.asks.find(a => a.id === id)?.name || '', state: 'new', wait: [], q: Promise.resolve() }; SH.asks = SH.asks.filter(a => a.id !== id); SH.peers.set(id, p);
   const sig = data => api.call('share', 'post', { t: 'sig', to: id, data }).catch(() => {});
   pc.addEventListener('icecandidate', e => { if (e.candidate) sig({ ice: e.candidate.toJSON() }); });
   pc.addEventListener('connectionstatechange', () => { if (SH.peers.get(id) !== p) return; p.state = pc.connectionState; if (p.state === 'connected') SH.live = true; if (p.state === 'failed') { if (!host) { api.call('share', 'stop').catch(() => {}); return shEnd(tr('Couldn’t connect to the other computer. The network may be blocking it.')); } api.call('share', 'post', { t: 'drop', id }).catch(() => {}); pc.close(); SH.peers.delete(id); } shDraw(); });
-  if (!host) { pc.addEventListener('track', e => { p.media ||= new MediaStream(); p.media.addTrack(e.track); if (shVideo.srcObject !== p.media) shVideo.srcObject = p.media; }); SH.busy = false; return shDraw(); }
-  const a = SH.cam.getAudioTracks()[0]; if (a) pc.addTransceiver(a, { direction: 'sendonly', streams: [SH.cam] }); // antes do vídeo: a versão 1.12 mostra só a última faixa que recebe
+  if (!host) { pc.addEventListener('track', e => { p.media ||= new MediaStream(); p.media.addTrack(e.track); if (shVideo.srcObject !== p.media) shVideo.srcObject = p.media; }); pc.addEventListener('datachannel', e => { if (e.channel.label === 'chat' && !p.chat) { shChan(p, e.channel); shDraw(); } }); SH.busy = false; return shDraw(); }
+  shChan(p, pc.createDataChannel('chat')); const a = SH.cam.getAudioTracks()[0]; if (a) pc.addTransceiver(a, { direction: 'sendonly', streams: [SH.cam] }); // antes do vídeo: a versão 1.12 mostra só a última faixa que recebe
   const tx = p.tx = pc.addTransceiver(SH.cam.getVideoTracks()[0], { direction: 'sendonly', streams: [SH.cam], sendEncodings: [{ maxBitrate: shQ()[2], maxFramerate: shQ()[1] }] }); shCodec(tx); { const q = tx.sender.getParameters(); q.degradationPreference = 'balanced'; await tx.sender.setParameters(q).catch(() => {}); } await pc.setLocalDescription(); sig({ sdp: pc.localDescription.toJSON() }); shDraw();
 }
 /** As mensagens de cada pessoa são tratadas em ordem; o que chega antes da descrição espera por ela. */
@@ -77,13 +101,13 @@ function shSetup() {
 const SHST = { connected: tr('watching'), disconnected: tr('reconnecting…') };
 function shHosting() {
   const on = [...SH.peers];
-  return h('div', { class: 'shlive' }, h('div', { class: 'shbox' }, shVideo, h('div', { class: 'dim sm' }, tr('You are sharing: {0}', SH.name))), h('div', { class: 'shside' },
+  return h('div', { class: 'shlive' }, h('div', { class: 'shbox' }, shVideo, h('div', { class: 'dim sm' }, tr('You are sharing: {0}', SH.name)), shChat()), h('div', { class: 'shside' },
     SH.code ? h('div', null, h('div', { class: 'dim sm' }, tr('Invite code')), h('div', { class: 'row' }, h('b', { class: 'shcode num' }, shCode(SH.code)), h('button', { onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(shCode(SH.code)); b.textContent = tr('Copied'); } catch { /* dá para digitar */ } } }, tr('Copy'))), h('p', { class: 'dim sm' }, tr('The code stops working when you stop sharing.'))) : h('p', { class: 'dim' }, tr('Creating the room…')),
     SH.asks.map(a => h('div', { class: 'shask' }, h('span', { class: 'grow' }, tr('{0} wants to watch', a.name)), h('button', { class: 'pri', onclick: () => shOut(a.id, true) }, tr('Accept')), h('button', { onclick: () => shOut(a.id, false) }, tr('Decline')))),
     shQSel(), shSound(on => { const a = SH.cam?.getAudioTracks()[0]; if (a) a.enabled = on; }, !SH.cam.getAudioTracks().length), !SH.cam.getAudioTracks().length && h('p', { class: 'dim sm' }, tr('No sound: the shared program couldn’t be captured. With a whole screen, the game must be open.')),
     h('h3', null, tr('Watching: {0} of 4', on.length)), on.map(([id, p]) => h('div', { class: 'row' }, h('span', { class: 'grow' }, p.name, ' ', h('span', { class: 'dim sm' }, SHST[p.state] || tr('connecting…'))), h('button', { onclick: () => shOut(id, false) }, tr('Remove')))), h('button', { class: 'shstop', onclick: shStop }, tr('Stop sharing'))));
 }
-const shWatching = () => (SH.live ? h('div', { class: 'shbox shwatch' }, shVideo, h('div', { class: 'row' }, h('button', { onclick: shFull }, tr('Full screen')), h('label', { class: 'row' }, tr('Volume'), h('input', { type: 'range', min: 0, max: 100, value: Math.round(shVideo.volume * 100), oninput: e => { shVideo.volume = e.target.value / 100; }, onchange: e => shSave({ volume: e.target.value / 100 }) })), h('button', { onclick: shStop }, tr('Leave')))) : h('div', null, h('p', null, SH.peers.size ? tr('Connecting to the other computer…') : SH.busy ? tr('Waiting for the person sharing to accept you…') : ''), h('button', { onclick: shStop }, tr('Cancel'))));
+const shWatching = () => (SH.live ? h('div', { class: 'shlive' }, h('div', { class: 'shbox shwatch' }, shVideo, h('div', { class: 'row' }, h('button', { onclick: shFull }, tr('Full screen')), h('label', { class: 'row' }, tr('Volume'), h('input', { type: 'range', min: 0, max: 100, value: Math.round(shVideo.volume * 100), oninput: e => { shVideo.volume = e.target.value / 100; }, onchange: e => shSave({ volume: e.target.value / 100 }) })), h('button', { onclick: shStop }, tr('Leave')))), [...SH.peers.values()][0]?.chat && shChat()) : h('div', null, h('p', null, SH.peers.size ? tr('Connecting to the other computer…') : SH.busy ? tr('Waiting for the person sharing to accept you…') : ''), h('button', { onclick: shStop }, tr('Cancel'))));
 const shPick = () => h('div', null, h('p', { class: 'dim' }, tr('Choose what to share. The game’s window is safer: a whole screen also shows notifications and other windows.')), h('div', { class: 'shopts' }, shQSel(), h('div', null, shSound(), h('div', { class: 'dim sm' }, tr('Only the sound of the window you share, without Discord or other programs. With a whole screen, only the game’s sound.')))), h('div', { class: 'shsrc' }, SH.src.map(s => h('button', { disabled: SH.busy, onclick: () => shHost(s) }, h('img', { src: s.img, alt: '' }), h('span', { class: 'cut' }, s.screen ? tr('Whole screen: {0}', s.name) : s.name)))), h('div', { class: 'row' }, h('button', { onclick: shSources }, tr('Refresh')), h('button', { onclick: () => { SH.src = null; shDraw(); } }, tr('Cancel'))));
 const shHome = () => h('div', { class: 'shtwo' },
   h('section', null, h('h3', null, tr('Share your screen')), h('p', { class: 'dim' }, tr('Choose a window and send the code to up to 4 people. You approve each one.')), h('button', { class: 'pri', disabled: SH.busy, onclick: shSources }, tr('Choose what to share'))),
@@ -91,6 +115,7 @@ const shHome = () => h('div', { class: 'shtwo' },
   h('p', { class: 'dim sm shnote' }, h('button', { class: 'txt sm', onclick: () => { SH.setup = true; SH.err = ''; shDraw(); } }, tr('Change the group password'))));
 function drawShare() {
   if (!SH.v) return page('tela', tr('Share screen'), null, h('p', { class: 'bad' }, SH.err));
-  const body = SH.mode === 'host' ? shHosting() : SH.mode === 'view' ? shWatching() : !SH.v.hasPass || SH.setup ? shSetup() : SH.src ? shPick() : shHome();
+  const typing = document.activeElement === shMsg, top = shLog.scrollTop; const body = SH.mode === 'host' ? shHosting() : SH.mode === 'view' ? shWatching() : !SH.v.hasPass || SH.setup ? shSetup() : SH.src ? shPick() : shHome();
   page('tela', tr('Share screen'), null, SH.err && h('p', { class: 'bad', role: 'alert' }, SH.err), body); if (shVideo.isConnected && shVideo.srcObject && shVideo.paused) shVideo.play().catch(() => {});
+  if (shLog.isConnected) shLog.scrollTop = top; if (typing && shMsg.isConnected) shMsg.focus(); // redesenhar não atrapalha quem está escrevendo
 }
