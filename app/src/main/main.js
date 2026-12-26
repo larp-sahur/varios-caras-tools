@@ -165,7 +165,7 @@ async function fetchMore(key, from, own) {
   const it = own ? state.item : null;
   learnRows(it, rows);
   const est = estimate(q.rows, q.model, rateOf);
-  if (it && from === 0 && state.worth) worth.note(state.worth, q.model.mode, est, q.s);
+  if (it && from === 0 && state.worth) worth.note(state.worth, q.model.mode, est, q.s, q.model);
   if (it && from === 0 && est) addEval({ name: it.uniq?.n || it.name || it.baseRef, base: it.baseRef, rarity: it.rarity, icon: G.iconUrl(it.uniq || it.info), ex: est.mid, low: est.low, high: est.high, level: est.level, text: it.raw });
   return { key, total: q.s.total, url: q.s.url, shown: from + rows.length, max: q.s.ids.length, rows: q.rows.map(l => ({ ...l, ex: toEx(l.price, rateOf), sim: similarity(l, q.model), curIcon: l.price && G.iconUrl(G.byTag.get(l.price.currency)), curName: l.price && G.byTag.get(l.price.currency)?.n })), estimate: est, rates: exchange.rates() };
 }
@@ -242,10 +242,12 @@ async function readArea(kind, img, region, again, step) {
     const fresh = state.item && Date.now() - state.at < 10 * 60e3 && ['rare', 'magic'].includes(state.item.rarity) ? state : null;
     if (mods.length && !fresh) title = tr('Price check the item first (Ctrl+D) to see its price with each option.');
     if (mods.length && fresh && !again) { ask = true; lastRead = { kind, mods, region, at: Date.now() }; title = tr('Press {0} again to look up prices. Uses {1} searches.', S.keys.well || tr('the hotkey'), mods.length); }
+    // a mesma seleção da busca rápida, mesmo que a última consulta tenha sido a mais barata ou a exata
+    const own = fresh && (['quick', 'broad'].includes(fresh.model.mode) ? fresh.model : Remember.build(fresh.item, 'quick', S));
     for (const o of mods) {
       const lab = { box: o.box, text: o.text, ex: null, note: fresh && !again ? '?' : undefined }; labels.push(lab); if (!fresh || !again) continue;
       const fs = o.mods.map(m => { const st = m.st, ids = [...new Set([...(st.t.desecrated || []), ...(st.t.explicit || [])])], f = F.rollFilter({ ref: st.r, ids, value: m.value, negate: m.negate, option: m.option, type: 'desecrated', text: o.text }, 20); f.on = true; return f; });
-      try { const r = await trade.search({ ...fresh.model, useBase: false, stats: [...fresh.model.stats, ...fs] }, S.league, 'well'); const rows = await trade.listings(r, 0, 10); const e = estimate(rows, fresh.model, rateOf); lab.ex = e?.mid ?? null; lab.note = e ? tr('{0} listings', r.total) : tr('no similar listings'); } catch (e) { lab.note = e.message; if (e.code === 'RATE') { title = e.message; break; } }
+      try { const r = await trade.search({ ...own, useBase: false, stats: [...own.stats, ...fs] }, S.league, 'well'); const rows = await trade.listings(r, 0, 10); const e = estimate(rows, own, rateOf); lab.ex = e?.mid ?? null; lab.note = e ? tr('{0} listings', r.total) : tr('no similar listings'); } catch (e) { lab.note = e.message; if (e.code === 'RATE') { title = e.message; break; } }
       if (step?.(labels) === false) break;
     }
   }
@@ -296,9 +298,11 @@ async function openStash(kind, data) {
 /** Preço de mercado de um item: anúncios (únicos) ou ofertas de jogadores (itens empilháveis). */
 /** Cola uma vez o que o usuário copiou: código do Path of Building ou o nome da conta de quem é a última build. */
 async function pasteBuild() { const { codes, whoIs } = require('../core/builds'), t = (await readClip()).slice(0, 5e6); if (codes(t).length) return profit.buildsOp('add', t); if (t.length < 400 && whoIs(t)) return profit.buildsOp('who', t); throw new Error(tr('No build code copied yet. Copy it on poe.ninja first, then press the button.')); }
+/** Procura um item pelo nome. Alguns únicos só existem corrompidos: sem nenhum resultado, tenta de novo com eles. */
+async function findNamed(it, why) { const m = F.byName(it, S.listing); let s = await trade.search(m, S.league, why); if (!s.total && m.misc.corrupted === false) { m.misc = {}; s = await trade.search(m, S.league, why); } return { m, s }; }
 async function marketPrice(it) {
   if (it.s !== 'U' && it.t) { const r = await trade.bulk(it.t, it.t === 'exalted' ? ['divine', 'chaos'] : it.t === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'stash'); const v = r.rows.map(x => toEx({ amount: x.unit, currency: x.currency }, rateOf)).filter(Boolean).sort((a, b) => a - b); while (v.length > 4 && v[0] < v[2] * 0.4) v.shift(); return { ex: v.length ? v[Math.min(2, v.length - 1)] : null, total: r.total }; }
-  const m = F.emptyModel({ rarity: it.s === 'U' ? 'unique' : 'any', name: it.s === 'U' ? it.n : null, baseRef: it.s === 'U' ? it.b : it.n, listing: S.listing }); const s = await trade.search(m, S.league, 'stash'), rows = await trade.listings(s, 0, 10), e = estimate(rows, m, rateOf); if (it.s === 'U') { const lg = S.league, k = Sales.key(it); try { await sales.check(lg, k, rows.filter(l => !l.gone).map(l => l.id), ids => trade.listings({ id: s.id, ids, why: 'stash' }, 0, 10)); } catch (x) { if (x.code !== 'RATE') diag('vendidos', x.message); } sales.note(lg, k, rows); } const low = Math.min(...rows.filter(l => !l.gone).map(l => toEx(l.price, rateOf)).filter(Boolean)); return { ex: e?.mid ?? null, total: s.total, low: isFinite(low) ? low : null, url: s.url };
+  const { m, s } = await findNamed(it, 'stash'), rows = await trade.listings(s, 0, 10), e = estimate(rows, m, rateOf); if (it.s === 'U') { const lg = S.league, k = Sales.key(it); try { await sales.check(lg, k, rows.filter(l => !l.gone).map(l => l.id), ids => trade.listings({ id: s.id, ids, why: 'stash' }, 0, 10)); } catch (x) { if (x.code !== 'RATE') diag('vendidos', x.message); } sales.note(lg, k, rows); } const low = Math.min(...rows.filter(l => !l.gone).map(l => toEx(l.price, rateOf)).filter(Boolean)); return { ex: e?.mid ?? null, total: s.total, low: isFinite(low) ? low : null, url: s.url };
 }
 
 // ---------- atlas
@@ -308,8 +312,7 @@ function nodeView(n) {
 }
 async function priceDrop(id, name) {
   const d = Atlas.loot(Atlas.byId.get(id)).find(x => x.name === name); if (!d?.item) throw new Error(tr('No search data for this item.'));
-  const m = F.emptyModel({ rarity: d.item.s === 'U' ? 'unique' : 'any', name: d.item.s === 'U' ? d.item.n : null, baseRef: d.item.s === 'U' ? d.item.b : d.item.n, listing: S.listing });
-  const s = await trade.search(m, S.league, 'atlas'), e = estimate(await trade.listings(s, 0, 10), m, rateOf); dropPrices.set(S.league + name, { at: Date.now(), ex: e?.mid ?? null, total: s.total }); return nodeView(Atlas.byId.get(id));
+  const { m, s } = await findNamed(d.item, 'atlas'), e = estimate(await trade.listings(s, 0, 10), m, rateOf); dropPrices.set(S.league + name, { at: Date.now(), ex: e?.mid ?? null, total: s.total }); return nodeView(Atlas.byId.get(id));
 }
 let nodeBusy = false;
 async function scanNode() {

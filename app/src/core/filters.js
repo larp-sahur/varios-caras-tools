@@ -38,6 +38,12 @@ function rollFilter(mod, pct) {
   return f;
 }
 
+/** Faixa de rolagem de um único, para itens cujo texto não traz a faixa (personagem importado, texto colado simples). */
+function uniqueRanges(it) {
+  const bare = it.mods.filter(m => m.lo === undefined && m.value !== null && m.value !== undefined && ['explicit', 'implicit'].includes(m.type)); if (!it.uniq || !bare.length) return; const { matchStat } = require('./parser'), c = require('./iteminfo').info(it.uniq.n)?.card; if (!c) return;
+  const at = (t, k) => { const m = matchStat(t.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$' + k)); return m?.rolls.length ? { ref: m.st.r, v: m.rolls.reduce((a, q) => a + q.v, 0) / m.rolls.length } : null; };
+  for (const u of c.mods) { if (!/\(-?[\d.]+--?[\d.]+\)/.test(u.text)) continue; const a = at(u.text, 1), b = at(u.text, 2), m = a && b && a.ref === b.ref && bare.find(x => x.ref === a.ref && x.lo === undefined); if (m && a.v !== b.v && m.value >= Math.min(a.v, b.v) * 0.8 && m.value <= Math.max(a.v, b.v) * 1.3) { m.lo = Math.min(a.v, b.v); m.hi = Math.max(a.v, b.v); } }
+}
 /**
  * mode 'quick': base e valores próximos do item (10%). 'broad': só a categoria e folga de 25%.
  */
@@ -46,7 +52,7 @@ function buildFilters(it, opt = {}) {
   const pct = mode === 'exact' ? 0 : mode === 'broad' ? (opt.broadPct ?? 25) : (opt.quickPct ?? 10);
   const cat = CATEGORY[it.category] || (/Tablet|Tabuleta/.test(it.itemClass) ? 'map.tablet' : '');
   const m = { mode, lang: it.lang, category: cat, rarity: it.rarity, baseRef: it.baseRef, name: null, useBase: true, stats: [], props: [], misc: {}, listing: opt.listing || 'available', currency: null, tag: null };
-  const info = it.info;
+  uniqueRanges(it); const info = it.info;
   const p = it.props;
   if (info?.t) { m.tag = info.t; m.bulk = true; }
   if (info?.x) { m.exchangeIds = info.x; }
@@ -187,7 +193,7 @@ function toQuery(m) {
 /** Ids de um atributo: os escolhidos na lista do site trazem um `id`; os montados pelo app (Profit Finder, Characters) trazem `types`. */
 const idsOf = s => (s.id ? [s.id] : s.types?.[s.type] || []);
 /** Atributos de uma busca manual com mínimo, no formato que a estimativa compara com cada anúncio. */
-const groupStats = m => m.groups.filter(g => ['and', 'count', 'if'].includes(g.type)).flatMap(g => g.stats.filter(s => s.on && num(s.min)).map(s => ({ on: true, value: +s.min, id: idsOf(s), option: s.option ?? (s.id?.includes('|') ? s.id.split('|')[1] : undefined) })));
+const groupStats = m => m.groups.filter(g => ['and', 'count', 'if'].includes(g.type)).flatMap(g => g.stats.filter(s => s.on && num(s.min)).map(s => ({ on: true, value: +s.min, id: idsOf(s), option: s.option ?? (s.id?.includes('|') ? s.id.split('|')[1] : undefined), ...(String(idsOf(s)[0]).startsWith('pseudo.') ? { pseudo: true, ref: G.idToStat.get(idsOf(s)[0])?.r } : {}) })));
 /** Busca manual: filtros no formato do site (`raw`) e grupos de atributos (and, not, if, count, weight). */
 function groupQuery(m) {
   const q = { status: { option: m.listing || 'available' }, stats: [], filters: {} }; if (m.name) q.name = m.name; if (m.baseRef) q.type = m.baseRef;
@@ -201,4 +207,6 @@ function groupQuery(m) {
 }
 const num = v => v !== '' && v !== null && v !== undefined && Number.isFinite(+v);
 
-module.exports = { buildFilters, toQuery, groupStats, emptyModel, CATEGORY, rollFilter };
+/** Busca de um único pelo nome, sem olhar rolagem: sem os corrompidos, que costumam ser mais baratos, como na avaliação do item. */
+const byName = (d, listing) => emptyModel({ rarity: d.s === 'U' ? 'unique' : 'any', name: d.s === 'U' ? d.n : null, baseRef: d.s === 'U' ? d.b : d.n, listing, misc: d.s === 'U' ? { corrupted: false } : {} });
+module.exports = { byName, buildFilters, toQuery, groupStats, emptyModel, CATEGORY, rollFilter };

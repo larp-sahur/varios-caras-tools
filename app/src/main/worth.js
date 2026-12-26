@@ -8,6 +8,10 @@ const PRICED = ['rare', 'magic', 'unique', 'relic'];
 const MODES = ['quick', 'broad'];
 /** Busca de uma peça: a rápida do Ctrl+D ou a ampla do Ctrl+Shift+D. */
 function plan(it, S, mode, w) { const x = parseItem(gameText(it.card, w)); return x && Remember.build(x, mode === 'quick' && S.cheapest ? 'cheap' : mode, S); }
+/** Muda quando a escolha dos atributos muda: preços feitos com a escolha antiga entram na lista do que falta consultar. */
+const VER = 2, old = e => !e || e.v !== VER || Date.now() - e.at > OLD;
+/** Os atributos que definiram o preço, do mais ao menos importante. */
+const why = m => [...m.props, ...m.stats].filter(x => x.on && x.score > 0).sort((a, b) => b.score - a.score).slice(0, 3).map(x => (x.label ? `${x.label} ${x.value}` : x.text).replace(/\n/g, ' / '));
 /** Preços guardados antes de a rápida e a ampla serem separadas. */
 const both = r => (!r ? {} : r.at ? { [r.wide ? 'broad' : 'quick']: r } : r), newest = r => Math.max(0, ...MODES.map(m => both(r)[m]?.at || 0));
 class Worth {
@@ -21,7 +25,7 @@ class Worth {
     const c = this.char(id); if (!c) return null; const m = this.#mem, items = {}, sum = Object.fromEntries(MODES.map(k => [k, { total: 0, low: 0, high: 0, n: 0, none: 0, todo: 0 }])); let runes = 0, bare = 0;
     for (const { slot, id: i, it } of this.#worn(c, set, sp)) {
       const k = keyOf(it), r = both(m[k]), rl = it.card.socketed.map(s => this.#rune(s.n)), rn = rl.reduce((a, b) => a + b, 0), can = PRICED.includes(it.card.rarity), skip = !can || (HIDE.test(slot) && !it.uniq), o = items[i] = { slot, runes: rn, skip, can, busy: {} }; runes += rn; bare += rl.filter(x => !x).length;
-      for (const q of MODES) { const e = r[q], t = sum[q]; o[q] = e || null; o.busy[q] = this.now === q + k || this.queue.some(x => x.id === q + k); if (e?.mid) { t.total += e.mid; t.low += e.low; t.high += e.high; t.n++; } else if (e) t.none++; if (!skip && (!e || Date.now() - e.at > OLD)) t.todo++; }
+      for (const q of MODES) { const e = r[q], t = sum[q]; o[q] = e || null; o.busy[q] = this.now === q + k || this.queue.some(x => x.id === q + k); if (e?.mid) { t.total += e.mid; t.low += e.low; t.high += e.high; t.n++; } else if (e) t.none++; if (!skip && old(e)) t.todo++; }
     }
     for (const q of MODES) for (const k of ['total', 'low', 'high']) sum[q][k] += runes; return { id, items, sum, runes, bare, rates: this.exchange.rates(), ...this.#st() };
   }
@@ -29,17 +33,17 @@ class Worth {
   stop() { this.run++; this.running = false; this.wait = 0; this.queue = []; this.now = null; this.update({ end: true, ...this.#st() }); }
   #put(k, mode, r) { this.#mem[k] = { ...both(this.#mem[k]), [mode]: r }; this.#keep(); }
   /** Guarda o preço de uma consulta feita com o Ctrl+D (rápida) ou Ctrl+Shift+D (ampla) em cima da peça. */
-  note(key, mode, e, s) { if (mode === 'cheap' && this.settings().cheapest) mode = 'quick'; if (!MODES.includes(mode)) return; this.#put(key, mode, { at: Date.now(), total: s.total, url: s.url, ...(e ? { low: e.low, mid: e.mid, high: e.high, n: e.n, level: e.level } : { level: 'low' }) }); this.update({ item: true, ...this.#st() }); }
+  note(key, mode, e, s, model) { if (mode === 'cheap' && this.settings().cheapest) mode = 'quick'; if (!MODES.includes(mode)) return; this.#put(key, mode, { v: VER, by: model ? why(model) : [], craft: !!model?.craft, plain: !!model?.plain, at: Date.now(), total: s.total, url: s.url, ...(e ? { low: e.low, mid: e.mid, high: e.high, n: e.n, level: e.level } : { level: 'low' }) }); this.update({ item: true, ...this.#st() }); }
   /** Consulta, num dos modos, as peças que faltam ou estão com preço velho. Uma busca por peça. */
   start(id, set, sp, mode) {
-    const c = this.char(id); if (!c || !this.settings().league || !MODES.includes(mode)) return null; const m = this.#mem, l = this.#worn(c, set, sp).filter(x => PRICED.includes(x.it.card.rarity) && !(HIDE.test(x.slot) && !x.it.uniq)).map(x => ({ k: keyOf(x.it), id: mode + keyOf(x.it), it: x.it, mode })).filter(x => { const e = both(m[x.k])[mode]; return (!e || Date.now() - e.at > OLD) && x.id !== this.now && !this.queue.some(y => y.id === x.id); });
+    const c = this.char(id); if (!c || !this.settings().league || !MODES.includes(mode)) return null; const m = this.#mem, l = this.#worn(c, set, sp).filter(x => PRICED.includes(x.it.card.rarity) && !(HIDE.test(x.slot) && !x.it.uniq)).map(x => ({ k: keyOf(x.it), id: mode + keyOf(x.it), it: x.it, mode })).filter(x => { const e = both(m[x.k])[mode]; return old(e) && x.id !== this.now && !this.queue.some(y => y.id === x.id); });
     this.queue.push(...l); if (!this.running && this.queue.length) { this.running = true; this.error = ''; this.n = 0; this.mode = mode; this.#go(++this.run); } this.of = this.n + this.queue.length + (this.now ? 1 : 0); return this.view(id, set, sp);
   }
   /** Espera vaga no limite do site, deixando folga para as buscas do usuário. */
   async #slot(id) { for (;;) { if (id !== this.run) return false; const ms = Math.max(this.trade.lim.search.waitMs(2), this.trade.lim.fetch.waitMs(2)); if (ms <= 0) { this.wait = 0; return true; } this.wait = Math.ceil(ms / 1000); this.update({ tick: true, ...this.#st() }); await wait(Math.min(ms, 1000)); } }
   async #price(id, x) {
-    const model = plan(x.it, this.settings(), x.mode, await this.weapon?.(x.it)); if (!model) return { at: Date.now(), total: 0, level: 'low' }; if (!(await this.#slot(id))) return null;
-    const s = await this.trade.search(model, this.settings().league, 'check'), o = { at: Date.now(), total: s.total, url: s.url, level: 'low' }; if (!s.ids.length) return o; if (!(await this.#slot(id))) return null;
+    const model = plan(x.it, this.settings(), x.mode, await this.weapon?.(x.it)); if (!model) return { v: VER, at: Date.now(), total: 0, level: 'low' }; if (!(await this.#slot(id))) return null;
+    const s = await this.trade.search(model, this.settings().league, 'check'), o = { v: VER, by: why(model), craft: !!model.craft, plain: !!model.plain, at: Date.now(), total: s.total, url: s.url, level: 'low' }; if (!s.ids.length) return o; if (!(await this.#slot(id))) return null;
     const e = estimate(await this.trade.listings(s, 0, 10), model, this.rateOf); return e ? { ...o, low: e.low, mid: e.mid, high: e.high, n: e.n, level: e.level } : o;
   }
   async #go(id) {
