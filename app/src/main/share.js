@@ -4,7 +4,7 @@ const { randomBytes } = require('crypto');
 /** Só letras sem acento e números, em maiúsculas: "João 1" e "joao-1" são o mesmo código. */
 const cleanCode = s => String(s || '').normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16), goodCode = c => /^[A-Z0-9]{4,16}$/.test(c);
 class Share {
-  constructor({ url, read, write, seal, open, send, sources, WS = globalThis.WebSocket, diag = () => {} }) { Object.assign(this, { url, read, write, seal, open, send, sources, WS, diag }); this.ws = {}; this.pick = null; }
+  constructor({ url, read, write, seal, open, send, sources, fetch = globalThis.fetch, WS = globalThis.WebSocket, diag = () => {} }) { Object.assign(this, { url, read, write, seal, open, send, sources, fetch, WS, diag }); this.ws = {}; this.pick = null; }
   get name() { return this.read()?.name || ''; }
   get pass() { const p = this.read()?.pass; try { return p ? this.open(p) : ''; } catch { return ''; } }
   view() { return { ready: !!this.url, name: this.name, hasPass: !!this.pass, quality: this.read()?.quality || '1080p60', sound: this.read()?.sound !== false, volume: this.read()?.volume ?? 1, auto: this.read()?.auto === true, code: this.read()?.code || '', last: this.read()?.last || '', saved: this.read()?.saved || [] }; }
@@ -20,6 +20,11 @@ class Share {
     ws.addEventListener('message', e => { if (e.data === 'pong' || !mine()) return; let m; try { m = JSON.parse(e.data); } catch { return; } clearTimeout(slow); if (m.t === 'end' || (m.t === 'error' && !(role === 'host' && m.code === 'full'))) return end(m); say(m); });
     ws.addEventListener('close', () => end({ t: 'end', why: 'net' })); ws.addEventListener('error', () => end({ t: 'error', code: 'net' }));
     return code;
+  }
+  /** Uso do TURN no mês, para Ajustes. Sem senha salva não há o que mostrar; uma senha recusada não é tentada de novo. */
+  async turn() {
+    const pass = this.pass; if (!this.url || !pass) return null; if (this.refused === pass) return { error: 'pass' };
+    try { const r = await this.fetch(this.url.replace(/^ws/, 'http') + '/turn', { method: 'POST', body: JSON.stringify({ pass }), signal: AbortSignal.timeout(15e3) }), u = await r.json(); if (u.error === 'pass') this.refused = pass; return u; } catch (e) { this.diag('turn', e.message); return { error: 'net' }; }
   }
   /** Segredo sorteado uma vez, que prova ao servidor que é a mesma pessoa reabrindo o seu código. */
   key() { const d = this.read() || {}; if (d.key) return d.key; const key = randomBytes(16).toString('hex'); this.write({ ...d, key }); return key; }

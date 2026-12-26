@@ -2061,5 +2061,16 @@
  "Tag or name": "Etiqueta ou nome",
  "Save code": "Salvar código",
  "Saved codes": "Códigos salvos",
- "Rename": "Renomear"
+ "Rename": "Renomear",
+ "Count this app in the number of people online": "Contar este app no número de pessoas online",
+ "Keeps a connection open just to count who has the app open. No name, code or game data is sent.": "Mantém uma conexão aberta só para contar quem está com o app aberto. Nome, código e dados do jogo não são enviados.",
+ "People with the app open now. Updated once a minute.": "Pessoas com o app aberto agora. Atualizado uma vez por minuto.",
+ "{0} online": "{0} online",
+ "Not set up on the server yet.": "Ainda não configurado no servidor.",
+ "The server refused the saved group password.": "O servidor recusou a senha do grupo salva.",
+ "TURN usage this month": "Uso do TURN neste mês",
+ "{0} of {1} GB": "{0} de {1} GB",
+ "Couldn’t read the usage now.": "Não foi possível ler o uso agora.",
+ "Used only when two computers can’t connect directly. Read from Cloudflare at {0}.": "Só é usado quando dois computadores não conseguem se conectar direto. Lido da Cloudflare às {0}.",
+ "TURN is paused until next month to stay within the free limit. Direct connections still work.": "O TURN está pausado até o mês que vem para não passar do limite gratuito. As conexões diretas continuam funcionando."
 }
