@@ -1,0 +1,23 @@
+# Servidor do compartilhamento de tela (Cloudflare Workers, plano gratuito).
+# Segredos, salvos só na Cloudflare: GROUP_PASSWORD, TURN_KEY_ID, TURN_KEY_API_TOKEN.
+name = "varios-caras-tela"
+main = "src/index.mjs"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[vars]
+MAX_VIEWERS = "4"     # quem assiste, sem contar quem transmite
+MAX_HOURS = "6"       # duração máxima de uma sala
+TURN_LIMIT_GB = "800" # estimativa mensal em que o TURN é desligado (a cota gratuita é de 1.000 GB)
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "GUARD"
+class_name = "Guard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Guard"]
