@@ -1970,7 +1970,7 @@
 "Check all again": "Avaliar tudo de novo",
 "Use every search the trade site allows, without the app’s safety margin": "Usar todas as buscas que o site de trocas permite, sem a margem de segurança do app",
 "The site’s own limit always applies. If you also search in your browser, the site may block searches for a while.": "O limite do próprio site sempre vale. Se você também buscar no navegador, o site pode bloquear as buscas por um tempo.",
- "Share screen": "Compartilhar tela",
+ "Screenshare": "Compartilhar tela",
  "The room is full.": "A sala está cheia.",
  "Too many wrong attempts. Try again in 10 minutes.": "Muitas tentativas erradas. Tente de novo em 10 minutos.",
  "Couldn’t reach the server. Check your internet connection.": "Não foi possível acessar o servidor. Verifique a internet.",
@@ -2072,5 +2072,12 @@
  "{0} of {1} GB": "{0} de {1} GB",
  "Couldn’t read the usage now.": "Não foi possível ler o uso agora.",
  "Used only when two computers can’t connect directly. Read from Cloudflare at {0}.": "Só é usado quando dois computadores não conseguem se conectar direto. Lido da Cloudflare às {0}.",
- "TURN is paused until next month to stay within the free limit. Direct connections still work.": "O TURN está pausado até o mês que vem para não passar do limite gratuito. As conexões diretas continuam funcionando."
+ "TURN is paused until next month to stay within the free limit. Direct connections still work.": "O TURN está pausado até o mês que vem para não passar do limite gratuito. As conexões diretas continuam funcionando.",
+ "Main skill": "Habilidade principal",
+ "The skill used for the name, the DPS and item comparisons": "A habilidade usada no nome, no DPS e na comparação de itens",
+ "From the code": "Do código",
+ "This skill couldn’t be calculated.": "Não foi possível calcular esta habilidade.",
+ "Offence calculated here for {0}. The rest was calculated by Path of Building when the code was created.": "Ataque calculado aqui para {0}. O resto foi calculado pelo Path of Building quando o código foi criado.",
+ "Share": "Compartilhar",
+ "Sharing": "Compartilhando"
 }

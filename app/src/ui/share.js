@@ -1,5 +1,5 @@
 'use strict';
-// Aba Share screen: transmite uma janela para quem tiver o código e assiste a quem está transmitindo, uma coisa, outra ou as duas ao mesmo tempo. O vídeo vai direto entre os apps (WebRTC).
+// Aba Screenshare: transmite uma janela para quem tiver o código e assiste a quem está transmitindo, uma coisa, outra ou as duas ao mesmo tempo. O vídeo vai direto entre os apps (WebRTC).
 const SH = { v: null, src: null, err: '', busy: false, in: '', setup: false, tab: 'host', seq: 0, tag: '' };
 // Sessões que não dependem umas das outras: HO transmite; cada item de VS assiste a uma pessoa e tem o seu player, o seu chat e, se quiser, a sua janela.
 const HO = { id: 'host', on: false, code: '', pending: '', name: '', cam: null, peers: new Map(), asks: [], kicked: false }, VS = [], SHMAX = 4;
@@ -77,9 +77,9 @@ function shEnd(x, msg = '') {
 }
 const shStop = x => { shLeave(x); shEnd(x); };
 /** Sinais no topo do app, em qualquer aba: um enquanto transmite, outro enquanto assiste. Clicar abre a transmissão. */
-const SHEYE = 'M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z';
+const SHSCR = 'M2 3h12v8H2zM6 13.5h4M8 11v2.5', SHEYE = 'M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z';
 const shSignBtn = (tab, cls, ic) => { const n = h('span', { class: 'num' }), b = h('button', { class: 'shsign ' + cls, hidden: '', onclick: () => { SH.tab = tab(); if (cur === 'tela') shDraw(); else go('tela'); } }, h('i'), icon(ic), n); b.n = n; return b; };
-const shSHost = shSignBtn(() => 'host', 'host', 'M2 3h12v8H2zM6 13.5h4M8 11v2.5'), shSView = shSignBtn(() => VS.find(x => x.live)?.id || 'view', 'view', SHEYE);
+const shSHost = shSignBtn(() => 'host', 'host', SHSCR), shSView = shSignBtn(() => VS.find(x => x.live)?.id || 'view', 'view', SHEYE);
 $('.top .grow').before(shSHost, shSView);
 function shSign() {
   const n = [...HO.peers.values()].filter(p => p.state === 'connected').length, set = (b, on, t, k) => { b.hidden = !on; b.title = t; b.setAttribute('aria-label', t); b.n.textContent = k; };
@@ -215,14 +215,14 @@ function shBody() {
   const start = f => (!SH.v.hasPass || SH.setup ? shSetup() : f()), one = c => () => h('div', { class: 'shtwo' }, c()); if (!HO.on && !VS.length) return start(SH.src ? shPick : shHome);
   const x = VS.find(v => v.id === SH.tab); if (!x && SH.tab !== 'host') SH.tab = 'view';
   const tab = (k, l, n, t) => h('button', { class: SH.tab === k ? 'on' : '', title: t, 'aria-label': t, 'aria-pressed': String(SH.tab === k), onclick: () => { SH.tab = k; SH.err = ''; shDraw(); } }, l, n > 0 && h('b', { class: 'shnum' }, n));
-  return [h('div', { class: 'tabs shtabs' }, tab('host', HO.on ? tr('Your screen') : tr('Share your screen'), SH.tab === 'host' ? 0 : HO.asks.length), VS.map(v => tab(v.id, [icon(SHEYE), h('span', null, shTag(v.code))], 0, tr('Watching: {0}', shTag(v.code)))), VS.length < SHMAX && (VS.length ? tab('view', icon('M8 3v10M3 8h10'), 0, tr('Watch one more')) : tab('view', tr('Watch someone')))),
+  return [h('div', { class: 'tabs shtabs' }, tab('host', [icon(SHSCR), h('span', null, HO.on ? tr('Sharing') : tr('Share'))], SH.tab === 'host' ? 0 : HO.asks.length, HO.on ? tr('Your screen') : tr('Share your screen')), VS.map(v => tab(v.id, [icon(SHEYE), h('span', null, shTag(v.code))], 0, tr('Watching: {0}', shTag(v.code)))), VS.length < SHMAX && (VS.length ? tab('view', icon('M8 3v10M3 8h10'), 0, tr('Watch one more')) : tab('view', tr('Watch someone')))),
     x ? shWatching(x) : SH.tab === 'host' ? (HO.on ? shHosting() : start(SH.src ? shPick : one(shCardHost))) : start(one(shCardView))];
 }
 function drawShare() {
-  if (!SH.v) return page('tela', tr('Share screen'), null, h('p', { class: 'bad' }, SH.err));
+  if (!SH.v) return page('tela', tr('Screenshare'), null, h('p', { class: 'bad' }, SH.err));
   if (VS.some(x => !x.win && x.inFull())) return; // redesenhar tiraria da tela cheia; a aba se atualiza na saída
   const all = [HO, ...VS], typing = all.find(x => document.activeElement === x.msg), top = all.map(x => x.log.isConnected && x.log.scrollTop), f = document.activeElement, at = ['shtag', 'shin', 'shname', 'shcode'].includes(f?.id) && [f.id, f.selectionStart, f.selectionEnd];
-  page('tela', tr('Share screen'), null, SH.err && h('p', { class: 'bad', role: 'alert' }, SH.err), shBody());
+  page('tela', tr('Screenshare'), null, SH.err && h('p', { class: 'bad', role: 'alert' }, SH.err), shBody());
   if (shPrev.isConnected && shPrev.srcObject && shPrev.paused) shPrev.play().catch(() => {}); for (const x of VS) shResume(x);
   all.forEach((x, i) => { if (x.log.isConnected) x.log.scrollTop = top[i] === false ? x.log.scrollHeight : top[i]; }); if (typing?.msg.isConnected) typing.msg.focus(); if (at && $('#' + at[0])) { $('#' + at[0]).focus(); $('#' + at[0]).setSelectionRange(at[1], at[2]); } // redesenhar não atrapalha quem está escrevendo
 }

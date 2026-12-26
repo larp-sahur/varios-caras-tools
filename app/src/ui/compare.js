@@ -49,11 +49,11 @@ const modLine = m => { const f = famOf(m); return { key: f, fam: f, id: m.id, m,
 const cmpOf = r => ({ has: l => bCmp.some(x => x.l.id === l.id), full: () => bCmp.length >= CMPMAX, flip: l => { const i = bCmp.findIndex(x => x.l.id === l.id); if (i >= 0) bCmp.splice(i, 1); else if (bCmp.length < CMPMAX) bCmp.push({ l, r: { rates: r.rates, url: r.url } }); if (!bCmp.length) bCmpOn = false; drawBusca(); } });
 function cmpBtn(l, c) { const on = c.has(l), no = !on && c.full(); return h('button', { class: 'sm cmpb' + (on ? ' on' : ''), 'aria-pressed': String(on), disabled: no, title: no ? tr('Up to {0} items at once', CMPMAX) : null, onclick: e => { e.stopPropagation(); c.flip(l); } }, on ? tr('Comparing') : tr('Compare')); }
 // ---- o personagem selecionado em Characters: o que ele veste e o que muda nos números dele
-const GA = new Map(); let gaBusy = '', gaErr = ''; const gaKey = l => CH.id + '|' + l.id, cmpSlot = {}, chCur = () => CH.l?.find(c => c.id === CH.id);
+const GA = new Map(); let gaBusy = '', gaErr = ''; const gaWho = () => CH.id + '|' + (chCur()?.main || ''), gaKey = l => gaWho() + '|' + l.id, cmpSlot = {}, chCur = () => CH.l?.find(c => c.id === CH.id);
 async function gaLoad() {
   if (!CH.l) { if (gaBusy === 'l') return; gaBusy = 'l'; try { await loadChars(); } catch { /* sem personagens */ } gaBusy = ''; return drawBusca(); }
-  const need = CH.id ? bCmp.map(x => x.l).filter(l => !GA.has(gaKey(l))) : [], k = need.map(gaKey).join(); if (!need.length || gaBusy === k) return; const id = CH.id; gaBusy = k; gaErr = '';
-  try { const r = await api.call('charCmp', id, need.map(l => l.card)); need.forEach((l, i) => GA.set(id + '|' + l.id, { why: r?.why || '', base: r?.base, s: r?.items[i] || [] })); } catch (e) { gaErr = e.message; need.forEach(l => GA.set(id + '|' + l.id, { why: 'engine', s: [] })); }
+  if (CH.mb) return; const need = CH.id ? bCmp.map(x => x.l).filter(l => !GA.has(gaKey(l))) : [], k = need.map(gaKey).join(); if (!need.length || gaBusy === k) return; const id = CH.id, who = gaWho(); gaBusy = k; gaErr = '';
+  try { const r = await api.call('charCmp', id, need.map(l => l.card)); need.forEach((l, i) => GA.set(who + '|' + l.id, { why: r?.why || '', base: r?.base, s: r?.items[i] || [] })); } catch (e) { gaErr = e.message; need.forEach(l => GA.set(who + '|' + l.id, { why: 'engine', s: [] })); }
   if (gaBusy === k) gaBusy = ''; if (bCmpOn) drawBusca();
 }
 /** Espaço do personagem em que o item é comparado; anéis podem ir em mais de um. */
@@ -61,7 +61,7 @@ const gaPick = l => { const s = GA.get(gaKey(l))?.s || []; return s.find(x => cm
 function cmpBar() {
   if (!bCmp.length) return null; if (!CH.l) gaLoad(); const l = CH.l || [], one = bCmp.length < 2 && !l.length;
   return h('div', { class: 'cmpbar stick' }, h('span', { class: 'dim sm' }, tr('Compare: {0}', bCmp.length)), bCmp.map(x => h('button', { class: 'txt', title: tr('Remove from comparison'), 'aria-label': tr('Remove from comparison'), onclick: () => cmpOf(x.r).flip(x.l) }, itemImg({ icon: x.l.card.icon, n: x.l.card.type, c: clsOf(x.l), quiet: 1 }, 30))),
-    l.length ? h('label', { class: 'row sm', style: 'gap:6px;min-width:0' }, tr('with'), select(l.map(c => [c.id, chN(c)]), CH.id, v => { chOpen(v); drawBusca(); }, { 'aria-label': tr('Character to compare with'), style: 'max-width:210px' })) : CH.l && h('button', { class: 'txt sm', onclick: () => go('chars') }, tr('Import a character to compare with your gear')), h('span', { class: 'grow' }),
+    l.length ? h('label', { class: 'row sm', style: 'gap:6px;min-width:0' }, tr('with'), select(l.map(c => [c.id, chN(c)]), CH.id, v => { chOpen(v); drawBusca(); }, { 'aria-label': tr('Character to compare with'), style: 'max-width:210px' })) : CH.l && h('button', { class: 'txt sm', onclick: () => go('chars') }, tr('Import a character to compare with your gear')), CH.id && l.length ? chMain(CH.id) : null, h('span', { class: 'grow' }),
     h('button', { class: 'sm pri', disabled: one && !bCmpOn, title: one ? tr('Pick at least two items') : null, onclick: () => { bCmpOn = !bCmpOn; drawBusca(); $('#br').scrollTop = 0; } }, bCmpOn ? tr('Back to listings') : tr('Side by side')), h('button', { class: 'txt sm', onclick: () => { bCmp = []; bCmpOn = false; drawBusca(); } }, tr('Clear')));
 }
 function sortBar() {

@@ -90,11 +90,18 @@ function fresh(c) {
 /** Mesma build: usado para não repetir quem foi importado antes com o id antigo. */
 const sig = c => JSON.stringify([c.cls, c.asc, c.level, c.specs?.map(s => s.nodes), Object.values(c.items || {}).map(i => i.card.name + i.card.mods.map(m => m.text)), c.skills?.map(s => s.groups.map(g => g.gems.map(x => [x.n, x.lvl, x.q])))]);
 const NAMED = 10 * 60e3;
+/** Números que dependem da habilidade principal. */
+const OFFENCE = ['CombinedDPS', 'TotalDPS', 'TotalDotDPS', 'AverageDamage', 'Speed', 'CritChance', 'CritMultiplier', 'HitChance', 'ManaCost'];
+/** O personagem com a habilidade principal que o usuário escolheu no lugar da que veio no código. */
+const withMain = c => { if (!c.main) return c; const s = { ...c.stats }; for (const k of OFFENCE) delete s[k]; return { ...c, skill: c.main.n, stats: { ...s, ...c.main.stats } }; };
 class Characters {
   constructor({ inflate, read: get, write }) { this.inflate = inflate; this.get = get; this.write = write; this.l = null; }
   #all() { return (this.l ??= this.get() || []); }
-  list() { return this.#all().map(({ id, name, cls, asc, level, skill, at, fav }) => ({ id, name, cls, asc, level, skill, icon: gemIcon(skill), at, fav: !!fav })).sort((a, b) => b.fav - a.fav); }
-  one(id) { const c = this.#all().find(x => x.id === id); if (!c) return null; const { code, ...r } = fresh(c); return { ...r, full: !!code }; }
+  list() { return this.#all().map(withMain).map(({ id, name, cls, asc, level, skill, at, fav, main }) => ({ id, name, cls, asc, level, skill, icon: gemIcon(skill), at, fav: !!fav, main: main ? `${main.g}:${main.k}` : '' })).sort((a, b) => b.fav - a.fav); }
+  one(id) { const c = this.#all().find(x => x.id === id); if (!c) return null; const { code, ...r } = fresh(withMain(c)); return { ...r, full: !!code }; }
+  main(id) { return this.#all().find(x => x.id === id)?.main || null; }
+  /** Troca a habilidade principal: { g: grupo, k: habilidade do grupo, n: nome, stats }. null volta à do código. */
+  setMain(id, m) { const c = this.#all().find(x => x.id === id); if (c) { if (m) c.main = m; else delete c.main; this.write(this.l); } return this.list(); }
   code(id) { return this.#all().find(x => x.id === id)?.code || null; }
   fav(id, v) { const c = this.#all().find(x => x.id === id); if (c) { c.fav = !!v; this.write(this.l); } return this.list(); }
   async add(text) { const { chars, bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate), l = this.#all(), was = []; let id = null, fresh = 0; if (chars.length === 1) this.#name(chars[0]);
@@ -110,10 +117,10 @@ class Characters {
   async update(id, text, force) {
     const l = this.#all(), i = l.findIndex(x => x.id === id), { chars: [c], bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate); if (i < 0) return { why: 'gone', list: this.list() }; if (!c) return { why: bad ? 'bad' : 'none' };
     const old = l[i], same = x => x.id === c.id || (x.stats && sig(x) === sig(c)), o = l.find(x => x !== old && same(x)); if (o) return { why: 'other', who: o.name || [o.skill, o.asc || o.cls].filter(Boolean).join(' ') }; if (old.id === c.id) return { why: 'same' }; if (!force && old.cls && c.cls && old.cls !== c.cls) return { why: 'cls', from: old.cls, to: c.cls }; if (!old.name) this.#name(c);
-    l[i] = { ...c, name: old.name || c.name, fav: old.fav }; this.write(l); return { list: this.list(), id: c.id, from: old.level, to: c.level };
+    l[i] = { ...c, name: old.name || c.name, fav: old.fav }; this.write(l); return { list: this.list(), id: c.id, from: old.level, to: c.level, main: old.main };
   }
   rename(id, n) { const c = this.#all().find(x => x.id === id); if (c) { c.name = String(n || '').trim().slice(0, 40); this.write(this.l); } return this.list(); }
   drop(id) { this.l = this.#all().filter(c => c.id !== id); this.write(this.l); return this.list(); }
   similar(id, item) { const it = this.one(id)?.items[item]; return it ? similar(it) : null; }
 }
-module.exports = { Characters, read, readAll, readItem, toRaw, gameText, slotsOf, similar };
+module.exports = { Characters, read, readAll, readItem, toRaw, gameText, slotsOf, similar, OFFENCE };

@@ -214,7 +214,7 @@ local function dmg(actor)
 	return { v = num(out.CombinedDPS), hit = base, dot = dot, per = per or nil, types = dps, avg = hit, speed = num(out.HitSpeed or out.Speed), crit = num(out.CritChance), mult = num(out.CritMultiplier), acc = fl.attack and num(out.HitChance) or nil, proj = fl.projectile and num(out.ProjectileCount) or nil, radius = fl.area and num(out.AreaOfEffectRadiusMetres) or nil, attack = fl.attack and true or nil }
 end
 function A.skillDps()
-	local b, o = B(), arr(); local cs = b.calcsTab.calcs; local was = b.mainSocketGroup
+	local b, o = B(), arr(); local cs = b.calcsTab.calcs; local was = b.mainSocketGroup; local mg = group(was); local main = { g = was, k = mg and mg.mainActiveSkill or 1 }
 	for i, g in ipairs(b.skillsTab.socketGroupList) do
 		if g.enabled ~= false and g.slotEnabled ~= false then
 			local keep = g.mainActiveSkill; local k, n = 1, 1
@@ -224,7 +224,7 @@ function A.skillDps()
 					local env = cs.initEnv(b, 'CALCULATOR', { weaponSet = g.usingSkillSet, mainSocketGroup = i }); n = #(g.displaySkillList or {}); local sk = env.player.mainSkill; if not sk or sk.socketGroup ~= g then return end
 					local count, on = cs.getActiveSkillCount(sk); if on == false then return end cs.perform(env, true)
 					local r = dmg(env.player); local m = env.minion and dmg(env.minion); if m and m.v > r.v then r = m; r.minion = StripEscapes((env.minion.minionData or {}).name or '') end
-					local e = sk.activeEffect; r.g = i; r.count = count or 1; r.lvl = e.level; r.n = e.grantedEffect.name; r.gem = e.srcInstance and e.srcInstance.nameSpec or nil; r.part = sk.skillPartName ~= '' and sk.skillPartName or nil; r.trig = sk.infoTrigger ~= '' and sk.infoTrigger or nil
+					local e = sk.activeEffect; r.g = i; r.k = k; r.count = count or 1; r.lvl = e.level; r.n = e.grantedEffect.name; r.gem = e.srcInstance and e.srcInstance.nameSpec or nil; r.part = sk.skillPartName ~= '' and sk.skillPartName or nil; r.trig = sk.infoTrigger ~= '' and sk.infoTrigger or nil
 					if r.v > 0 then o[#o + 1] = r end
 				end)
 				if not ok then o.err = tostring(e) end k = k + 1
@@ -232,7 +232,7 @@ function A.skillDps()
 			g.mainActiveSkill = keep
 		end
 	end
-	b.mainSocketGroup = was; frame(); local e = o.err; o.err = nil; return { l = o, err = e }
+	b.mainSocketGroup = was; frame(); local e = o.err; o.err = nil; return { l = o, main = main, err = e }
 end
 local function proc(g) B().skillsTab:ProcessSocketGroup(g) end
 function A.gems() local o = arr() for id, g in pairs(data.gems) do if g.name and g.grantedEffect and not g.grantedEffect.hidden and not g.grantedEffect.hideFromSideBar and not g.name:match('UNUSED') then o[#o + 1] = { id = id, n = g.name, sup = g.grantedEffect.support and true or false, tags = g.tagString or '', c = g.grantedEffect.color, max = g.naturalMaxLevel, tier = g.Tier } end end table.sort(o, function(x, y) return x.n < y.n end); return o end
@@ -246,6 +246,8 @@ function A.main(a) local b = B(); if a.g then b.mainSocketGroup = a.g end local 
 	if a.skill then g.mainActiveSkill = a.skill end
 	for k, n in pairs({ part = 'mainSkillPart', set = 'statSet', minion = 'mainSkillMinion', mskill = 'mainSkillMinionSkill' }) do if a[k] and c[n].shown then c[n]:SetSel(a[k]) end end
 	if a.stages then c.mainSkillStageCount:SetText(tostring(a.stages), true) end if a.mines then c.mainSkillMineCount:SetText(tostring(a.mines), true) end return done(a) end
+-- números da habilidade principal, com os nomes que o Path of Building grava no código
+function A.nums(a) local out, o = B().calcsTab.mainOutput or {}, {}; for _, k in ipairs(a.k) do if type(out[k]) == 'number' and out[k] == out[k] and math.abs(out[k]) < math.huge then o[k] = out[k] end end return { v = next(o) and o or nil } end
 --- Suportes que mais aumentam o dano da habilidade do grupo, testados um a um no motor.
 function A.bestSupports(a)
 	local b = B(); local g = group(a.g); if not g then return { l = arr() } end local act; for _, s in ipairs(g.displaySkillList or {}) do act = s; if s then break end end if not act then return { l = arr() } end

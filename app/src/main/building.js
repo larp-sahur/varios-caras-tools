@@ -1,7 +1,7 @@
 'use strict';
 // Aba Building: liga o motor de cálculo (src/engine, Path of Building 2, MIT) num processo à parte e guarda as builds do usuário.
 const { spawn } = require('child_process'), path = require('path'), fs = require('fs'), zlib = require('zlib');
-const { read, readItem, toRaw, similar } = require('../core/character'), { raw: { bytes, codes }, whoIs } = require('../core/builds');
+const { read, readItem, toRaw, similar, OFFENCE } = require('../core/character'), { raw: { bytes, codes }, whoIs } = require('../core/builds');
 const DIR = path.join(__dirname, '..', 'engine', 'pob'), EXE = path.join(__dirname, '..', 'engine', 'bin', 'luajit.exe');
 const EDIT = new Set('new load undo redo level notes class node attr variant resetTree spec equip active delItem addItem weaponSet edSave addGroup delGroup setGroup addGem setGem delGem main config custom'.split(' '));
 const READ = new Set('state hoverNode power powerStats itemInfo bases edOpen edNew edSet edClose anoints gems bestSupports breakdown uniques'.split(' '));
@@ -28,14 +28,16 @@ class Building {
   #card(r) { if (r?.raw) { const it = readItem(r.raw); r.card = it?.card || null; r.cls = it?.cls || ''; } return r; }
   async #add(name, make) { const old = this.cur, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); this.cur = id; this.l.push({ id, name, xml: '', at: Date.now() }); try { this.open = false; const s = await make(); this.open = true; return this.#out(s, true); } catch (e) { this._l = this.l.filter(x => x.id !== id); this.cur = old; throw e; } }
   /** O que muda num personagem ao vestir cada item: { base, l: [{ cmp: [{ slot, old, l, st }] } | { bad }] }, em que base e st são a lista de números antes e depois. Usado pela comparação da busca, num motor à parte da build aberta. */
-  against(key, code, cards) { return this.#turn(() => this.#against(key, code, cards)); }
-  /** DPS de cada habilidade do personagem, calculado como se cada uma fosse a principal. */
-  skillDps(key, code) { return this.#turn(async () => { await this.#fit(key, code); const r = await this.call('skillDps'); if (r.err) this.diag('dps', r.err.slice(0, 300)); return (Array.isArray(r.l) ? r.l : []).sort((a, b) => b.v - a.v); }); }
+  against(key, code, cards, main) { return this.#turn(() => this.#against(key, code, cards, main)); }
+  /** Números de ataque do personagem com outra habilidade como principal. */
+  mainStats(key, code, main) { return this.#turn(async () => { await this.#fit(key, code, main); return (await this.call('nums', { k: OFFENCE })).v || {}; }); }
+  /** { l, main }: DPS de cada habilidade do personagem, e qual o código marca como principal. Calculado como se cada uma fosse a principal. */
+  skillDps(key, code) { return this.#turn(async () => { await this.#fit(key, code); const r = await this.call('skillDps'); if (r.err) this.diag('dps', r.err.slice(0, 300)); return { l: (Array.isArray(r.l) ? r.l : []).sort((a, b) => b.v - a.v), main: r.main }; }); }
   /** Um pedido por vez: dois personagens não podem dividir o motor no meio da conta. */
   #turn(f) { const p = (this.last || Promise.resolve()).then(f); this.last = p.catch(() => {}); return p; }
-  async #fit(key, code) { if (this.open && this.cur === key) return; this.open = false; await this.call('load', { xml: await this.inflate(bytes(code)) }); this.cur = key; this.open = true; }
-  async #against(key, code, cards) {
-    await this.#fit(key, code);
+  async #fit(key, code, main) { if (main) key += `|${main.g}:${main.k}`; if (this.open && this.cur === key) return; this.open = false; await this.call('load', { xml: await this.inflate(bytes(code)) }); if (main) await this.call('main', { g: main.g, skill: main.k }); this.cur = key; this.open = true; }
+  async #against(key, code, cards, main) {
+    await this.#fit(key, code, main);
     const o = []; for (const c of cards) { try { const r = await this.call('wear', { raw: toRaw(c) }); o.push(r.bad ? { bad: true } : { cmp: r.cmp }); } catch (e) { if (!this.open) throw e; o.push({ bad: true }); } } return { base: await this.call('worn'), l: o };
   }
   /** Números de uma arma importada, que o código não traz. */
@@ -45,7 +47,7 @@ class Building {
   async run(op, a = {}) { return op === 'list' ? { list: this.list(), id: this.cur } : this.#turn(() => this.#run(op, a)); }
   async #run(op, a) {
     if (op === 'create') return this.#add(String(a.name || '').trim().slice(0, 60) || a.asc || a.cls, () => this.call('new', a));
-    if (op === 'import') { const t = String(a.text || ''), c = codes(t)[0]; if (!c) throw new Error(this.tr('No build code copied. Copy one on poe.ninja or in Path of Building, then press the button.')); let xml; try { xml = await this.inflate(bytes(c)); } catch { throw new Error(this.tr('That code couldn’t be read. Copy it again.')); } const ch = read(xml); if (!ch) throw new Error(this.tr('That code isn’t a Path of Exile 2 build.')); return this.#add(a.name || whoIs(t.slice(0, t.indexOf(c))) || [ch.skill, ch.asc || ch.cls].filter(Boolean).join(' '), () => this.call('load', { xml })); }
+    if (op === 'import') { const t = String(a.text || ''), c = codes(t)[0]; if (!c) throw new Error(this.tr('No build code copied. Copy one on poe.ninja or in Path of Building, then press the button.')); let xml; try { xml = await this.inflate(bytes(c)); } catch { throw new Error(this.tr('That code couldn’t be read. Copy it again.')); } const ch = read(xml); if (!ch) throw new Error(this.tr('That code isn’t a Path of Exile 2 build.')); return this.#add(a.name || whoIs(t.slice(0, t.indexOf(c))) || [ch.skill, ch.asc || ch.cls].filter(Boolean).join(' '), async () => { const s = await this.call('load', { xml }); return a.main ? this.call('main', { g: a.main.g, skill: a.main.k }) : s; }); }
     if (op === 'open') { const b = this.l.find(x => x.id === a.id); if (!b) throw new Error(this.tr('This build no longer exists.')); const old = this.cur; this.open = false; let s; try { s = await this.call('load', { xml: b.xml }); } catch (e) { this.cur = old; throw e; } this.cur = b.id; this.open = true; return this.#out(s, false); }
     if (op === 'rename') { const b = this.l.find(x => x.id === a.id); if (b) { b.name = String(a.name || '').trim().slice(0, 60) || b.name; this.write(this._l); } return { list: this.list(), id: this.cur }; }
     if (op === 'copy') { const b = this.l.find(x => x.id === a.id); return b && this.#add(this.tr('{0} (copy)', b.name), () => this.call('load', { xml: b.xml })); }
