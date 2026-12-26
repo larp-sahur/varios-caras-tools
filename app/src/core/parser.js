@@ -131,7 +131,7 @@ function parseItem(textIn) {
       set('ARMOUR', 'ar', n1); set('EVASION', 'ev', n1); set('ENERGY_SHIELD', 'es', n1); set('RUNIC_WARD', 'ward', n1); set('BLOCK_CHANCE', 'block', n1); set('BASE_SPIRIT', 'spirit', n1);
       set('GEM_LEVEL', 'gemLevel', n1); set('AREA_LEVEL', 'areaLevel', n1);
       set('WAYSTONE_REVIVES', 'revives', n1); set('WAYSTONE_PACK_SIZE', 'packSize', n1); set('WAYSTONE_MAGIC_MONSTERS', 'magicMonsters', n1);
-      set('WAYSTONE_RARE_MONSTERS', 'rareMonsters', n1); set('WAYSTONE_DROP_CHANCE', 'dropChance', n1); set('WAYSTONE_RARITY', 'itemRarity', n1);
+      set('WAYSTONE_RARE_MONSTERS', 'rareMonsters', n1); set('WAYSTONE_DROP_CHANCE', 'dropChance', n1); set('WAYSTONE_RARITY', 'itemRarity', n1); set('WAYSTONE_EFFECTIVENESS', 'monsterEff', n1); set('WAYSTONE_MONSTER_RARITY', 'monsterRarity', n1);
       const so = pr('SOCKETS', l); if (so !== null) { it.sockets = (so.match(/[SG]/g) || []).length; isProp = true; }
       if (l.startsWith(S.REQUIRES) || l === S.REQUIREMENTS) isProp = true;
       const gr = pr('GRANTS_SKILL', l);

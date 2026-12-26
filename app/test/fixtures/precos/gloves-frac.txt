@@ -1,0 +1,15 @@
+Item Class: Gloves
+Rarity: Rare
+Test Item
+Sirenscale Gloves
+--------
+Energy Shield: 70 (augmented)
+--------
+Item Level: 82
+--------
+{ Fractured Suffix Modifier "x" (Tier: 1) }
+16(14-16)% increased Attack Speed (fractured)
+{ Prefix Modifier "x" (Tier: 8) }
++20(15-25) to maximum Mana
+{ Suffix Modifier "x" (Tier: 7) }
++9(6-10)% to Fire Resistance

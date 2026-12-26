@@ -1,0 +1,15 @@
+Item Class: Jewels
+Rarity: Rare
+Test Item
+Emerald
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "x" (Tier: 1) }
+12(8-12)% increased Attack Damage
+{ Prefix Modifier "x" (Tier: 1) }
+11(8-12)% increased Projectile Damage
+{ Suffix Modifier "x" (Tier: 1) }
+4(2-4)% increased Attack Speed
+{ Suffix Modifier "x" (Tier: 1) }
+9(6-9)% increased Accuracy Rating

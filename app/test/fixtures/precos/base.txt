@@ -1,0 +1,8 @@
+Item Class: Body Armours
+Rarity: Normal
+Vile Robe
+--------
+Energy Shield: 171
+--------
+Item Level: 84
+--------

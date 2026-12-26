@@ -1,0 +1,16 @@
+Item Class: Tablet
+Rarity: Rare
+Test Item
+Ritual Tablet
+--------
+Item Level: 80
+--------
+{ Implicit Modifier }
+Adds Ritual Altars to a Map
+4 uses remaining (implicit)
+{ Prefix Modifier "x" (Tier: 1) }
+Map has 30(25-35)% increased number of Rare Monsters
+{ Suffix Modifier "x" (Tier: 1) }
+Ritual Altars in Map allow rerolling Favours 2 additional times
+{ Suffix Modifier "x" (Tier: 1) }
+Map contains an additional Essence

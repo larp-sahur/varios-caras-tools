@@ -65,9 +65,10 @@ function buildFilters(it, opt = {}) {
     m.misc.gemSockets = it.sockets ? { min: it.sockets, on: it.sockets >= 4 } : null;
     return m;
   }
-  if (p.ilvl) m.misc.ilvl = { min: p.ilvl, on: it.rarity === 'normal' && p.ilvl >= 75 };
+  // nenhum modificador pede mais que 82: pedir 84 só esconderia bases iguais
+  if (p.ilvl) m.misc.ilvl = { min: it.rarity === 'normal' || it.rarity === 'magic' || it.mods.some(x => x.type === 'fractured') ? Math.min(82, p.ilvl) : p.ilvl, on: it.rarity === 'normal' && p.ilvl >= 75 };
   if (p.quality > 20) m.misc.quality = { min: p.quality, on: true };
-  if (it.sockets) m.misc.sockets = { min: it.sockets, on: it.rarity === 'normal' && it.sockets >= 2 };
+  if (it.sockets) m.misc.sockets = { min: it.sockets, on: !['unique'].includes(it.rarity) && it.sockets > (/chest|two|staff|bow|talisman/.test(cat) ? 2 : 1) }; // só encaixe acima do normal muda o preço
 
   const gear = !['map.waystone', 'map.tablet', 'jewel', 'sanctum.relic', 'flask', 'flask.charm'].includes(cat);
   const weapon = WEAPON.test(cat), armour = ARMOUR.test(cat);
@@ -93,7 +94,7 @@ function buildFilters(it, opt = {}) {
     m.useBase = true;
     if (p.nameLevel) m.misc.mapTier = { min: p.nameLevel, max: p.nameLevel, on: true };
     m.useBase = !p.nameLevel; // o tier já identifica
-    for (const [k, l, v, on] of [['map_revives', tr('Revives'), p.revives], ['map_packsize', tr('Pack size'), p.packSize], ['map_magic_monsters', tr('Magic monsters'), p.magicMonsters], ['map_rare_monsters', tr('Rare monsters'), p.rareMonsters], ['map_bonus', tr('Waystone chance'), p.dropChance], ['map_iir', tr('Item rarity'), p.itemRarity]]) prop(k, 'map_filters', l, v, false);
+    for (const [k, l, v, on] of [['map_revives', tr('Revives'), p.revives], ['map_packsize', tr('Pack size'), p.packSize], ['map_magic_monsters', tr('Monster effectiveness'), p.monsterEff], ['map_rare_monsters', tr('Monster rarity'), p.monsterRarity], ['map_bonus', tr('Waystone chance'), p.dropChance], ['map_iir', tr('Item rarity'), p.itemRarity]]) prop(k, 'map_filters', l, v, false);
   }
 
   // pseudos
@@ -114,6 +115,11 @@ function buildFilters(it, opt = {}) {
     if (attr > 0) pseudo('+# total to Attributes', tr('+# total attributes'), attr, false);
   }
 
+  // tablet quase gasto vale menos: compara com os que têm usos parecidos
+  if (cat === 'map.tablet') { const u = it.mods.map(x => x.text.match(/(\d+) uses? remaining/)?.[1]).find(Boolean), st = G.statByRef.get('# uses remaining'); if (u && st) m.stats.push({ kind: 'stat', pseudo: true, id: st.t.pseudo, ref: '# uses remaining', text: tr('{0} uses remaining', u), type: 'pseudo', value: +u, min: +u, ...(+u <= 6 ? { max: +u + 2 } : {}), on: +u <= 6 }); }
+  // dano elemental somado nos ataques: quem compra um anel de ataque aceita qualquer mistura de elementos
+  if (gear && !weapon && it.rarity !== 'unique' && !it.flags.unidentified) { const fl = it.mods.filter(x => /^Adds # to # (Cold|Fire|Lightning) damage to Attacks$/.test(x.ref) && !['rune', 'enchant', 'implicit'].includes(x.type)); if (fl.length >= 2) { const v = fl.reduce((a, x) => a + (x.value || 0), 0), ids = ['Cold', 'Fire', 'Lightning'].flatMap(e => { const t = G.statByRef.get(`Adds # to # ${e} damage to Attacks`)?.t || {}; return ['explicit', ...new Set(fl.map(x => x.type).filter(k => k !== 'explicit'))].flatMap(k => t[k] || []); }); m.stats.push({ kind: 'stat', pseudo: true, sum: true, id: ids, ref: 'Adds # to # elemental damage to Attacks', text: tr('{0} average elemental damage to attacks, in total', Math.round(v * 10) / 10), type: 'pseudo', value: v, min: floor(v * (1 - pct / 100)), on: false }); for (const x of fl) covered.add(x); } }
+
   // mods
   for (const mod of it.mods) {
     if (!mod.ids.length) continue;
@@ -132,7 +138,7 @@ function buildFilters(it, opt = {}) {
     if (mode === 'quick') vary.slice(0, 3).forEach(f => { if (f.roll >= 50 && f.weight >= 3) f.on = true; });
     mods.forEach(f => { if (f.type === 'enchant' || f.option !== undefined) f.on = true; });
   } else if (it.rarity !== 'normal') {
-    if (cat !== 'map.waystone') V.choose(m, it);
+    V.choose(m, it);
   }
   // igual ao item: todos os modificadores dele, com o valor exato, na mesma base
   if (mode === 'exact') { m.useBase = !m.misc.mapTier; for (const p of m.props) p.on = false; for (const f of m.stats) f.on = !f.pseudo && !['rune', 'implicit', 'enchant'].includes(f.type); }
@@ -170,7 +176,7 @@ function toQuery(m) {
     let r = rng(s);
     if (s.inv) { const o = {}; if (r.max !== undefined) o.min = -r.max; if (r.min !== undefined) o.max = -r.min; r = o; }
     const mk = id => ({ id: s.option !== undefined ? `${id}|${s.option}` : id, ...(Object.keys(r).length && s.option === undefined ? { value: r } : {}), disabled: false });
-    if (s.id.length === 1) q.stats[0].filters.push(mk(s.id[0]));
+    if (s.sum) q.stats.push({ type: 'weight', value: r, filters: s.id.map(id => ({ id, value: { weight: 1 }, disabled: false })) }); else if (s.id.length === 1) q.stats[0].filters.push(mk(s.id[0]));
     else q.stats.push({ type: 'count', value: { min: 1 }, filters: s.id.map(mk) });
   }
   if (m.currency) set('trade_filters', 'price', { option: m.currency });

@@ -1888,5 +1888,10 @@
  "Same base and all of its modifiers, with these values or better": "Mesma base e todos os modificadores, com estes valores ou melhores",
  "Looser values, without the least important stat": "Valores mais soltos, sem o atributo menos importante",
  "Using the stats you chose before for this item type.": "Usando os atributos que você escolheu antes para este tipo de item.",
- "Use the suggested ones": "Usar os sugeridos"
+ "Use the suggested ones": "Usar os sugeridos",
+ "Monster effectiveness": "Efetividade dos monstros",
+ "Monster rarity": "Raridade dos monstros",
+ "{0} uses remaining": "{0} usos restantes",
+ "{0} average elemental damage to attacks, in total": "{0} de dano elemental médio em ataques, no total",
+ "Priced as a crafting base: ": "Avaliado como base de craft: "
 }

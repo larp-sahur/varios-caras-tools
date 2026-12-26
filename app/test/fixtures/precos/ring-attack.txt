@@ -1,0 +1,17 @@
+Item Class: Rings
+Rarity: Rare
+Test Item
+Prismatic Ring
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "x" (Tier: 1) }
+Adds 20(18-22) to 32(30-34) Fire damage to Attacks
+{ Prefix Modifier "x" (Tier: 2) }
+Adds 3(2-4) to 55(50-60) Lightning damage to Attacks
+{ Suffix Modifier "x" (Tier: 2) }
+17(15-18)% increased Rarity of Items found
+{ Suffix Modifier "x" (Tier: 1) }
++43(41-45)% to Cold Resistance
+{ Suffix Modifier "x" (Tier: 6) }
++12(10-14) to Strength

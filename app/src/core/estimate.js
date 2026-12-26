@@ -1,22 +1,27 @@
 'use strict';
 // Estimativa a partir de anúncios comparáveis e um modelo local (vizinhos próximos) que aprende com as consultas do usuário.
-const { weightedMedian } = require('./exchange');
+const { weightedMedian } = require('./exchange'), G = require('./gamedata'), V = require('./value');
 const CUR = { exalted: 'exalted', divine: 'divine', chaos: 'chaos' };
 
 /** Converte qualquer preço para exalted. rateOf(tag) devolve o valor de 1 unidade em exalted, ou null. */
 function toEx(price, rateOf) { if (!price) return null; const r = price.currency === 'exalted' ? 1 : rateOf(price.currency); return r ? price.amount * r : null; }
 
-/** Quão parecido o anúncio é com o item, só nos filtros ligados (0..1). */
+/** Quão parecido o anúncio é com o item, só nos filtros ligados (0..1). O que pesa mais no preço conta mais. */
 function similarity(l, model) {
-  const on = (model.stats || []).filter(s => s.on && s.value && !s.pseudo && s.option === undefined); const pr = (model.props || []).filter(p => p.on && l.ext?.[p.key]);
-  let s = 0, n = 0;
-  for (const f of on) { const m = l.mods.find(x => x.id && f.id.includes(x.id)); if (!m || !m.value) continue; const w = f.score ? 0.4 + f.score / 6 : 1; s += w * ratio(Math.abs(m.value), Math.abs(f.value)); n += w; }
-  for (const p of pr) { s += ratio(l.ext[p.key], p.value); n++; }
+  const on = (model.stats || []).filter(s => s.on && s.value && s.option === undefined), pr = (model.props || []).filter(p => p.on && l.ext?.[p.key]); let s = 0, n = 0, tot = null; const w = f => (f.score ? 0.4 + f.score / 6 : 1), put = (f, v, x) => { if (!v) return; s += w(f) * ratio(Math.abs(v), Math.abs(x)); n += w(f); };
+  for (const f of on) {
+    if (f.sum) put(f, l.mods.filter(x => x.id && f.id.includes(x.id)).reduce((a, x) => a + Math.abs(x.value || 0), 0), f.value);
+    else if (f.pseudo) { tot ??= V.fold(features(l.mods, null, G.idToStat)); put(f, tot[f.ref], f.value); }
+    else put(f, l.mods.find(x => x.id && f.id.includes(x.id))?.value, f.value);
+  }
+  for (const p of pr) put(p, l.ext[p.key], p.value);
   return n ? s / n : 0.7;
 }
 const ratio = (a, b) => { const r = Math.min(a, b) / Math.max(a, b); return Number.isFinite(r) ? r * r : 0; };
 
-function estimate(listings, model, rateOf) {
+/** Anúncio parado há dias mostra o que ninguém pagou: conta menos. */
+const fresh = (at, now) => { const d = at ? (now - at) / 864e5 : 0; return d <= 2 ? 1 : Math.max(0.4, 1 - (d - 2) * 0.06); };
+function estimate(listings, model, rateOf, now = Date.now()) {
   const seen = new Set(); let rows = [];
   for (const l of listings) {
     const ex = toEx(l.price, rateOf); if (!ex || l.gone) continue;
@@ -28,7 +33,7 @@ function estimate(listings, model, rateOf) {
   // iscas: muito abaixo dos próximos anúncios
   while (rows.length >= 4) { const next = rows.slice(1, 6).map(r => r.ex), med = next[Math.floor(next.length / 2)]; if (rows[0].ex < med * 0.4 || (!rows[0].std && rows[0].ex < med * 0.7)) removed.push(rows.shift()); else break; }
   if (!rows.length) return null;
-  const n = rows.length, w = rows.map((r, i) => [r.ex, (0.35 + r.sim) / (1 + i * 0.18)]);
+  const n = rows.length, w = rows.map((r, i) => [r.ex, (0.35 + r.sim) / (1 + i * 0.18) * fresh(r.l.at, now)]);
   const mid = weightedMedian(w), low = rows[0].ex, high = rows[Math.min(n - 1, Math.max(1, Math.ceil(n * 0.6)))]?.ex ?? mid;
   const spread = high / Math.max(low, 1e-9), sim = rows.reduce((a, r) => a + r.sim, 0) / n;
   let score = Math.min(n, 10) / 10 * 45 + (spread < 1.5 ? 35 : spread < 2.5 ? 22 : spread < 4 ? 10 : 0) + sim * 20;

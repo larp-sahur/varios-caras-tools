@@ -1,0 +1,8 @@
+Item Class: Amulets
+Rarity: Magic
+Gold Amulet
+--------
+Item Level: 84
+--------
+{ Suffix Modifier "x" (Tier: 1) }
++3 to Level of all Projectile Skills

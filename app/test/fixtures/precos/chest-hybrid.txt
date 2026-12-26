@@ -1,0 +1,18 @@
+Item Class: Body Armours
+Rarity: Rare
+Test Item
+Sleek Jacket
+--------
+Evasion Rating: 1200 (augmented)
+Energy Shield: 380 (augmented)
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "x" (Tier: 1) }
+105(101-110)% increased Evasion and Energy Shield
+{ Prefix Modifier "x" (Tier: 1) }
++190(180-199) to maximum Life
+{ Prefix Modifier "x" (Tier: 2) }
++55(50-56) to Spirit
+{ Suffix Modifier "x" (Tier: 3) }
++30(26-30)% to Lightning Resistance
