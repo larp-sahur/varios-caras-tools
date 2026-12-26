@@ -5,12 +5,12 @@ class Limiter {
   constructor(now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms))) {
     this.now = now; this.sleep = sleep; this.rules = [{ max: 1, per: 5000 }]; this.hits = []; this.until = 0; this.chain = Promise.resolve();
   }
-  /** `reserve`: vagas deixadas livres para as consultas feitas à mão. */
-  waitMs(reserve = 0) {
+  /** `reserve`: vagas deixadas livres para as consultas feitas à mão. `brief`: o mesmo nas janelas de poucos segundos, em que a vaga volta logo. */
+  waitMs(reserve = 0, brief = reserve) {
     const t = this.now(); let w = Math.max(0, this.until - t);
     for (const r of this.rules) {
       const inside = this.hits.filter(h => h > t - r.per);
-      const room = Math.max(1, (r.max > 3 ? r.max - 1 : r.max) - Math.min(reserve, Math.floor(r.max / 2)));
+      const room = Math.max(1, (r.max > 3 ? r.max - 1 : r.max) - Math.min(r.per <= 15e3 ? brief : reserve, Math.floor(r.max / 2)));
       if (inside.length >= room) w = Math.max(w, inside[inside.length - room] + r.per - t + 150);
     }
     return w;

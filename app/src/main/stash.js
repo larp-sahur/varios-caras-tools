@@ -100,7 +100,7 @@ class Stash {
     (async () => {
       let bad = 0; const failed = new Set();
       while (id === this.run) {
-        const k = this.#todo().find(x => this.want.has(x) && !failed.has(x)); if (k === undefined) break; const it = G.items[k], lims = it.s !== 'U' && it.t ? [this.trade.lim.exchange] : [this.trade.lim.search, this.trade.lim.fetch]; const ms = Math.max(...lims.map(l => l.waitMs(2))); if (ms > 0) { this.wait = Math.ceil(ms / 1000); this.update(this.view()); await wait(Math.min(ms, 1000)); continue; } this.wait = 0;
+        const k = this.#todo().find(x => this.want.has(x) && !failed.has(x)); if (k === undefined) break; const it = G.items[k], lims = it.s !== 'U' && it.t ? [this.trade.lim.exchange] : [this.trade.lim.search, this.trade.lim.fetch]; const ms = Math.max(...lims.map(l => l.waitMs(2, 0))); if (ms > 0) { this.wait = Math.ceil(ms / 1000); this.update(this.view()); await wait(Math.min(ms, 1000)); continue; } this.wait = 0;
         const league = this.settings().league; try { const v = await this.marketFn(it); this.prices.set(league + '|' + it.n + '|' + (it.b || ''), { ...v, at: Date.now() }); bad = 0; } catch (e) { if (e.code === 'RATE') { await wait(1500); continue; } failed.add(k); this.error = e.message; if (++bad >= 3) break; } if (id === this.run) this.update(this.view());
       }
       if (id === this.run) { this.running = false; this.want.clear(); this.wait = 0; this.update({ ...this.view(), error: bad >= 3 ? this.error : null }); }

@@ -40,7 +40,7 @@ class Worth {
     this.queue.push(...l); if (!this.running && this.queue.length) { this.running = true; this.error = ''; this.n = 0; this.mode = mode; this.#go(++this.run); } this.of = this.n + this.queue.length + (this.now ? 1 : 0); return this.view(id, set, sp);
   }
   /** Espera vaga no limite do site, deixando folga para as buscas do usuário. */
-  async #slot(id) { for (;;) { if (id !== this.run) return false; const ms = Math.max(this.trade.lim.search.waitMs(2), this.trade.lim.fetch.waitMs(2)); if (ms <= 0) { this.wait = 0; return true; } this.wait = Math.ceil(ms / 1000); this.update({ tick: true, ...this.#st() }); await wait(Math.min(ms, 1000)); } }
+  async #slot(id) { for (;;) { if (id !== this.run) return false; const ms = Math.max(this.trade.lim.search.waitMs(2, 0), this.trade.lim.fetch.waitMs(2, 0)); if (ms <= 0) { this.wait = 0; return true; } this.wait = Math.ceil(ms / 1000); this.update({ tick: true, ...this.#st() }); await wait(Math.min(ms, 1000)); } }
   async #price(id, x) {
     const model = plan(x.it, this.settings(), x.mode, await this.weapon?.(x.it)); if (!model) return { v: VER, at: Date.now(), total: 0, level: 'low' }; if (!(await this.#slot(id))) return null;
     const s = await this.trade.search(model, this.settings().league, 'check'), o = { v: VER, by: why(s.model || model), craft: !!model.craft, plain: !!model.plain, at: Date.now(), total: s.total, url: s.url, level: 'low' }; if (!s.ids.length) return o; if (!(await this.#slot(id))) return null;
