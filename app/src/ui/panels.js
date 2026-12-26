@@ -7,7 +7,7 @@ const PNT = {
 };
 api.on('panel', d => { PN.d[d.kind] = d; if (cur === d.kind) drawPanel(d.kind); });
 async function loadPanel(k) { try { PN.d[k] = await api.call('panel', k); } catch { /* nada lido ainda */ } if (cur === k) drawPanel(k); }
-addEventListener('focus', () => { if (cur === 'expedition' || cur === 'well') loadPanel(cur); });
+addEventListener('focus', () => { if (typeof cur === 'undefined') return; if (cur === 'expedition' || cur === 'well') loadPanel(cur); });
 const pnTry = async (k, ...a) => { try { await api.call(...a); } catch (e) { PN.d[k] = { labels: [], ...PN.d[k], busy: false, error: e.message }; if (cur === k) drawPanel(k); } };
 const pnOpen = (k, data) => pnTry(k, 'panelFrom', k, data instanceof Uint8Array ? data : undefined);
 function drawPanel(k) {

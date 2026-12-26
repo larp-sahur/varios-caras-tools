@@ -68,7 +68,7 @@ function makeWin(file, o = {}) {
   w.webContents.on('render-process-gone', (_e, d) => { diag('tela fechou', file, d.reason, d.exitCode); if (d.reason !== 'clean-exit' && !quitting) setTimeout(() => { if (!w.isDestroyed()) w.reload(); }, 2000); });
   w.webContents.on('did-finish-load', () => w.webContents.setZoomFactor(zoom()));
   w.webContents.on('did-fail-load', (_e, c, m) => diag('falha ao carregar', file, c, m));
-  w.webContents.setWindowOpenHandler(({ url }) => { if (TEMPLE.includes(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; }); w.webContents.on('will-navigate', e => e.preventDefault()); w.webContents.on('will-frame-navigate', e => { if (!e.isMainFrame && !e.url.startsWith(TEMPLE_URL)) e.preventDefault(); });
+  w.webContents.setWindowOpenHandler(({ url, frameName }) => { if (w === homeWin && url === 'about:blank' && frameName.startsWith('shpop')) return { action: 'allow', overrideBrowserWindowOptions: { frame: true, transparent: false, alwaysOnTop: false, skipTaskbar: false, resizable: true, minWidth: 320, minHeight: 200, autoHideMenuBar: true, backgroundColor: '#000000', icon: path.join(__dirname, '..', 'data', 'icon.png') } }; if (TEMPLE.includes(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; }); w.webContents.on('did-create-window', c => { c.removeMenu(); c.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); c.webContents.on('will-navigate', e => e.preventDefault()); }); w.webContents.on('will-navigate', e => e.preventDefault()); w.webContents.on('will-frame-navigate', e => { if (!e.isMainFrame && !e.url.startsWith(TEMPLE_URL)) e.preventDefault(); });
   return w;
 }
 function createWindows() {
@@ -399,7 +399,7 @@ function ipc() {
   h('icons', () => Scan.downloadIcons(path.join(store.dir, 'icones'), httpFetch, s => send(homeWin, 'icons', s)));
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
-  h('share', async (op, a, b) => { // nas operações de uma sessão, "a" é o papel (host ou view) e "b" o conteúdo
+  h('share', async (op, a, b) => { // nas operações de uma sessão, "a" é a sessão (host, v1, v2...) e "b" o conteúdo
     if (op === 'view') return share.view(); if (op === 'setup') return share.setup(a || {}); if (op === 'sources') return share.sources(); if (op === 'pick') { share.pick = { id: String(b?.id || ''), pid: b?.sound ? soundPid(String(b.id)) : 0 }; return !!share.pick.pid; }
     if (op === 'open') return share.connect(a, b); if (op === 'post') return share.post(a, b); if (op === 'stop') return share.stop(a); return null;
   });

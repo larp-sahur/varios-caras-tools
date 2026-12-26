@@ -1,10 +1,11 @@
 'use strict';
 // Aba Share screen: transmite uma janela para quem tiver o código e assiste a quem está transmitindo, uma coisa, outra ou as duas ao mesmo tempo. O vídeo vai direto entre os apps (WebRTC).
-const SH = { v: null, src: null, err: '', busy: false, in: '', setup: false, tab: 'host' };
-// Duas sessões que não dependem uma da outra: HO transmite, VI assiste.
-const HO = { role: 'host', on: false, code: '', pending: '', name: '', cam: null, peers: new Map(), asks: [], kicked: false }, VI = { role: 'view', on: false, busy: false, live: false, hold: false, peers: new Map(), asks: [] };
-const shCall = (x, op, a) => api.call('share', op, x.role, a), shPost = (x, m) => shCall(x, 'post', m).catch(() => {}), shLeave = x => shCall(x, 'stop').catch(() => {});
-shLeave(HO); shLeave(VI); // a página recarregou, por exemplo ao trocar o idioma: fecha o que ficou aberto
+const SH = { v: null, src: null, err: '', busy: false, in: '', setup: false, tab: 'host', seq: 0 };
+// Sessões que não dependem umas das outras: HO transmite; cada item de VS assiste a uma pessoa e tem o seu player, o seu chat e, se quiser, a sua janela.
+const HO = { id: 'host', on: false, code: '', pending: '', name: '', cam: null, peers: new Map(), asks: [], kicked: false }, VS = [], SHMAX = 4;
+const shCall = (x, op, a) => api.call('share', op, x.id, a), shPost = (x, m) => shCall(x, 'post', m).catch(() => {}), shLeave = x => shCall(x, 'stop').catch(() => {});
+api.call('share', 'stop').catch(() => {}); // a página recarregou, por exemplo ao trocar o idioma: fecha o que ficou aberto
+addEventListener('pagehide', () => { for (const x of VS) x.win?.close(); });
 const SHERR = { pass: tr('Wrong group password. Type it again.'), setup: tr('The server has no group password set yet.'), gone: tr('Nobody is sharing with this code right now. Check the code, or try again when the person starts.'), full: tr('The room is full.'), blocked: tr('Too many wrong attempts. Try again in 10 minutes.'), net: tr('Couldn’t reach the server. Check your internet connection.'), many: tr('You created too many rooms. Try again in an hour.'), taken: tr('Someone else is already sharing with this code. Choose another one.') };
 const SHEND = { host: tr('The screen share has ended.'), removed: tr('You were removed from this screen share.'), refused: tr('Your request was declined.'), time: tr('The room reached its time limit.'), net: tr('The connection to the server dropped.') };
 /** Qualidades: altura, quadros por segundo e o máximo de bits por segundo para cada pessoa. */
@@ -18,45 +19,61 @@ async function shSetQ(quality) {
 }
 const shQSel = () => h('label', { class: 'shopt' }, tr('Quality'), select(Object.entries(SHQ).map(([k, [y, f, b]]) => [k, tr('{0}p at {1} FPS (up to {2} Mbps per person)', y, f, nf(b / 1e6))]), SH.v.quality, shSetQ));
 const shSound = (on, off) => h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: SH.v.sound && !off, disabled: !!off, onchange: e => { shSave({ sound: e.target.checked }); on?.(e.target.checked); } }), tr('Share the sound'));
-const shVideo = h('video', { autoplay: '', playsinline: '', class: 'shvid', ondblclick: () => shFull() }), shPrev = h('video', { autoplay: '', playsinline: '', class: 'shvid' }); shPrev.muted = true;
-// Pausa de verdade (botão ou tecla de mídia). Redesenhar a aba também pausa por um instante, mas aí o vídeo já voltou quando o evento chega.
-shVideo.addEventListener('pause', () => { if (VI.on && shVideo.isConnected && shVideo.paused) { VI.hold = true; shBar(); } }); shVideo.addEventListener('play', () => { if (VI.hold) { VI.hold = false; shBar(); } });
-/** Volta para o ao vivo: descarta o que ficou guardado no player e continua do quadro mais novo. */
-const shSync = () => { const m = shVideo.srcObject; if (!m) return; VI.hold = false; shVideo.srcObject = null; shVideo.srcObject = m; shVideo.play().catch(() => {}); shBar(); };
-// O player de quem assiste, com os controles do app: embaixo do vídeo na janela, por cima dele na tela cheia, onde somem com o mouse parado.
-const SHI = { pause: 'M5.5 3v10M10.5 3v10', play: 'M5 3l7.5 5L5 13z', sync: 'M13 8a5 5 0 1 1-1.6-3.7M13 2v3h-3', vol: 'M2.5 6.2v3.6H5L8.5 13V3L5 6.2zM10.8 6a3 3 0 0 1 0 4M12.6 4.2a5.5 5.5 0 0 1 0 7.6', mute: 'M2.5 6.2v3.6H5L8.5 13V3L5 6.2zM11 6.2l3.4 3.6M14.4 6.2L11 9.8', full: 'M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3', exit: 'M6 3v3H3M13 6h-3V3M10 13v-3h3M3 10h3v3' };
-const shInFull = () => document.fullscreenElement === shPlay;
-const shFull = () => { if (VI.on) (shInFull() ? document.exitFullscreen() : shPlay.requestFullscreen()).catch(() => {}); };
-const shBtn = (on, cls = '') => h('button', { type: 'button', class: 'shb ' + cls, onclick: on });
-const shBPause = shBtn(() => (shVideo.paused ? shSync() : shVideo.pause())), shBSync = shBtn(() => shSync(), 'txt'), shBMute = shBtn(() => { shVideo.muted = !shVideo.muted; }), shBFull = shBtn(() => shFull());
-const shVol = h('input', { type: 'range', min: 0, max: 100, 'aria-label': tr('Volume'), oninput: e => { shVideo.volume = e.target.value / 100; shVideo.muted = false; }, onchange: e => shSave({ volume: e.target.value / 100 }) });
-const shPlay = h('div', { class: 'shplay' }, shVideo, h('div', { class: 'shbar' }, shBPause, shBSync, h('span', { class: 'grow' }), shBMute, shVol, shBFull));
-function shBar() {
-  const set = (b, ic, t, txt) => { if (b.dataset.i === ic) return; b.dataset.i = ic; b.title = t; if (!txt) b.setAttribute('aria-label', t); fill(b, icon(SHI[ic]), txt); }, off = shVideo.muted || !shVideo.volume;
-  set(shBPause, VI.hold ? 'play' : 'pause', VI.hold ? tr('Resume') : tr('Pause')); set(shBSync, 'sync', tr('Skips any delay and goes back to live'), tr('Sync')); set(shBMute, off ? 'mute' : 'vol', off ? tr('Unmute') : tr('Mute')); set(shBFull, shInFull() ? 'exit' : 'full', shInFull() ? tr('Exit full screen') : tr('Full screen'));
-  shVol.value = off ? 0 : Math.round(shVideo.volume * 100); shPlay.classList.toggle('held', VI.hold);
+const shPrev = h('video', { autoplay: '', playsinline: '', class: 'shvid' }); shPrev.muted = true;
+const SHI = { pause: 'M5.5 3v10M10.5 3v10', play: 'M5 3l7.5 5L5 13z', sync: 'M13 8a5 5 0 1 1-1.6-3.7M13 2v3h-3', vol: 'M2.5 6.2v3.6H5L8.5 13V3L5 6.2zM10.8 6a3 3 0 0 1 0 4M12.6 4.2a5.5 5.5 0 0 1 0 7.6', mute: 'M2.5 6.2v3.6H5L8.5 13V3L5 6.2zM11 6.2l3.4 3.6M14.4 6.2L11 9.8', full: 'M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3', exit: 'M6 3v3H3M13 6h-3V3M10 13v-3h3M3 10h3v3', pop: 'M7 3H3v10h10V9M9.5 3H13v3.5M13 3L7.5 8.5', back: 'M7 3H3v10h10V9M8 4.5V8h3.5M8 8l5-5' };
+/** O player de quem assiste, com os controles do app: embaixo do vídeo na aba, por cima dele na tela cheia e na janela separada, onde somem com o mouse parado. */
+function shPlayer(x) {
+  const btn = (on, cls = '') => h('button', { type: 'button', class: 'shb ' + cls, onclick: on }), v = x.vid = h('video', { autoplay: '', playsinline: '', class: 'shvid', ondblclick: () => x.full() }); v.volume = SH.v.volume;
+  x.inFull = () => x.play.ownerDocument.fullscreenElement === x.play;
+  x.full = () => { const d = x.play.ownerDocument; (x.inFull() ? d.exitFullscreen() : x.play.requestFullscreen()).catch(() => {}); };
+  /** Volta para o ao vivo: descarta o que ficou guardado no player e continua do quadro mais novo. */
+  x.sync = () => { const m = v.srcObject; if (!m) return; x.hold = false; v.srcObject = null; v.srcObject = m; v.play().catch(() => {}); x.bar(); };
+  const pause = btn(() => (v.paused ? x.sync() : v.pause())), sync = btn(x.sync, 'txt'), mute = btn(() => { v.muted = !v.muted; }), full = btn(x.full), pop = btn(() => (x.win ? shBack(x) : shPop(x)));
+  const vol = h('input', { type: 'range', min: 0, max: 100, 'aria-label': tr('Volume'), oninput: e => { v.volume = e.target.value / 100; v.muted = false; }, onchange: e => shSave({ volume: e.target.value / 100 }) });
+  x.play = h('div', { class: 'shplay' }, v, h('div', { class: 'shbar' }, pause, sync, h('span', { class: 'grow' }), mute, vol, pop, full)); x.btn = { pause, sync, mute, full, pop };
+  x.bar = () => {
+    const set = (b, ic, t, txt) => { if (b.dataset.i === ic) return; b.dataset.i = ic; b.title = t; if (!txt) b.setAttribute('aria-label', t); fill(b, icon(SHI[ic]), txt); }, off = v.muted || !v.volume, f = x.inFull();
+    set(pause, x.hold ? 'play' : 'pause', x.hold ? tr('Resume') : tr('Pause')); set(sync, 'sync', tr('Skips any delay and goes back to live'), tr('Sync')); set(mute, off ? 'mute' : 'vol', off ? tr('Unmute') : tr('Mute')); set(full, f ? 'exit' : 'full', f ? tr('Exit full screen') : tr('Full screen')); set(pop, x.win ? 'back' : 'pop', x.win ? tr('Bring back to the app') : tr('Open in a separate window'));
+    vol.value = off ? 0 : Math.round(v.volume * 100); x.play.classList.toggle('held', x.hold);
+  };
+  // Pausa de verdade (botão ou tecla de mídia). Redesenhar a aba ou mudar de janela também pausa por um instante, mas aí o vídeo já voltou quando o evento chega.
+  v.addEventListener('pause', () => { if (!x.on || !v.paused) return; if (v.isConnected) { x.hold = true; x.bar(); } else shResume(x); }); // fora da tela (outra parte da aba), o som continua
+  v.addEventListener('play', () => { if (x.hold) { x.hold = false; x.bar(); } }); v.addEventListener('volumechange', x.bar);
+  let idle; const hide = () => x.play.classList.add('idle'), move = () => { x.play.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(hide, 2500); };
+  for (const e of ['mousemove', 'mousedown', 'keydown']) x.play.addEventListener(e, move); x.play.addEventListener('mouseleave', hide);
+  x.play.addEventListener('fullscreenchange', () => { x.bar(); move(); if (x.on && !x.inFull()) shDraw(); }); x.bar();
 }
-let shIdle; const shMove = () => { shPlay.classList.remove('idle'); clearTimeout(shIdle); shIdle = setTimeout(() => shPlay.classList.add('idle'), 2500); };
-for (const e of ['mousemove', 'mousedown', 'keydown']) shPlay.addEventListener(e, shMove);
-shVideo.addEventListener('volumechange', shBar); document.addEventListener('fullscreenchange', () => { shBar(); shMove(); if (VI.on && !shInFull()) shDraw(); });
+const shResume = x => { if (!x.hold && x.vid.srcObject && x.vid.paused) x.vid.play().catch(() => {}); };
+/** Leva o player para uma janela só dele. É o mesmo player, então o vídeo não recomeça e o chat continua na aba. */
+function shPop(x) {
+  if (x.win) return x.win.focus(); const n = VS.indexOf(x) * 40, w = open('about:blank', 'shpop' + x.id, `width=860,height=484,left=${80 + n},top=${80 + n}`); if (!w) return;
+  if (x.inFull()) document.exitFullscreen().catch(() => {}); x.win = w; const d = w.document; d.title = x.code + ' - Vários Caras Tools'; d.documentElement.lang = document.documentElement.lang;
+  const css = d.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('style.css', location.href).href; d.head.append(css); d.body.className = 'shpop'; d.body.append(x.play); shResume(x); x.bar();
+  w.addEventListener('pagehide', () => { if (x.win === w) shBack(x); }); shDraw();
+}
+/** Traz o player de volta para a aba. Fechar a janela faz o mesmo, sem parar de assistir. */
+function shBack(x) { const w = x.win; if (!w) return; x.win = null; document.adoptNode(x.play); w.close(); x.bar(); shDraw(); }
 /** A mesma limpeza que o app faz antes de usar um código. */
 const shClean = c => String(c || '').normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
 const shDraw = () => { shWho(); shSign(); if (cur === 'tela') drawShare(); };
 function shEnd(x, msg = '') {
   for (const p of x.peers.values()) p.pc.close(); x.peers.clear(); fill(x.log); x.msg.value = ''; SH.err = msg;
-  if (x === HO) { SH.busy = false; x.cam?.getTracks().forEach(t => t.stop()); shPrev.srcObject = null; Object.assign(x, { on: false, code: '', pending: '', cam: null, asks: [], kicked: false }); SH.src = null; }
-  else { shVideo.srcObject = null; if (shInFull()) document.exitFullscreen().catch(() => {}); Object.assign(x, { on: false, busy: false, live: false, hold: false }); }
+  if (x === HO) { SH.busy = false; x.cam?.getTracks().forEach(t => t.stop()); shPrev.srcObject = null; Object.assign(x, { on: false, code: '', pending: '', cam: null, asks: [], kicked: false }); SH.src = null; if (!msg && SH.tab === 'host' && VS.length) SH.tab = VS[0].id; }
+  else {
+    const i = VS.indexOf(x); if (i >= 0) VS.splice(i, 1); x.on = false; if (x.inFull()) x.play.ownerDocument.exitFullscreen().catch(() => {}); x.vid.srcObject = null; const w = x.win; x.win = null; w?.close();
+    if (msg) SH.in ||= x.code; if (SH.tab === x.id) SH.tab = msg ? 'view' : VS[0]?.id || (HO.on ? 'host' : 'view');
+  }
   shDraw();
 }
-const shStop = x => { const o = x === HO ? VI : HO; if (o.on) SH.tab = o.role; shLeave(x); shEnd(x); };
+const shStop = x => { shLeave(x); shEnd(x); };
 /** Sinais no topo do app, em qualquer aba: um enquanto transmite, outro enquanto assiste. Clicar abre a transmissão. */
-const shSignBtn = (x, cls, ic) => { const n = h('span', { class: 'num' }), b = h('button', { class: 'shsign ' + cls, hidden: '', onclick: () => { SH.tab = x.role; if (cur === 'tela') shDraw(); else go('tela'); } }, h('i'), icon(ic), n); b.n = n; return b; };
-const shSHost = shSignBtn(HO, 'host', 'M2 3h12v8H2zM6 13.5h4M8 11v2.5'), shSView = shSignBtn(VI, 'view', 'M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z');
+const shSignBtn = (tab, cls, ic) => { const n = h('span', { class: 'num' }), b = h('button', { class: 'shsign ' + cls, hidden: '', onclick: () => { SH.tab = tab(); if (cur === 'tela') shDraw(); else go('tela'); } }, h('i'), icon(ic), n); b.n = n; return b; };
+const shSHost = shSignBtn(() => 'host', 'host', 'M2 3h12v8H2zM6 13.5h4M8 11v2.5'), shSView = shSignBtn(() => VS.find(x => x.live)?.id || 'view', 'view', 'M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z');
 $('.top .grow').before(shSHost, shSView);
 function shSign() {
   const n = [...HO.peers.values()].filter(p => p.state === 'connected').length, set = (b, on, t, k) => { b.hidden = !on; b.title = t; b.setAttribute('aria-label', t); b.n.textContent = k; };
   set(shSHost, HO.on, tr('You are sharing your screen. Watching: {0}', n) + (HO.asks.length ? '. ' + tr('Waiting for you to accept: {0}', HO.asks.length) : ''), n || ''); shSHost.classList.toggle('ask', HO.asks.length > 0);
-  set(shSView, VI.on && VI.live, tr('You are watching a screen'), '');
+  const l = VS.filter(x => x.live); set(shSView, l.length > 0, tr('You are watching: {0}', l.map(x => x.code).join(', ')), l.length > 1 ? l.length : '');
 }
 async function loadShare() { try { SH.v = await api.call('share', 'view'); SH.in ||= SH.v.last; } catch (e) { SH.err = e.message; } shDraw(); }
 /** O código é da pessoa e não muda: sem um, não dá para começar. */
@@ -76,9 +93,12 @@ async function shHost(s) {
   try { HO.pending = await shCall(HO, 'open'); } catch (e) { shEnd(HO, e.message); }
 }
 async function shJoin() {
-  if (!SH.in.trim()) return; if (HO.code && shClean(SH.in) === HO.code) { SH.err = tr('This is your own code. Type the code of the person you want to watch.'); return shDraw(); }
-  try { SH.v = await api.call('share', 'setup', { name: $('#shname')?.value ?? SH.v.name, last: SH.in }); } catch { /* o nome é opcional */ }
-  shVideo.muted = false; shVideo.volume = SH.v.volume; Object.assign(VI, { on: true, busy: true, live: false }); SH.err = ''; SH.tab = 'view'; shDraw(); try { await shCall(VI, 'open', SH.in); } catch (e) { shEnd(VI, e.message); }
+  const code = shClean(SH.in); if (!code) return; const no = t => { SH.err = t; shDraw(); }, same = VS.find(x => x.code === code);
+  if (HO.code && code === HO.code) return no(tr('This is your own code. Type the code of the person you want to watch.')); if (same) { SH.tab = same.id; return no(''); }
+  if (VS.length >= SHMAX) return no(tr('You can watch up to {0} people at the same time.', SHMAX));
+  const x = { id: 'v' + ++SH.seq, code, on: true, busy: true, live: false, hold: false, peers: new Map(), asks: [], win: null }; shPlayer(x); shTalk(x); VS.push(x); SH.err = ''; SH.in = ''; SH.tab = x.id; const name = $('#shname')?.value ?? SH.v.name; shDraw();
+  try { SH.v = await api.call('share', 'setup', { name, last: code }); } catch { /* o nome é opcional */ }
+  if (x.on) try { await shCall(x, 'open', code); } catch (e) { shEnd(x, e.message); }
 }
 /** H.264 na frente: é o que as placas de vídeo codificam sozinhas, então pesa menos no jogo. */
 function shCodec(tx) { const c = RTCRtpSender.getCapabilities('video')?.codecs || [], k = x => (/H264/i.test(x.mimeType) ? 0 : 1); try { tx.setCodecPreferences([...c].sort((a, b) => k(a) - k(b))); } catch { /* fica o padrão */ } }
@@ -87,9 +107,9 @@ const shFast = t => String(t).replace(/^(a=fmtp:\d+ (?!apt=)(?!.*useinbandfec).*
 /** Música e efeitos em estéreo: o padrão das chamadas é voz em mono. */
 const shStereo = t => String(t).replace(/^(a=fmtp:\d+ .*useinbandfec=1.*)$/gm, '$1;stereo=1;maxaveragebitrate=128000');
 // Chat: vai direto entre os apps, junto com o vídeo, sem passar pelo servidor. Quem compartilha repassa as mensagens e põe o nome de quem escreveu.
-for (const x of [HO, VI]) { x.log = h('div', { class: 'shlog', role: 'log', 'aria-label': tr('Chat') }); x.msg = h('input', { maxlength: 300, placeholder: tr('Write a message'), 'aria-label': tr('Write a message') }); }
+function shTalk(x) { x.may = shRate(8); x.log = h('div', { class: 'shlog', role: 'log', 'aria-label': tr('Chat') }); x.msg = h('input', { maxlength: 300, placeholder: tr('Write a message'), 'aria-label': tr('Write a message') }); }
 /** No máximo tantas mensagens a cada 5 segundos. Quem escreve é segurado antes, com o texto no campo; quem compartilha confere com folga. */
-const shRate = max => { let n = 0, t0 = 0; return () => { const now = Date.now(); if (now - t0 > 5000) { t0 = now; n = 0; } return ++n <= max; }; }; HO.may = shRate(8); VI.may = shRate(8);
+const shRate = max => { let n = 0, t0 = 0; return () => { const now = Date.now(); if (now - t0 > 5000) { t0 = now; n = 0; } return ++n <= max; }; }; shTalk(HO);
 const shOpen = x => [...x.peers.values()].filter(p => p.chat?.readyState === 'open');
 function shSay({ log }, name, text, me) {
   const end = log.scrollHeight - log.scrollTop - log.clientHeight < 40; log.append(h('div', null, h('b', me ? { class: 'me' } : null, name), ' ', text));
@@ -124,24 +144,24 @@ async function shPeer(x, id, ice) {
   const sig = data => shPost(x, { t: 'sig', to: id, data });
   pc.addEventListener('icecandidate', e => { if (e.candidate) sig({ ice: e.candidate.toJSON() }); });
   pc.addEventListener('connectionstatechange', () => { if (x.peers.get(id) !== p) return; p.state = pc.connectionState; if (p.state === 'connected') x.live = true; if (p.state === 'failed') { if (!host) { shLeave(x); return shEnd(x, tr('Couldn’t connect to the other computer. The network may be blocking it.')); } shPost(x, { t: 'drop', id }); pc.close(); x.peers.delete(id); } shDraw(); });
-  if (!host) { pc.addEventListener('track', e => { p.media ||= new MediaStream(); p.media.addTrack(e.track); if (shVideo.srcObject !== p.media) shVideo.srcObject = p.media; }); pc.addEventListener('datachannel', e => { if (e.channel.label === 'chat' && !p.chat) { shChan(x, p, e.channel); shDraw(); } }); x.busy = false; return shDraw(); }
+  if (!host) { pc.addEventListener('track', e => { p.media ||= new MediaStream(); p.media.addTrack(e.track); if (x.vid.srcObject !== p.media) x.vid.srcObject = p.media; }); pc.addEventListener('datachannel', e => { if (e.channel.label === 'chat' && !p.chat) { shChan(x, p, e.channel); shDraw(); } }); x.busy = false; return shDraw(); }
   shChan(x, p, pc.createDataChannel('chat')); const a = x.cam.getAudioTracks()[0]; if (a) pc.addTransceiver(a, { direction: 'sendonly', streams: [x.cam] }); // antes do vídeo: a versão 1.12 mostra só a última faixa que recebe
   const tx = p.tx = pc.addTransceiver(x.cam.getVideoTracks()[0], { direction: 'sendonly', streams: [x.cam], sendEncodings: [{ maxBitrate: shQ()[2], maxFramerate: shQ()[1] }] }); shCodec(tx); { const q = tx.sender.getParameters(); q.degradationPreference = 'balanced'; await tx.sender.setParameters(q).catch(() => {}); } await pc.setLocalDescription(); sig({ sdp: pc.localDescription.toJSON() }); shDraw();
 }
 /** As mensagens de cada pessoa são tratadas em ordem; o que chega antes da descrição espera por ela. */
 function shSig(x, id, d) {
-  const p = x.peers.get(id) || (x === VI ? [...x.peers.values()][0] : null); if (!p || !d) return;
+  const p = x.peers.get(id) || (x !== HO ? [...x.peers.values()][0] : null); if (!p || !d) return;
   p.q = p.q.then(async () => {
     if (d.ice) return p.pc.remoteDescription ? p.pc.addIceCandidate(d.ice) : p.wait.push(d.ice); if (!d.sdp) return;
     await p.pc.setRemoteDescription(x === HO ? { type: d.sdp.type, sdp: shFast(d.sdp.sdp) } : d.sdp); for (const c of p.wait.splice(0)) await p.pc.addIceCandidate(c).catch(() => {});
-    if (x === VI && d.sdp.type === 'offer') { { const n = await p.pc.createAnswer(); await p.pc.setLocalDescription({ type: 'answer', sdp: shStereo(n.sdp) }); } await shPost(x, { t: 'sig', to: id, data: { sdp: p.pc.localDescription.toJSON() } }); }
+    if (x !== HO && d.sdp.type === 'offer') { { const n = await p.pc.createAnswer(); await p.pc.setLocalDescription({ type: 'answer', sdp: shStereo(n.sdp) }); } await shPost(x, { t: 'sig', to: id, data: { sdp: p.pc.localDescription.toJSON() } }); }
   }).catch(() => {});
 }
 api.on('share', m => {
-  const x = m.role === 'host' ? HO : VI; if (!x.on) return;
+  const x = m.sid === 'host' ? HO : VS.find(v => v.id === m.sid); if (!x?.on) return;
   if (m.t === 'ready') x.code = x.pending || '';
   else if (m.t === 'ask') { x.asks.push({ id: m.id, name: m.name || tr('Someone') }); shAuto(); }
-  else if (m.t === 'start') shPeer(x, m.id, m.ice).catch(e => { if (x === VI) { shLeave(x); shEnd(x, e.message); } });
+  else if (m.t === 'start') shPeer(x, m.id, m.ice).catch(e => { if (x !== HO) { shLeave(x); shEnd(x, e.message); } });
   else if (m.t === 'sig') return shSig(x, m.from, m.data);
   else if (m.t === 'left') { x.asks = x.asks.filter(a => a.id !== m.id); x.peers.get(m.id)?.pc.close(); x.peers.delete(m.id); shAuto(); }
   else if (m.t === 'end') return shEnd(x, SHEND[m.why] || SHEND.net);
@@ -169,24 +189,29 @@ function shHosting() {
     shAutoBox(), HO.kicked && h('p', { class: 'dim sm' }, tr('Turned off because you removed someone, who could come back with the same code.')),
     h('h3', null, tr('Watching: {0} of 8', on.length)), on.map(([id, p]) => h('div', { class: 'row' }, h('span', { class: 'grow' }, p.name, ' ', h('span', { class: 'dim sm' }, SHST[p.state] || tr('connecting…'))), h('button', { onclick: () => shKick(id) }, tr('Remove')))), h('button', { class: 'shstop', onclick: () => shStop(HO) }, tr('Stop sharing'))));
 }
-const shSide = p => p?.chat && h('div', { class: 'shside' }, p.who && shRoom(p.who), shChat(VI));
-const shWatching = () => { shBar(); return VI.live ? h('div', { class: 'shlive' }, h('div', { class: 'shbox shwatch' }, shPlay, h('div', { class: 'row' }, h('button', { onclick: () => shStop(VI) }, tr('Leave')))), shSide([...VI.peers.values()][0])) : h('div', null, h('p', null, VI.peers.size ? tr('Connecting to the other computer…') : VI.busy ? tr('Waiting for the person sharing to accept you…') : ''), h('button', { onclick: () => shStop(VI) }, tr('Cancel'))); };
+const shSide = (x, p) => p?.chat && h('div', { class: 'shside' }, p.who && shRoom(p.who), shChat(x));
+const shAway = x => h('div', { class: 'shaway' }, h('p', null, tr('This screen is open in a separate window.')), h('div', { class: 'row' }, h('button', { onclick: () => x.win?.focus() }, tr('Show the window')), h('button', { onclick: () => shBack(x) }, tr('Bring back to the app'))));
+function shWatching(x) {
+  const out = l => h('div', { class: 'row' }, h('button', { onclick: () => shStop(x) }, l)); x.bar();
+  return x.live ? h('div', { class: 'shlive' }, h('div', { class: 'shbox shwatch' }, x.win ? shAway(x) : x.play, out(tr('Leave'))), shSide(x, [...x.peers.values()][0])) : h('div', null, h('p', null, x.peers.size ? tr('Connecting to the other computer…') : tr('Waiting for the person sharing to accept you…')), out(tr('Cancel')));
+}
 const shPick = () => h('div', null, h('p', { class: 'dim' }, tr('Choose what to share. The game’s window is safer: a whole screen also shows notifications and other windows.')), h('div', { class: 'shopts' }, shQSel(), h('div', null, shSound(), h('div', { class: 'dim sm' }, tr('Only the sound of the window you share, without Discord or other programs. With a whole screen, only the game’s sound.')), shAutoBox(), h('div', { class: 'dim sm' }, tr('Anyone with the code and the group password joins without asking.')))), h('div', { class: 'shsrc' }, SH.src.map(s => h('button', { disabled: SH.busy, onclick: () => shHost(s) }, h('img', { src: s.img, alt: '' }), h('span', { class: 'cut' }, s.screen ? tr('Whole screen: {0}', s.name) : s.name)))), h('div', { class: 'row' }, h('button', { onclick: shSources }, tr('Refresh')), h('button', { onclick: () => { SH.src = null; shDraw(); } }, tr('Cancel'))));
 const shCardHost = () => h('section', null, h('h3', null, tr('Share your screen')), h('p', { class: 'dim' }, tr('Choose your code. It stays the same, so up to 8 people can use it to join whenever you are sharing.')), h('form', { class: 'row wrap', onsubmit: shStart }, h('input', { id: 'shcode', placeholder: tr('Your code'), maxlength: 16, value: SH.code ?? SH.v.code, 'aria-label': tr('Your code'), oninput: e => { SH.code = e.target.value; } }), h('button', { class: 'pri', type: 'submit', disabled: SH.busy }, tr('Choose what to share'))));
 const shCardView = () => h('section', null, h('h3', null, tr('Watch someone')), h('p', { class: 'dim' }, tr('Type the person’s code. They approve you.')), h('form', { class: 'row wrap', onsubmit: e => { e.preventDefault(); shJoin(); } }, h('input', { id: 'shin', placeholder: tr('Code'), maxlength: 20, value: SH.in, 'aria-label': tr('Code'), oninput: e => { SH.in = e.target.value.toUpperCase(); } }), h('input', { id: 'shname', placeholder: tr('Your name (optional)'), maxlength: 24, value: SH.v.name, 'aria-label': tr('Your name (optional)') }), h('button', { class: 'pri', type: 'submit' }, tr('Watch'))));
-const shHome = () => h('div', { class: 'shtwo' }, shCardHost(), shCardView(), h('p', { class: 'dim sm shnote' }, h('button', { class: 'txt sm', onclick: () => { SH.setup = true; SH.err = ''; shDraw(); } }, tr('Change the group password'))));
-/** Com uma das sessões aberta, cada uma tem a sua parte na aba, e dá para começar a outra sem parar esta. */
+const shHome = () => h('div', { class: 'shtwo' }, shCardHost(), shCardView());
+/** Com alguma sessão aberta, cada uma tem a sua parte na aba, e dá para começar outra sem parar as demais. */
 function shBody() {
-  const start = f => (!SH.v.hasPass || SH.setup ? shSetup() : f()); if (!HO.on && !VI.on) return start(SH.src ? shPick : shHome);
+  const start = f => (!SH.v.hasPass || SH.setup ? shSetup() : f()), one = c => () => h('div', { class: 'shtwo' }, c()); if (!HO.on && !VS.length) return start(SH.src ? shPick : shHome);
+  const x = VS.find(v => v.id === SH.tab); if (!x && SH.tab !== 'host') SH.tab = 'view';
   const tab = (k, l, n) => h('button', { class: SH.tab === k ? 'on' : '', 'aria-pressed': String(SH.tab === k), onclick: () => { SH.tab = k; SH.err = ''; shDraw(); } }, l, n > 0 && h('b', { class: 'shnum' }, n));
-  return [h('div', { class: 'tabs shtabs' }, tab('host', HO.on ? tr('Your screen') : tr('Share your screen'), SH.tab === 'host' ? 0 : HO.asks.length), tab('view', VI.on ? tr('Watching') : tr('Watch someone'))),
-    SH.tab === 'host' ? (HO.on ? shHosting() : start(SH.src ? shPick : () => h('div', { class: 'shtwo' }, shCardHost()))) : VI.on ? shWatching() : start(() => h('div', { class: 'shtwo' }, shCardView()))];
+  return [h('div', { class: 'tabs shtabs' }, tab('host', HO.on ? tr('Your screen') : tr('Share your screen'), SH.tab === 'host' ? 0 : HO.asks.length), VS.map(v => tab(v.id, tr('Watching: {0}', v.code))), VS.length < SHMAX && tab('view', VS.length ? tr('Watch one more') : tr('Watch someone'))),
+    x ? shWatching(x) : SH.tab === 'host' ? (HO.on ? shHosting() : start(SH.src ? shPick : one(shCardHost))) : start(one(shCardView))];
 }
 function drawShare() {
   if (!SH.v) return page('tela', tr('Share screen'), null, h('p', { class: 'bad' }, SH.err));
-  if (shInFull() && VI.on) return; // redesenhar tiraria da tela cheia; a aba se atualiza na saída
-  const typing = [HO, VI].find(x => document.activeElement === x.msg), top = [HO, VI].map(x => x.log.scrollTop), was = [HO, VI].map(x => x.log.isConnected);
+  if (VS.some(x => !x.win && x.inFull())) return; // redesenhar tiraria da tela cheia; a aba se atualiza na saída
+  const all = [HO, ...VS], typing = all.find(x => document.activeElement === x.msg), top = all.map(x => x.log.isConnected && x.log.scrollTop);
   page('tela', tr('Share screen'), null, SH.err && h('p', { class: 'bad', role: 'alert' }, SH.err), shBody());
-  for (const [v, on] of [[shPrev, true], [shVideo, !VI.hold]]) if (on && v.isConnected && v.srcObject && v.paused) v.play().catch(() => {});
-  [HO, VI].forEach((x, i) => { if (x.log.isConnected) x.log.scrollTop = was[i] ? top[i] : x.log.scrollHeight; }); if (typing?.msg.isConnected) typing.msg.focus(); // redesenhar não atrapalha quem está escrevendo
+  if (shPrev.isConnected && shPrev.srcObject && shPrev.paused) shPrev.play().catch(() => {}); for (const x of VS) shResume(x);
+  all.forEach((x, i) => { if (x.log.isConnected) x.log.scrollTop = top[i] === false ? x.log.scrollHeight : top[i]; }); if (typing?.msg.isConnected) typing.msg.focus(); // redesenhar não atrapalha quem está escrevendo
 }

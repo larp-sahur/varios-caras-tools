@@ -2012,7 +2012,6 @@
  "The server has no group password set yet.": "O servidor ainda não tem uma senha do grupo.",
  "Group password": "Senha do grupo",
  "Type it once to share or watch. No account needed. It stays encrypted on this computer.": "Digite uma vez para compartilhar ou assistir. Não precisa de conta. Ela fica criptografada neste computador.",
- "Change the group password": "Mudar a senha do grupo",
  "{0}p at {1} FPS (up to {2} Mbps per person)": "{0}p a {1} FPS (até {2} Mbps por pessoa)",
  "Share the sound": "Compartilhar o som",
  "No sound: the shared program couldn’t be captured. With a whole screen, the game must be open.": "Sem som: não foi possível captar o programa compartilhado. Com a tela inteira, o jogo precisa estar aberto.",
@@ -2040,9 +2039,7 @@
  "This is your own code. Type the code of the person you want to watch.": "Este é o seu próprio código. Digite o código de quem você quer assistir.",
  "You are sharing your screen. Watching: {0}": "Você está compartilhando sua tela. Assistindo: {0}",
  "Waiting for you to accept: {0}": "Esperando você aceitar: {0}",
- "You are watching a screen": "Você está assistindo a uma tela",
  "Your screen": "Sua tela",
- "Watching": "Assistindo",
  "Nobody is sharing with this code right now. Check the code, or try again when the person starts.": "Ninguém está compartilhando com este código agora. Confira o código ou tente de novo quando a pessoa começar.",
  "Someone else is already sharing with this code. Choose another one.": "Outra pessoa já está compartilhando com este código. Escolha outro.",
  "Choose a code with 4 to 16 letters or numbers.": "Escolha um código de 4 a 16 letras ou números.",
@@ -2050,5 +2047,13 @@
  "Your code": "Seu código",
  "Always the same. It works while you are sharing.": "Sempre o mesmo. Funciona enquanto você compartilha.",
  "Type the person’s code. They approve you.": "Digite o código da pessoa. Ela aprova você.",
- "Code": "Código"
+ "Code": "Código",
+ "Bring back to the app": "Trazer de volta para o app",
+ "Open in a separate window": "Abrir em janela separada",
+ "You are watching: {0}": "Você está assistindo: {0}",
+ "You can watch up to {0} people at the same time.": "Você pode assistir a até {0} pessoas ao mesmo tempo.",
+ "This screen is open in a separate window.": "Esta tela está aberta em uma janela separada.",
+ "Show the window": "Mostrar a janela",
+ "Watching: {0}": "Assistindo: {0}",
+ "Watch one more": "Assistir a mais alguém"
 }
