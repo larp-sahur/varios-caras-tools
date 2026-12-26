@@ -4,6 +4,7 @@ name = "varios-caras-tela"
 main = "src/index.mjs"
 compatibility_date = "2026-10-01"
 workers_dev = true
+keep_vars = true # não apaga o que foi acrescentado no painel
 
 [vars]
 MAX_VIEWERS = "4"     # quem assiste, sem contar quem transmite

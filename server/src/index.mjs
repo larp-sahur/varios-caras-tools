@@ -3,7 +3,7 @@
 //   app -> servidor: hello {role, pass, name} | accept {id} | drop {id} | sig {to, data}
 //   servidor -> app: ready | wait | ask {id, name} | start {id, ice} | sig {from, data} | left {id} | end {why} | error {code}
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
-const HELLO_MS = 15e3, TRIES = 10, BLOCK_MS = 10 * 60e3, MAX_MSG = 64 * 1024, MAX_SIGS = 400, MAX_WAITING = 6;
+const HELLO_MS = 15e3, TRIES = 10, BLOCK_MS = 10 * 60e3, ROOMS = 20, ROOMS_MS = 3600e3, MAX_MSG = 64 * 1024, MAX_SIGS = 400, MAX_WAITING = 6;
 const GB_HOUR = 4; // pior caso por espectador: 8 Mbps o tempo todo pelo TURN, com folga
 const month = () => new Date().toISOString().slice(0, 7);
 
@@ -63,7 +63,7 @@ export class Room {
     if (m.t === 'drop') { this.shut(v.ws, { t: 'end', why: v.on ? 'removed' : 'refused' }); await this.count(v); }
     if (m.t === 'accept' && !v.on) {
       if (this.all().filter(x => x.on).length >= +this.env.MAX_VIEWERS) return this.send(ws, { t: 'error', code: 'full' });
-      this.set(v.ws, { on: Date.now() }); const ice = await this.ice(); this.send(v.ws, { t: 'start', id: v.id, ice }); this.send(ws, { t: 'start', id: v.id, ice });
+      this.set(v.ws, { on: Date.now() }); const ice = await this.ice(v.id); this.send(v.ws, { t: 'start', id: v.id, ice }); this.send(ws, { t: 'start', id: v.id, ice });
     }
   }
   async hello(ws, me, m) {
@@ -71,23 +71,23 @@ export class Room {
     if (!this.env.GROUP_PASSWORD) return no('setup');
     if ((await this.ask('blocked', { ip: me.ip })).blocked) return no('blocked');
     if (!(await same(m.pass, this.env.GROUP_PASSWORD))) { await this.ask('fail', { ip: me.ip }); return no('pass'); }
-    const name = String(m.name || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 24) || '?', host = this.host();
-    if (m.role === 'host') { if (host) return no('taken'); this.set(ws, { role: 'host', name }); this.send(ws, { t: 'ready' }); return this.arm(); }
+    const name = String(m.name || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 24), host = this.host();
+    if (m.role === 'host') { if (host) return no('taken'); if ((await this.ask('open', { ip: me.ip })).blocked) return no('many'); this.set(ws, { role: 'host', name }); this.send(ws, { t: 'ready' }); return this.arm(); }
     if (!host) { await this.ask('fail', { ip: me.ip }); return no('gone'); }
     if (this.all().filter(x => x.role === 'view' && !x.on).length >= MAX_WAITING) return no('full');
     this.set(ws, { role: 'view', name }); this.send(ws, { t: 'wait' }); this.send(host.ws, { t: 'ask', id: me.id, name }); return this.arm();
   }
   /** Endereços para a conexão. O TURN só entra se estiver configurado e abaixo do limite do mês. */
-  async ice() {
+  async ice(viewer) {
     const stun = [{ urls: ['stun:stun.cloudflare.com:3478'] }], { TURN_KEY_ID: id, TURN_KEY_API_TOKEN: key } = this.env; if (!id || !key) return stun;
     try {
-      const live = this.all().filter(x => x.on).length * this.env.MAX_HOURS * GB_HOUR; if ((await this.ask('use', { gb: 0 })).gb + live > +this.env.TURN_LIMIT_GB) return stun;
+      if (!(await this.ask('take', { id: viewer, max: this.env.MAX_HOURS * GB_HOUR, limit: +this.env.TURN_LIMIT_GB })).ok) return stun;
       const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: Math.round(this.env.MAX_HOURS * 3600) }), signal: AbortSignal.timeout(5000) });
       const l = r.ok ? (await r.json()).iceServers : null; return Array.isArray(l) && l.length ? l : stun;
     } catch { return stun; }
   }
-  /** Soma ao mês o tempo de quem assistiu, como se todo o vídeo tivesse passado pelo TURN. */
-  async count(v) { if (v.on) await this.ask('use', { gb: (Date.now() - v.on) / 3600e3 * GB_HOUR }); }
+  /** Troca a reserva de quem saiu pelo tempo que assistiu, como se todo o vídeo tivesse passado pelo TURN. */
+  async count(v) { if (v.on) await this.ask('give', { id: v.id, gb: Math.min(this.env.MAX_HOURS, (Date.now() - v.on) / 3600e3) * GB_HOUR }); }
   async close(why) { const l = this.all(); for (const x of l) this.shut(x.ws, { t: 'end', why }); for (const x of l) await this.count(x); }
   async webSocketClose(ws) {
     const me = ws.deserializeAttachment(); if (!me || me.bye) return; this.set(ws, { bye: true }); try { ws.close(1000); } catch { /* já fechou */ }
@@ -99,12 +99,20 @@ export class Room {
 
 /** Único para todas as salas: tentativas erradas por endereço e o uso estimado do TURN no mês. */
 export class Guard {
-  constructor(ctx) { this.ctx = ctx; this.bad = new Map(); }
+  constructor(ctx) { this.ctx = ctx; this.bad = new Map(); this.opened = new Map(); }
+  /** Quantas vezes este endereço fez isto na janela de tempo. */
+  hits(map, ip, ms, add) { const now = Date.now(), l = (map.get(ip) || []).filter(t => now - t < ms); if (add) { l.push(now); map.set(ip, l); if (map.size > 5000) map.delete(map.keys().next().value); } return l.length; }
   async fetch(req) {
-    const op = new URL(req.url).pathname.slice(1), b = await req.json(), now = Date.now();
-    if (op === 'use') { const k = 'gb-' + month(), gb = ((await this.ctx.storage.get(k)) || 0) + Math.max(0, +b.gb || 0); if (b.gb > 0) await this.ctx.storage.put(k, gb); return Response.json({ gb }); }
-    const l = (this.bad.get(b.ip) || []).filter(t => now - t < BLOCK_MS);
-    if (op === 'fail') { l.push(now); this.bad.set(b.ip, l); if (this.bad.size > 5000) this.bad.delete(this.bad.keys().next().value); }
-    return Response.json({ blocked: l.length >= TRIES });
+    const op = new URL(req.url).pathname.slice(1), b = await req.json(), st = this.ctx.storage;
+    if (op === 'fail') this.hits(this.bad, b.ip, BLOCK_MS, true);
+    if (op === 'fail' || op === 'blocked') return Response.json({ blocked: this.hits(this.bad, b.ip, BLOCK_MS) >= TRIES });
+    if (op === 'open') return Response.json({ blocked: this.hits(this.opened, b.ip, ROOMS_MS, true) > ROOMS });
+    // TURN: cada pessoa reserva o máximo que pode gastar; ao sair, a reserva vira o tempo que assistiu. Assim a soma do mês não passa do limite nem com muitas salas ao mesmo tempo.
+    const k = 'gb-' + month(), live = (await st.get('live')) || {}; let gb = (await st.get(k)) || 0;
+    for (const [id, r] of Object.entries(live)) if (Date.now() > r.end) { gb += r.gb; delete live[id]; }
+    let ok = true;
+    if (op === 'take') { ok = gb + Object.values(live).reduce((a, r) => a + r.gb, 0) + b.max <= b.limit; if (ok) live[b.id] = { gb: b.max, end: Date.now() + 24 * 3600e3 }; }
+    if (op === 'give' && live[b.id]) { gb += Math.max(0, +b.gb || 0); delete live[b.id]; }
+    await st.put({ live, [k]: gb }); return Response.json({ ok, gb });
   }
 }
