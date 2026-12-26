@@ -85,9 +85,14 @@ function sdSection() {
 }
 
 // ---- gemas
+/** Linha acima de uma habilidade: rótulo, de onde ela vem e se está desligada. O item que a concede aparece com nome e abre o cartão ao passar o mouse. */
+function chFrom(d, s, label) {
+  const it = s.from === 'item' && d.items[s.item], c = it?.card, t = [label, s.from && !it && (s.from === 'tree' ? tr('from the skill tree') : tr('from an item')), !s.on && tr('off')].filter(Boolean).join(', '); if (!it) return t ? h('div', { class: 'faint sm' }, t) : null;
+  return h('div', { class: 'row faint sm', style: 'gap:6px;padding-bottom:4px' }, itemImg({ icon: c.icon, n: it.base, c: it.cls, card: c }, 24), h('span', { style: 'min-width:0' }, tr('from '), h('span', { class: 'r-' + c.rarity }, c.name || c.type), t && ', ' + t));
+}
 function chSkills(pick) {
   const g = sdMatch(CH.d.skills[CH.set.skills]?.groups || []); const gem = x => h('div', { class: 'row', style: 'gap:8px;padding:4px 0' + (x.on ? '' : ';opacity:.5') }, itemImg({ icon: x.icon, n: x.n, c: x.c }, x.sup ? 26 : 38), h('span', { class: 'grow ' + (x.sup ? '' : 'r-gem') }, x.n, x.cor && h('span', { class: 'bad sm' }, ' ', tr('corrupted'))), h('span', { class: 'dim sm num' }, x.sup ? '' : tr('level {0}', x.lvl), x.q ? `, ${x.q}%` : ''), x.dps && h('b', { class: 'num', style: 'min-width:62px;text-align:right', title: tr('DPS of this skill') }, sdNum(x.dps.v), sdBar(x.dps)));
-  return h('div', null, pick('skills', tr('Skill set')), g.length ? h('div', { class: 'gemg' }, g.map(s => h('section', { class: 'cfi', style: 'padding:10px 12px' + (s.on ? '' : ';opacity:.6') }, (s.label || s.from || !s.on) && h('div', { class: 'faint sm' }, [s.label, s.from && (s.from === 'tree' ? tr('from the skill tree') : tr('from an item')), !s.on && tr('off')].filter(Boolean).join(', ')), [...s.gems].sort((a, b) => a.sup - b.sup).map(gem)))) : h('p', { class: 'msg' }, tr('This build has no gems.')));
+  return h('div', null, pick('skills', tr('Skill set')), g.length ? h('div', { class: 'gemg' }, g.map(s => h('section', { class: 'cfi', style: 'padding:10px 12px' + (s.on ? '' : ';opacity:.6') }, chFrom(CH.d, s, s.label), [...s.gems].sort((a, b) => a.sup - b.sup).map(gem)))) : h('p', { class: 'msg' }, tr('This build has no gems.')));
 }
 
 // ---- árvore

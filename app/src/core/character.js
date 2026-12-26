@@ -47,7 +47,7 @@ const sets = (xml, re, act) => { const l = [...xml.matchAll(re)].map((m, i) => (
 /** Gema ou, para habilidades de itens e da ascendência, o ícone da habilidade. */
 const gemIcon = n => G.iconUrl(G.find(n, 'G')) || G.skillIcon(n);
 function gems(body) {
-  return [...body.matchAll(/<Skill\b([^>]*)>([\s\S]*?)<\/Skill>/g)].filter(m => attr(m[1], 'removed') !== 'true').map(m => ({ label: attr(m[1], 'label'), slot: attr(m[1], 'slot'), from: (attr(m[1], 'source').match(/^(Tree|Item):/) || [attr(m[1], 'source')])[1]?.toLowerCase() || (attr(m[1], 'source') ? 1 : 0), on: attr(m[1], 'enabled') !== 'false', gems: [...m[2].matchAll(/<Gem\b([^>]*)>/g)].map(g => { const n = attr(g[1], 'nameSpec'), i = G.find(n, 'G'); return { n: n || attr(g[1], 'skillId'), lvl: +attr(g[1], 'level') || 0, q: +attr(g[1], 'quality') || 0, on: attr(g[1], 'enabled') !== 'false', sup: i ? /Support/.test(i.c) : /Support/.test(attr(g[1], 'gemId') + attr(g[1], 'skillId')), icon: gemIcon(n), c: i?.c || 'Active Skill Gem', cor: attr(g[1], 'corrupted') === 'true' }; }).filter(g => g.n) })).filter(s => s.gems.length);
+  return [...body.matchAll(/<Skill\b([^>]*)>([\s\S]*?)<\/Skill>/g)].filter(m => attr(m[1], 'removed') !== 'true').map(m => ({ label: attr(m[1], 'label'), slot: attr(m[1], 'slot'), from: (attr(m[1], 'source').match(/^(Tree|Item):/) || [attr(m[1], 'source')])[1]?.toLowerCase() || (attr(m[1], 'source') ? 1 : 0), src: (attr(m[1], 'source').match(/^Item:(\d+)/) || [])[1] || '', on: attr(m[1], 'enabled') !== 'false', gems: [...m[2].matchAll(/<Gem\b([^>]*)>/g)].map(g => { const n = attr(g[1], 'nameSpec'), i = G.find(n, 'G'); return { n: n || attr(g[1], 'skillId'), lvl: +attr(g[1], 'level') || 0, q: +attr(g[1], 'quality') || 0, on: attr(g[1], 'enabled') !== 'false', sup: i ? /Support/.test(i.c) : /Support/.test(attr(g[1], 'gemId') + attr(g[1], 'skillId')), icon: gemIcon(n), c: i?.c || 'Active Skill Gem', cor: attr(g[1], 'corrupted') === 'true' }; }).filter(g => g.n) })).filter(s => s.gems.length);
 }
 function spec(m) {
   const o = tag(m.body, /<AttributeOverride\b[^>]*>/), at = {}; for (const [k, a] of [['strNodes', 'Strength'], ['dexNodes', 'Dexterity'], ['intNodes', 'Intelligence']]) for (const i of ids(attr(o, k))) at[i] = a;
@@ -71,15 +71,21 @@ function similar(it) {
   return { name: null, baseRef: '', title: it.card.name || it.card.type, cat: CATEGORY[it.cls] || null, stats };
 }
 /** De onde vem uma habilidade que não é gema: 'tree' se um ponto da build a concede, 'item' se está escrita em um item, '' se não dá para saber. */
+/** O item que concede a habilidade: o indicado pelo Path of Building, o que a tem escrita (equipado primeiro) ou o que está no espaço dela. */
+function giver(c, g, n) {
+  if (g.src && c.items[g.src]) return g.src; const re = new RegExp(`^(?:Grants Skill:|Triggers?\\b).*?(?<![\\w'])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w'])`, 'i'), worn = c.slots.map(s => s.slots), at = g.slot && worn[0]?.[g.slot];
+  const l = Object.keys(c.items).filter(i => c.items[i].card.mods.some(m => m.text.split('\n').some(t => re.test(t)))), on = w => l.find(i => Object.values(w).includes(i));
+  return (at && l.includes(at) ? at : worn.map(on).find(Boolean)) || l[0] || (g.from === 'item' && at) || '';
+}
 let GR = null; const grants = () => { if (!GR) { GR = new Map(); const t = require('../data/tree/tree.json'); for (const i in t.nodes) if (t.nodes[i].k) GR.set(t.nodes[i].k, [...(GR.get(t.nodes[i].k) || []), i]); } return GR; };
 function origin(c, g) {
   if (!g.from || g.from === 'tree') return g.from || ''; const n = g.gems.find(x => !x.sup)?.n; if (!n) return ''; const ids = grants().get(n) || []; if (ids.length && c.specs.some(s => ids.some(i => s.nodes.includes(i)))) return 'tree';
-  return g.from === 'item' || Object.values(c.items).some(it => it.card.mods.some(m => m.text.includes(n))) ? 'item' : '';
+  return g.from === 'item' || giver(c, g, n) || Object.values(c.items).some(it => it.card.mods.some(m => m.text.includes(n))) ? 'item' : '';
 }
 /** Ícones atuais: um personagem importado antes de a imagem existir também passa a mostrá-la. */
 function fresh(c) {
   const item = it => { const u = it.uniq && (G.byName.en.get(it.uniq) || []).find(i => i.s === 'U'); return { ...it, card: { ...it.card, icon: G.iconUrl(u || G.find(it.base, 'I')) || it.card.icon, socketed: it.card.socketed.map(s => ({ ...s, icon: G.iconUrl(G.find(s.n, 'I')) || s.icon })) } }; };
-  return { ...c, icon: gemIcon(c.skill), items: Object.fromEntries(Object.entries(c.items).map(([k, v]) => [k, item(v)])), skills: c.skills.map(s => ({ ...s, groups: s.groups.map(g => ({ ...g, from: origin(c, g), gems: g.gems.map(x => ({ ...x, icon: gemIcon(x.n) || x.icon })) })) })) };
+  return { ...c, icon: gemIcon(c.skill), items: Object.fromEntries(Object.entries(c.items).map(([k, v]) => [k, item(v)])), skills: c.skills.map(s => ({ ...s, groups: s.groups.map(g => { const from = origin(c, g), n = g.gems.find(x => !x.sup)?.n; return { ...g, from, item: from === 'item' && n ? giver(c, g, n) : '', gems: g.gems.map(x => ({ ...x, icon: gemIcon(x.n) || x.icon })) }; }) })) };
 }
 /** Mesma build: usado para não repetir quem foi importado antes com o id antigo. */
 const sig = c => JSON.stringify([c.cls, c.asc, c.level, c.specs?.map(s => s.nodes), Object.values(c.items || {}).map(i => i.card.name + i.card.mods.map(m => m.text)), c.skills?.map(s => s.groups.map(g => g.gems.map(x => [x.n, x.lvl, x.q])))]);
