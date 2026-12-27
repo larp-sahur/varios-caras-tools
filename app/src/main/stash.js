@@ -59,6 +59,8 @@ class Stash {
     const icons = Scan.allIcons(); let id = 0;
     this.rows = r.found.map(f => { const o = this.#options(f, icons); const it = o.list[0]; return { id: ++id, box: { x: f.x / W, y: f.y / H, w: f.px * f.w / W, h: f.px * f.h / H }, options: o.list.map(i => G.items.indexOf(i)), key: G.items.indexOf(it), sure: f.sure && !o.shared, shared: o.shared, score: f.s, qty: 1, qtySure: true, on: true, f }; });
     this.note = null; await this.#counts(p, this.rows.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows.forEach(x => delete x.f); this.unknown = r.unknown;
+    // palpite incerto e caro não entra no total sem o usuário confirmar
+    const div = this.exchange.rates()?.divine; let held = 0; if (div) for (const x of this.rows) if (!x.sure && (this.#price(x).unit ?? 0) >= div) { x.on = false; held++; } if (held) this.note = [this.note, tr('Uncertain items worth 1 Divine or more start unticked. Tick them if they are right.')].filter(Boolean).join(' ');
     const s = this.settings().stash; this.save({ type, cols, rows, rects: !lk && !fix && (moved || r.found.length > 2) ? { ...s.rects, [`${type}:${cols}x${rows}:${W}x${H}`]: rect } : s.rects }); this.diag('stash', type, this.rows.length, 'itens', this.unknown.length, 'desconhecidos');
     return { ...this.view(), rect, locked: !!lk, fixed: fix };
   }
@@ -116,7 +118,7 @@ class Stash {
       if (id === this.run) { this.running = false; this.want.clear(); this.wait = 0; this.update({ ...this.view(), error: bad >= 3 ? this.error : null }); }
     })().catch(e => this.diag('stash', e.stack)); return this.view();
   }
-  set(id, p) { const r = this.rows.find(x => x.id === id); if (r) { if (p.remove) this.rows.splice(this.rows.indexOf(r), 1); if (p.key !== undefined && G.items[p.key]) { r.key = p.key; if (!r.options.includes(p.key)) r.options.unshift(p.key); r.sure = true; r.shared = false; } if (p.qty !== undefined) { r.qty = Math.max(0, Math.min(1e6, Math.floor(+p.qty) || 0)); r.qtySure = true; } if (p.on !== undefined) r.on = !!p.on; } return this.view(); }
+  set(id, p) { const r = this.rows.find(x => x.id === id); if (r) { if (p.remove) this.rows.splice(this.rows.indexOf(r), 1); if (p.key !== undefined && G.items[p.key]) { r.key = p.key; if (!r.options.includes(p.key)) r.options.unshift(p.key); if (!r.sure) r.on = true; r.sure = true; r.shared = false; } if (p.qty !== undefined) { r.qty = Math.max(0, Math.min(1e6, Math.floor(+p.qty) || 0)); r.qtySure = true; } if (p.on !== undefined) r.on = !!p.on; } return this.view(); }
   #id(it) { return this.settings().league + '|' + it.n + '|' + (it.b || ''); }
   /** Preço de mercado já consultado há menos de 30 min; não faz busca. */
   known(it) { const m = this.prices.get(this.#id(it)); return m && Date.now() - m.at < 30 * 60e3 ? m : null; }

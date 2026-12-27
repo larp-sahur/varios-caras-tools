@@ -255,6 +255,19 @@ function align(pic, g) {
   let best = [], top = -1e9; for (const z of [0, -0.004, 0.004]) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const q = { ...g, x: g.x + i * st - g.w * z / 2, y: g.y + j * st - g.h * z / 2, w: g.w * (1 + z), h: g.h * (1 + z) }, v = val(q); if (v > top + 0.01) { top = v; best = [q]; } else if (v > top - 0.01) best.push(q); }
   const m = k => best.reduce((a, q) => a + q[k], 0) / best.length, c = { ...g, x: m('x'), y: m('y'), w: m('w'), h: m('h') }; if (val(c) >= top - 0.01) return c; const d = q => Math.hypot(q.x - c.x, q.y - c.y, q.w - c.w); return best.sort((a, b) => d(a) - d(b))[0];
 }
+/**
+ * Conferência final das casas de 1×1: compara só as partes à vista, sem o número da pilha, do nível ou de usos. Medido numa aba real: item certo dá 0,88 ou mais; ícone que o app não conhece, até 0,79.
+ * Palpite reprovado vira desconhecido, em vez de um item parecido; casa desconhecida que passa vira item (tabuletas, por exemplo).
+ */
+const STRICT = 0.86;
+function confirm(pic, g, r, templates) {
+  const list = templates.filter(t => t.w === 1 && t.h === 1), cells = occupied(pic, g), found = [], unknown = [], multi = new Set(); for (const f of r.found) if (f.w * f.h > 1) for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) multi.add((f.r + j) * g.cols + f.c + i);
+  const check = (c, y) => { const bg = cells[y * g.cols + c].bg; return { bg: bg === 'dark' ? 'blue' : bg, res: seen(pic, g, { c, r: y, w: 1, h: 1 }, list, bg === 'dark' ? 'blue' : bg) }; };
+  const item = (c, y, { bg, res }, sure) => ({ c, r: y, w: 1, h: 1, bg, s: res[0].s, id: res[0].id, alt: res.slice(0, 5), sure });
+  for (const f of r.found) { if (f.w * f.h > 1) { found.push(f); continue; } const q = check(f.c, f.r), [a, b] = q.res; if (!a || a.s < STRICT) { unknown.push({ c: f.c, r: f.r }); continue; } found.push(item(f.c, f.r, q, (f.sure && a.id === f.id) || (a.s > 0.9 && a.s - (b?.s ?? 0) > 0.04))); }
+  for (const u of r.unknown) { if ((u.w || 1) * (u.h || 1) > 1 || multi.has(u.r * g.cols + u.c)) { unknown.push(u); continue; } const q = check(u.c, u.r), [a, b] = q.res; if (a && a.s >= STRICT + 0.03) found.push(item(u.c, u.r, q, a.s > 0.9 && a.s - (b?.s ?? 0) > 0.04)); else unknown.push(u); }
+  found.sort((a, b) => a.r - b.r || a.c - b.c); return { ...r, found, unknown };
+}
 const near = (g, W, H) => g.x > -3 && g.y > -3 && g.x + g.w < W + 3 && g.y + g.h < H + 3;
 /**
  * Quase nenhum item reconhecido numa aba com itens: a grade pode ter encaixado no meio das casas, onde elas também parecem ocupadas.
@@ -269,7 +282,7 @@ function rescue(pic, W, H, g, r, templates, opt) {
 /** Lê uma grade em duas passadas: acha itens certos, alinha e lê de novo. */
 function read(data, W, H, g, templates, opt) { const pic = new Pic(data, W, H); if (opt?.ritual) g = align(pic, g); let r = scan(pic, W, H, g, templates, opt); let off = false; if (!opt?.ritual) { const q = rescue(pic, W, H, g, r, templates, opt || {}); off = q.g !== g; g = q.g; r = q.r; }
   const good = z => z.found.reduce((a, f) => a + (f.sure ? f.s * f.w * f.h : 0), 0) - z.unknown.length * 0.3 + (z.frames || 0) * 0.8;
-  if (opt?.auto || off) { const g0 = g; let top = good(r); for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) { const q = { ...g0, x: g0.x + i * g0.w / g0.cols, y: g0.y + j * g0.h / g0.rows }; if (q.x < -3 || q.y < -3 || q.x + q.w > W + 3 || q.y + q.h > H + 3) continue; const z = scan(pic, W, H, q, templates, opt), v = good(z); if (v > top + 0.5) { top = v; r = z; g = q; } } } const g2 = refine(pic, g, r.found, templates); if (g2 !== g) { const q = scan(pic, W, H, g2, templates, opt); const sum = z => z.found.reduce((a, f) => a + f.s, 0); if (sum(q) >= sum(r) - 0.3) { r = q; g = g2; } } return { ...r, grid: g }; }
+  if (opt?.auto || off) { const g0 = g; let top = good(r); for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) { const q = { ...g0, x: g0.x + i * g0.w / g0.cols, y: g0.y + j * g0.h / g0.rows }; if (q.x < -3 || q.y < -3 || q.x + q.w > W + 3 || q.y + q.h > H + 3) continue; const z = scan(pic, W, H, q, templates, opt), v = good(z); if (v > top + 0.5) { top = v; r = z; g = q; } } } const g2 = refine(pic, g, r.found, templates); if (g2 !== g) { const q = scan(pic, W, H, g2, templates, opt); const sum = z => z.found.reduce((a, f) => a + f.s, 0); if (sum(q) >= sum(r) - 0.3) { r = q; g = g2; } } return { ...(opt?.ritual ? r : confirm(pic, g, r, templates)), grid: g }; }
 
 /** Aba especial (moedas, essências...): procura ícones 1×1 em qualquer posição. `cell` em pixels. */
 function free(data, W, H, area, cell, templates, { min = 0.8 } = {}) {
