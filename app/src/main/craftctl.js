@@ -12,18 +12,18 @@ class Craft {
   init() { const d = this.#db(); return { bases: [...C.BASE.values()].map(b => [b.n, b.type, b.sub, b.req.level || 0]), inv: d.inv.map(x => ({ id: x.id, at: x.at, name: x.name, v: { ...C.view(x.item), icon: pic(x.item.base) } })) }; }
   /** Tudo que a tela precisa para o item atual. */
   state(it, omens = [], marks = []) {
-    this.#db(); const price = C.METHODS.filter(m => !m.kinds || m.kinds.includes(C.kindOf(C.BASE.get(it.base)))).map(m => ({ id: m.id, op: m.op, n: m.name, icon: pic(m.name), tab: m.tab, min: m.min, why: C.why(it, m, C.flags(m, omens), marks), ex: this.price(m.name), omens: C.omensFor(m) })); const useful = price.filter(m => m.op !== 'ess' || m.why !== tr('This essence does nothing on this item class.'));
-    return { item: it, v: { ...C.view(it), icon: pic(it.base) }, table: C.table(it), methods: useful, omens: C.OMENS.map(o => ({ n: o.n, icon: pic(o.n), ex: this.price(o.n) })), rates: this.exchange.rates() };
+    this.#db(); const price = C.METHODS.filter(m => C.fits(m, C.BASE.get(it.base))).map(m => ({ id: m.id, op: m.op, n: m.name, icon: pic(m.name), tab: m.tab, min: m.min, why: C.why(it, m, C.flags(m, omens), marks), ex: this.price(m.name), omens: C.omensFor(m) })); const useful = price.filter(m => m.op !== 'ess' || m.why !== tr('This essence does nothing on this item class.'));
+    return { item: it, v: { ...C.view(it), icon: pic(it.base) }, table: C.table(it), methods: useful, omens: C.OMENS.map(o => ({ n: o.n, grp: C.omenGroup(o), icon: pic(o.n), ex: this.price(o.n) })), rates: this.exchange.rates() };
   }
   make(b, l) { return C.make(b, l); }
   apply(it, id, o) { const r = C.apply(it, id, { ...o, hold: true }, Math.random, C.BY.get(id)?.op === 'bone' ? 'ask' : undefined); if (r?.ask) return { ask: r.ask.opts.map(m => ({ i: m.i, text: m.text, affix: m.affix, tags: m.tags })), item: r.item }; return { item: r }; }
   reveal(it, i) { const n = C.clone(it), m = C.M[i]; n.mods.push(C.roll(m, Math.random, { des: true })); return n; }
   bench(it) { const n = C.bench(it); if (!n) throw new Error(tr('Nothing to reveal.')); return n; }
   toggle(it, i) { const r = C.toggle(it, i); if (!r) throw new Error(tr('No room for another modifier.')); return r; }
-  edit(it, p) { const n = C.clone(it); if (p.frac !== undefined) n.mods[p.frac].fr = !n.mods[p.frac].fr; if (p.cut !== undefined) n.mods.splice(p.cut, 1); if (p.ilvl) n.ilvl = Math.max(1, Math.min(100, p.ilvl)); if (p.rarity) { n.rarity = p.rarity; const c = { normal: 0, magic: 1, rare: 3 }[p.rarity]; for (const s of ['P', 'S']) { let k = 0; n.mods = n.mods.filter(x => x.side !== s || ++k <= c); } } if (p.clean) { n.corrupted = false; n.ench = null; n.reforged = false; } return n; }
+  edit(it, p) { const n = C.clone(it); if (p.frac !== undefined) n.mods[p.frac].fr = !n.mods[p.frac].fr; if (p.cut !== undefined) n.mods.splice(p.cut, 1); if (p.ilvl) n.ilvl = Math.max(1, Math.min(100, p.ilvl)); if (p.rarity) { n.rarity = p.rarity; const c = { normal: 0, magic: 1, rare: 3 }[p.rarity]; for (const s of ['P', 'S']) { let k = 0; n.mods = n.mods.filter(x => x.side !== s || ++k <= c); } } if (p.clean) { n.corrupted = false; n.ench = null; n.sock = false; n.reforged = false; } return n; }
   weight(key, v) { const d = this.#db(); if (v === 1 || !(v >= 0)) delete d.weights[key]; else d.weights[key] = v; C.setWeights(d.weights); this.write(d); return true; }
   text(it) { return C.text(it); }
-  load(t) { const p = this.parse(t); if (!p) throw new Error(tr('This isn’t an item. Copy it in game with Ctrl+C.')); return C.fromParsed(p); }
+  load(t) { const p = this.parse(t); if (!p) throw new Error(tr('This isn’t an item. Copy it in game with Ctrl+C.')); return C.fromParsed(p, t); }
   save(name, item) { const d = this.#db(); d.inv.unshift({ id: Date.now() + '', at: Date.now(), name, item }); d.inv = d.inv.slice(0, 200); this.write(d); return this.init().inv; }
   open(id) { return this.#db().inv.find(x => x.id === id)?.item; }
   drop(id) { const d = this.#db(); d.inv = d.inv.filter(x => x.id !== id); this.write(d); return this.init().inv; }

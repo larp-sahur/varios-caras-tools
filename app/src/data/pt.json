@@ -854,7 +854,6 @@
  "Cancel": "Cancelar",
  "Minimum modifier level: {0}": "Nível mínimo do modificador: {0}",
  "{0} ex": "{0} ex",
- "Vaal odds aren’t public. Equal chances are assumed for no change, a corrupted implicit and replaced modifiers.": "As chances da Vaal não são públicas. São consideradas iguais as de nada mudar, de implícito corrompido e de modificadores trocados.",
  "Use {0}": "Usar {0}",
  "Open prefix": "Prefixo livre",
  "Open suffix": "Sufixo livre",
@@ -994,7 +993,6 @@
  "Rerolls the values of the modifiers within their tiers.": "Sorteia de novo os valores dos modificadores dentro dos tiers.",
  "Fractures one random modifier on a rare item with at least four, locking it.": "Fratura um modificador aleatório de um item raro com pelo menos quatro, travando-o.",
  "Corrupts the item with an unpredictable result. A corrupted item can’t be crafted further.": "Corrompe o item com resultado imprevisível. Item corrompido não aceita mais craft.",
- "Marks one modifier you choose on a rare item. The Reforging Bench turns the mark into a random fractured modifier.": "Marca um modificador escolhido num item raro. A Bancada de Reforja troca a marca por um modificador fraturado aleatório.",
  "Marks one suffix you choose. The Reforging Bench turns it into a fractured Bloodforged modifier.": "Marca um sufixo escolhido. A Bancada de Reforja o troca por um modificador forjado em sangue, fraturado.",
  "Adds a hidden desecrated modifier to a rare item. Reveal it at the Well of Souls and pick one of three.": "Adiciona um modificador profanado oculto a um item raro. Revele no Poço das Almas e escolha um de três.",
  "The next use adds only a prefix.": "O próximo uso adiciona só prefixo.",
@@ -2206,8 +2204,13 @@
  "Uncertain items worth 1 Divine or more start unticked. Tick them if they are right.": "Itens incertos que valem 1 Divine ou mais começam desmarcados. Marque se estiverem certos.",
  "Hide each card after": "Esconder cada cartão depois de",
  "Click modifiers on the item card and use the material to mark them. Then reveal: each mark becomes a fractured modifier, assumed to stay a prefix or suffix.": "Clique nos modificadores no cartão do item e use o material para marcá-los. Depois revele: cada marca vira um modificador fraturado, que o app supõe continuar prefixo ou sufixo.",
- "Reveal the marked modifiers first.": "Revele antes os modificadores marcados.",
  "Nothing to reveal.": "Nada para revelar.",
  "Reforging Bench": "Bancada de Reforja",
- "Reveal modifiers": "Revelar modificadores"
+ "Reveal modifiers": "Revelar modificadores",
+ "Vaal odds aren’t public. Equal chances are assumed for no change, one to three replaced modifiers, a corrupted implicit and an extra socket. Jewels reroll values instead, and flasks and charms are only corrupted.": "As chances do Vaal não são públicas. O app supõe chances iguais para nada mudar, de um a três modificadores trocados, um implícito corrompido e um encaixe extra. Joias sorteiam os valores de novo, e frascos e amuletos de cinto só são corrompidos.",
+ "It already has a Bloodmark.": "Já tem uma Bloodmark.",
+ "+1 socket": "+1 encaixe",
+ "Marks the required modifiers still below the tier.": "Marca os modificadores pedidos que ainda estão abaixo do tier.",
+ "The next Vaal Orb always changes the item.": "O próximo Vaal Orb sempre muda o item.",
+ "Marks one modifier you choose. The Reforging Bench turns the mark into a random fractured modifier.": "Marca um modificador à sua escolha. A Bancada de Reforja transforma a marca em um modificador fraturado aleatório."
 }
