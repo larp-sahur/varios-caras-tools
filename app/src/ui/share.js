@@ -126,10 +126,14 @@ function shTalk(x) { x.may = shRate(8); x.log = h('div', { class: 'shlog', role:
 /** No máximo tantas mensagens a cada 5 segundos. Quem escreve é segurado antes, com o texto no campo; quem compartilha confere com folga. */
 const shRate = max => { let n = 0, t0 = 0; return () => { const now = Date.now(); if (now - t0 > 5000) { t0 = now; n = 0; } return ++n <= max; }; }; shTalk(HO);
 const shOpen = x => [...x.peers.values()].filter(p => p.chat?.readyState === 'open');
-/** Som de mensagem nova. Se ainda está tocando, não recomeça nem se sobrepõe. */
-const shDing = new Audio('../data/chat.mp3'); shDing.volume = .5; const shRing = () => { if (SH.v?.ding !== false && shDing.paused) shDing.play().catch(() => {}); };
+let shAc = null, shLast = 0;
+/** Notas de sino feitas aqui mesmo: [frequência, início, duração, volume]. */
+function shBellNotes(ac, notes, at) { for (const [hz, w, len, vol] of notes) { const o = ac.createOscillator(), g = ac.createGain(), t = at + w; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len + .01); } }
+/** Mensagem nova: um sino curto de duas notas. Mensagens seguidas não se sobrepõem. */
+const SHMSG = [[1175, 0, .22, .13], [2350, 0, .09, .03], [1568, .085, .42, .13], [3136, .085, .14, .025]];
+function shRing() { const now = Date.now(); if (SH.v?.ding === false || now - shLast < 600) return; shLast = now; try { shAc ||= new AudioContext(); shAc.resume(); shBellNotes(shAc, SHMSG, shAc.currentTime + .01); } catch { /* sem saída de som */ } }
 const SHBELL = 'M8 2.2a3.6 3.6 0 0 1 3.600 3.600V9l1.400 2.300H3L4.400 9V5.800A3.600 3.600 0 0 1 8 2.200zM6.500 13.500h3';
-const shBell = () => { const off = SH.v?.ding === false, t = off ? tr('Turn on notification sounds') : tr('Mute notification sounds'); return h('button', { class: 'ibtn shbell', title: t, 'aria-label': t, onclick: async () => { if (!off) { shDing.pause(); shDing.currentTime = 0; } await shSave({ ding: off }); shDraw(); } }, icon(SHBELL + (off ? 'M2.500 2.500l11 11' : ''))); };
+const shBell = () => { const off = SH.v?.ding === false, t = off ? tr('Turn on notification sounds') : tr('Mute notification sounds'); return h('button', { class: 'ibtn shbell', title: t, 'aria-label': t, onclick: async () => { await shSave({ ding: off }); shDraw(); } }, icon(SHBELL + (off ? 'M2.500 2.500l11 11' : ''))); };
 function shSay({ log }, name, text, me) {
   if (!me) shRing();
   const end = log.scrollHeight - log.scrollTop - log.clientHeight < 40; log.append(h('div', null, h('b', me ? { class: 'me' } : null, name), ' ', text));
@@ -146,7 +150,7 @@ function shWho() {
 }
 const shName = (x, or) => (typeof x === 'string' && x.trim().slice(0, 24)) || or;
 /** Dois tons curtos, feitos aqui mesmo: subindo quando alguém entra, descendo quando sai. */
-let shAc = null; function shTone(up, wait = 0) {
+function shTone(up, wait = 0) {
   if (SH.v?.ding === false) return; try {
     shAc ||= new AudioContext(); shAc.resume(); const t0 = shAc.currentTime + wait; (up ? [523, 784] : [659, 440]).forEach((hz, i) => {
       const o = shAc.createOscillator(), g = shAc.createGain(), t = t0 + i * .11; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .015); g.gain.exponentialRampToValueAtTime(.001, t + .24); o.connect(g).connect(shAc.destination); o.start(t); o.stop(t + .25); });
