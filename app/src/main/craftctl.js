@@ -16,8 +16,9 @@ class Craft {
     return { item: it, v: { ...C.view(it), icon: pic(it.base) }, table: C.table(it), methods: useful, omens: C.OMENS.map(o => ({ n: o.n, icon: pic(o.n), ex: this.price(o.n) })), rates: this.exchange.rates() };
   }
   make(b, l) { return C.make(b, l); }
-  apply(it, id, o) { const r = C.apply(it, id, { ...o }, Math.random, C.BY.get(id)?.op === 'bone' ? 'ask' : undefined); if (r?.ask) return { ask: r.ask.opts.map(m => ({ i: m.i, text: m.text, affix: m.affix, tags: m.tags })), item: r.item }; return { item: r }; }
+  apply(it, id, o) { const r = C.apply(it, id, { ...o, hold: true }, Math.random, C.BY.get(id)?.op === 'bone' ? 'ask' : undefined); if (r?.ask) return { ask: r.ask.opts.map(m => ({ i: m.i, text: m.text, affix: m.affix, tags: m.tags })), item: r.item }; return { item: r }; }
   reveal(it, i) { const n = C.clone(it), m = C.M[i]; n.mods.push(C.roll(m, Math.random, { des: true })); return n; }
+  bench(it) { const n = C.bench(it); if (!n) throw new Error(tr('Nothing to reveal.')); return n; }
   toggle(it, i) { const r = C.toggle(it, i); if (!r) throw new Error(tr('No room for another modifier.')); return r; }
   edit(it, p) { const n = C.clone(it); if (p.frac !== undefined) n.mods[p.frac].fr = !n.mods[p.frac].fr; if (p.cut !== undefined) n.mods.splice(p.cut, 1); if (p.ilvl) n.ilvl = Math.max(1, Math.min(100, p.ilvl)); if (p.rarity) { n.rarity = p.rarity; const c = { normal: 0, magic: 1, rare: 3 }[p.rarity]; for (const s of ['P', 'S']) { let k = 0; n.mods = n.mods.filter(x => x.side !== s || ++k <= c); } } if (p.clean) { n.corrupted = false; n.ench = null; n.reforged = false; } return n; }
   weight(key, v) { const d = this.#db(); if (v === 1 || !(v >= 0)) delete d.weights[key]; else d.weights[key] = v; C.setWeights(d.weights); this.write(d); return true; }
@@ -39,5 +40,5 @@ class Craft {
     costs.sort((a, b) => a - b); const total = costs.reduce((a, c) => a + c, 0); return { n, ok, lost, p: ok / n, avg: total / n, per: ok ? total / ok : null, median: costs[Math.floor(n / 2)], p90: costs[Math.floor(n * 0.9)], used: Object.entries(used).map(([k, v]) => ({ n: k, icon: pic(k), each: v / n, ex: px[k] ?? 0 })).sort((a, b) => b.each * b.ex - a.each * a.ex || b.each - a.each), noPrice: no, sale: +o.sale || 0, rates: this.exchange.rates() };
   }
 }
-const FN = ['init', 'state', 'make', 'apply', 'reveal', 'toggle', 'edit', 'weight', 'text', 'load', 'save', 'open', 'drop', 'calc', 'stop', 'sim'];
+const FN = ['init', 'state', 'make', 'apply', 'reveal', 'bench', 'toggle', 'edit', 'weight', 'text', 'load', 'save', 'open', 'drop', 'calc', 'stop', 'sim'];
 module.exports = { Craft, dispatch: (c, f, ...a) => { if (!FN.includes(f)) throw new Error('craft'); return c[f](...a); } };

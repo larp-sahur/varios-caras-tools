@@ -854,7 +854,6 @@
  "Cancel": "Cancelar",
  "Minimum modifier level: {0}": "Nível mínimo do modificador: {0}",
  "{0} ex": "{0} ex",
- "Click modifiers on the item card to mark them. The bench turns each mark into a fractured modifier, assumed to stay a prefix or suffix.": "Clique nos modificadores do cartão do item para marcá-los. A bancada troca cada marca por um modificador fraturado, supondo que prefixo continua prefixo e sufixo continua sufixo.",
  "Vaal odds aren’t public. Equal chances are assumed for no change, a corrupted implicit and replaced modifiers.": "As chances da Vaal não são públicas. São consideradas iguais as de nada mudar, de implícito corrompido e de modificadores trocados.",
  "Use {0}": "Usar {0}",
  "Open prefix": "Prefixo livre",
@@ -2205,5 +2204,10 @@
  "Game resolution": "Resolução do jogo",
  "Your game’s resolution. Choose it before capturing if the lines don’t match the slots.": "A resolução do seu jogo. Escolha antes de capturar se as linhas não baterem com as casas.",
  "Uncertain items worth 1 Divine or more start unticked. Tick them if they are right.": "Itens incertos que valem 1 Divine ou mais começam desmarcados. Marque se estiverem certos.",
- "Hide each card after": "Esconder cada cartão depois de"
+ "Hide each card after": "Esconder cada cartão depois de",
+ "Click modifiers on the item card and use the material to mark them. Then reveal: each mark becomes a fractured modifier, assumed to stay a prefix or suffix.": "Clique nos modificadores no cartão do item e use o material para marcá-los. Depois revele: cada marca vira um modificador fraturado, que o app supõe continuar prefixo ou sufixo.",
+ "Reveal the marked modifiers first.": "Revele antes os modificadores marcados.",
+ "Nothing to reveal.": "Nada para revelar.",
+ "Reforging Bench": "Bancada de Reforja",
+ "Reveal modifiers": "Revelar modificadores"
 }
