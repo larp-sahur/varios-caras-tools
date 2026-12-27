@@ -38,7 +38,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 
 const DEFAULTS = {
   language: 'en', autoUpdate: true, online: true, shareLive: true, seenVersion: '', uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
-  league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, fullLimit: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualSpot: null, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
+  league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, fullLimit: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, tradeMins: 5, startup: false, historyDays: 7, ritualSpot: null, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
   keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', temple: 'Ctrl+Alt+T', regex: 'Ctrl+Alt+F', home: 'Shift+F1' },
 };
 const news = require('../core/changelog');
@@ -51,7 +51,8 @@ let httpFetch = (url, o = {}) => net.fetch(url, { ...o, credentials: 'include', 
 if (DEV && process.env.VC_MOCK) httpFetch = require(path.resolve(process.env.VC_MOCK)).fetch;
 
 const rateOf = tag => { const it = G.byTag.get(tag); return it?.x ? exchange.price(it.x)?.ex ?? null : null; };
-const send = (w, ch, d) => { if (w && !w.isDestroyed()) w.webContents.send(ch, d); };
+const OPENS = new Set(['item', 'empty', 'node', 'pinned', 'scan', 'cards']); // só isto abre uma janela que ainda não existe
+const send = (w, ch, d) => { if (!w) return; if (w.post) { if (w.made() || OPENS.has(ch)) w.post(ch, d); } else if (!w.isDestroyed()) w.webContents.send(ch, d); };
 const all = (ch, d) => [homeWin, popup, scanWin, tradeWin].forEach(w => send(w, ch, d));
 const itemView = it => it && ({ n: it.n, p: it.p, t: it.t, icon: G.iconUrl(it), c: it.c || (it.s === 'U' && G.find((it.b || '').replace(/^Rune(master|forg)ed /, ''), 'I')?.c) || undefined, x: !!it.x });
 const saveSettings = () => store.write('ajustes', S);
@@ -72,14 +73,21 @@ function makeWin(file, o = {}) {
   w.webContents.setWindowOpenHandler(({ url, frameName }) => { if (w === homeWin && url === 'about:blank' && frameName.startsWith('shpop')) return { action: 'allow', overrideBrowserWindowOptions: { frame: true, transparent: false, alwaysOnTop: false, skipTaskbar: false, resizable: true, minWidth: 320, minHeight: 200, autoHideMenuBar: true, backgroundColor: '#000000', icon: path.join(__dirname, '..', 'data', 'icon.png') } }; if (TEMPLE.includes(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; }); w.webContents.on('did-create-window', c => { c.removeMenu(); c.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); c.webContents.on('will-navigate', e => e.preventDefault()); }); w.webContents.on('will-navigate', e => e.preventDefault()); w.webContents.on('will-frame-navigate', e => { if (!e.isMainFrame && !e.url.startsWith(TEMPLE_URL)) e.preventDefault(); });
   return w;
 }
+/** Janela criada só no primeiro uso, para não gastar memória com o jogo aberto. O que chega antes de ela carregar espera na fila. */
+function lazyWin(file, o, init) {
+  let w = null, wait = null; const made = () => !!w && !w.isDestroyed();
+  const need = () => { if (made()) return w; w = makeWin(file, o); init?.(w); wait = [['settings', S]]; w.webContents.once('did-finish-load', () => { const l = wait; wait = null; for (const [ch, d] of l) send(w, ch, d); }); return w; };
+  const own = { made, post: (ch, d) => { need(); if (wait) wait.push([ch, d]); else w.webContents.send(ch, d); }, isDestroyed: () => !made(), isVisible: () => made() && w.isVisible(), isFocused: () => made() && w.isFocused(), hide: () => { if (made()) w.hide(); } };
+  return new Proxy(own, { get(t, k) { if (k in t) return t[k]; const x = need(), v = x[k]; return typeof v === 'function' ? v.bind(x) : v; } });
+}
 function createWindows() {
   const wa = screen.getPrimaryDisplay().workArea; homeWin = makeWin('home.html', { width: Math.min(wa.width - 40, Math.round(1180 * zoom())), height: Math.min(wa.height - 40, Math.round(760 * zoom())), minWidth: 900, minHeight: 560, transparent: false, backgroundColor: '#0c0a08', resizable: true, maximizable: true, minimizable: true, skipTaskbar: false, alwaysOnTop: false, hasShadow: true, title: 'Vários Caras Tools', icon: path.join(__dirname, '..', 'data', 'icon.png') });
   homeWin.on('close', e => { if (!quitting) { e.preventDefault(); homeWin.hide(); } });
   for (const [e, seen] of [['show', true], ['restore', true], ['hide', false], ['minimize', false]]) homeWin.on(e, () => live?.sync({ seen }));
   homeWin.on('hide', () => { if (profit?.running) { profit.stop(); send(homeWin, 'profit', profit.view()); } if (stash?.running) send(homeWin, 'stashRows', stash.market(false)); });
-  popup = makeWin('popup.html', { width: 460, height: 720 });
-  scanWin = makeWin('scan.html', { focusable: false }); scanWin.setIgnoreMouseEvents(true);
-  tradeWin = makeWin('trades.html', { width: 340, height: 200 });
+  popup = lazyWin('popup.html', { width: 460, height: 720 });
+  scanWin = lazyWin('scan.html', { focusable: false }, w => w.setIgnoreMouseEvents(true));
+  tradeWin = lazyWin('trades.html', { width: 340, height: 200 });
 }
 function showHome(tab) { homeWin.show(); homeWin.focus(); if (tab) send(homeWin, 'tab', tab); }
 function placePopup() {
@@ -264,7 +272,7 @@ function showScan(d, data) { scanWin.setBounds(d.bounds); send(scanWin, 'scan', 
 
 // ---------- trades
 function onLog(e) { if (e.type !== 'trade') return; trades.unshift({ id: Date.now() + '' + Math.random(), ...e, ts: Date.now() }); trades.length = Math.min(trades.length, 100); all('trades', trades); syncTrades(true); }
-const openTrades = () => trades.filter(t => !t.out && !t.done && Date.now() - t.ts < 15 * 60e3).slice(0, 3);
+const openTrades = () => trades.filter(t => !t.out && !t.done && Date.now() - t.ts < (S.tradeMins || 5) * 60e3).slice(0, 3);
 // ---------- avisos de item novo
 let alerts, alCards = [];
 /** Item novo numa busca que o usuário mandou acompanhar: notificação do Windows e, com o jogo em foco (que esconde notificações), um cartão pequeno. */

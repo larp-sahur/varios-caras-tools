@@ -1,6 +1,6 @@
 'use strict';
 // Avalia um inventário ou aba do stash a partir de uma imagem.
-const { Worker } = require('worker_threads'), path = require('path'), fs = require('fs');
+const { Host } = require('./host'), path = require('path'), fs = require('fs');
 const { nativeImage } = require('electron');
 const { tr } = require('../core/i18n'); const Scan = require('./scan'), G = require('../core/gamedata'); const { CELL, HEIGHTS, SPOT, spot } = require('../core/slots');
 const { Sales } = require('../core/sales');
@@ -10,14 +10,11 @@ const VARIANT = /^(Runeforged|Runemastered|Refined) /, FORGED = /^(Runeforged|Ru
 function plainItems(l) { const one = i => { const n = i.s === 'U' ? i.b : i.n; return FORGED.test(n || '') ? G.items.find(x => x.s === i.s && (i.s === 'U' ? x.n === i.n && !VARIANT.test(x.b || '') : x.n === n.replace(FORGED, ''))) || i : i; }; l = [...new Set(l.map(one))]; const plain = l.filter(i => !VARIANT.test(i.b || i.n)); return [...new Map((plain.length ? plain : l).map(i => [i.n, i])).values()]; }
 
 class Stash {
-  constructor({ market, ...o }) { Object.assign(this, o); this.marketFn = market; this.img = null; this.rows = []; this.unknown = []; this.prices = new Map(); this.want = new Set(); this.run = 0; this.running = false; this.eng = o.engine || { calls: new Map(), n: 0, loaded: 0 }; /* o reconhecedor é um só para Stash e Ritual */ }
-  #call(op, a, move) {
-    if (!this.eng.w) { this.eng.w = new Worker(path.join(__dirname, 'stashworker.js')); this.eng.w.on('message', m => { const c = this.eng.calls.get(m.n); this.eng.calls.delete(m.n); if (m.e) { this.diag('stash', m.e); c[1](new Error(tr("Couldn't read the image."))); } else c[0](m.r); }); this.eng.w.on('error', e => { this.diag('stash', e.stack); for (const c of this.eng.calls.values()) c[1](e); this.eng.calls.clear(); this.eng.w = null; this.eng.loaded = 0; }); this.eng.w.unref(); }
-    return new Promise((ok, no) => { const n = ++this.eng.n; this.eng.calls.set(n, [ok, no]); this.eng.w.postMessage({ n, op, a }, move || []); });
-  }
+  constructor({ market, ...o }) { Object.assign(this, o); this.marketFn = market; this.img = null; this.rows = []; this.unknown = []; this.prices = new Map(); this.want = new Set(); this.run = 0; this.running = false; this.eng = o.engine || new Host(path.join(__dirname, 'stashworker.js'), { diag: o.diag }); /* o reconhecedor é um só para Stash e Ritual */ this.eng.onEnd(() => { this.px = null; }); }
+  #call(op, a) { return this.eng.call(op, a).catch(e => { this.diag('stash', op, e.message); throw new Error(tr("Couldn't read the image.")); }); }
   async #templates() {
     const st = Scan.iconState(this.dir); if (st.have < st.total * 0.5) throw new Error(tr('Download the item icons first, in Settings.')); if (this.art) await Promise.race([this.art().catch(() => {}), wait(6000)]); const n = st.have + Scan.artCount(this.dir); if (this.eng.loaded === n) return; await this.#call('reset'); let b = [];
-    const flush = async () => { if (b.length) { const x = b; b = []; await this.#call('icons', x, x.map(i => i.px.buffer)); } };
+    const flush = async () => { if (b.length) { const x = b; b = []; await this.#call('icons', x); } };
     for (const [id, items] of Scan.allIcons()) { const f = Scan.fileOf(this.dir, id); if (!fs.existsSync(f)) continue; const im = nativeImage.createFromPath(f); if (im.isEmpty()) continue; const { data, width, height } = Scan.rgba(im), it = items[0]; b.push({ id, px: Uint8Array.from(data), pw: width, ph: height, w: it.w || 1, h: it.h || 1, cur: items.some(i => i.t || i.x) }); if (b.length >= 60) { await flush(); await wait(0); } }
     await flush(); this.eng.loaded = n;
   }

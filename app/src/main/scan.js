@@ -26,22 +26,18 @@ function prepare(img) {
   for (let i = 0; i < b.length; i += 4) { const v = Math.max(b[i], b[i + 1], b[i + 2]), o = 255 - Math.max(0, Math.min(255, (v - lo) * 255 / (hi - lo))); b[i] = b[i + 1] = b[i + 2] = o; b[i + 3] = 255; }
   return { png: nativeImage.createFromBitmap(b, { width, height }).toPNG(), k: width / s0.width };
 }
-/** Leitor de texto. O tesseract.js rejeita com texto solto e ainda lança a falha fora da promessa: aqui vira um Error normal. */
-async function reader(langs, params) {
-  const { createWorker } = require('tesseract.js'); const fix = e => (e instanceof Error ? e : new Error(tr('The text reader failed: {0}', String(e || '?').split('\n')[0].slice(0, 160))));
-  try { const w = await createWorker(langs, 1, { langPath: path.join(__dirname, '..', 'data', 'tess'), gzip: true, cacheMethod: 'none', errorHandler: () => {} }); await w.setParameters(params); return { recognize: (...a) => w.recognize(...a).catch(e => { throw fix(e); }), terminate: () => w.terminate() }; } catch (e) { throw fix(e); }
-}
-let worker = null; const words = () => (worker ??= reader(['eng', 'por'], { tessedit_pageseg_mode: '6' }).catch(e => { worker = null; throw e; }));
+/** Leitor de texto, num processo à parte (ocrworker.js). */
+const { Host } = require('./host'), textHost = new Host(path.join(__dirname, 'ocrworker.js'));
+const text = (kind, png) => textHost.call(kind, png).catch(e => { throw new Error(tr('The text reader failed: {0}', String(e.message || '?').split('\n')[0].slice(0, 160))); });
 async function ocr(img) {
-  const w = await words(), { png, k } = prepare(img); const { data } = await w.recognize(png, {}, { blocks: true, text: true });
+  const { png, k } = prepare(img), data = await text('words', png);
   const lines = []; for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) lines.push({ text: l.text.trim(), conf: l.confidence, x: l.bbox.x0 / k, y: l.bbox.y0 / k, w: (l.bbox.x1 - l.bbox.x0) / k, h: (l.bbox.y1 - l.bbox.y0) / k });
   return lines.filter(l => l.text.length > 3);
 }
-let digitW = null;
 /** Onde está o painel da Expedition ou do Well of Souls numa imagem da tela inteira, de 0 a 1. */
 function panel(kind, img) { const { data, width: W, height: H } = rgba(img), r = kind === 'expedition' ? Panels.rewards(data, W, H) : kind === 'well' ? Panels.well(data, W, H) : null; return r && { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H, ...(r.bars ? { bars: r.bars.map(b => ({ x: b.x / r.w, y: b.y / r.h, w: b.w / r.w, h: b.h / r.h })) } : {}) }; }
 /** Leitor de números curtos (quantidade da pilha). */
-async function digits() { digitW ??= reader('eng', { tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }).catch(e => { digitW = null; throw e; }); const w = await digitW; return async png => (await w.recognize(png)).data.text.replace(/\D/g, ''); }
+async function digits() { await text('digits'); return async png => (await text('digits', png)).replace(/\D/g, ''); }
 /** Uma linha da lista da Expedition: primeiro entre as recompensas que existem; se for nova, entre todos os itens. */
 const reward = t => { const m = matchReward(t); if (m) return { item: { n: m.n, p: m.p, x: m.x, icon: m.icon, c: m.c }, qty: m.qty, score: m.score, sure: m.sure }; const o = matchItem(t); return o && { ...o, sure: true }; };
 async function readRewards(img, bars) { const { width, height } = img.getSize(); if (bars?.length) return readStrips(img, bars); return (await ocr(img)).map(l => ({ l, m: reward(l.text) })).filter(x => x.m).map(({ l, m }) => ({ item: m.item, qty: m.qty, sure: m.sure, score: m.score, text: l.text, box: { x: l.x / width, y: l.y / height, w: l.w / width, h: l.h / height } })); }
@@ -50,8 +46,8 @@ async function readStrips(img, bars) {
   const { width, height } = img.getSize(), TH = 56, GAP = 34, cut = bars.map(b => { const c = img.crop({ x: Math.round(b.x * width), y: Math.round((b.y + b.h * 0.08) * height), width: Math.max(8, Math.round(b.w * width)), height: Math.max(8, Math.round(b.h * 0.84 * height)) }); const s = c.getSize(), k = TH / s.height, r = c.resize({ width: Math.max(8, Math.round(s.width * k)), height: TH, quality: 'best' }); return { b, px: Buffer.from(r.toBitmap()), w: r.getSize().width, h: r.getSize().height }; });
   const W = Math.max(...cut.map(c => c.w)) + 60, H = cut.length * (TH + GAP) + GAP, out = Buffer.alloc(W * H * 4, 255);
   cut.forEach((c, n) => { const hist = new Uint32Array(256), lum = i => Math.max(c.px[i], c.px[i + 1], c.px[i + 2]); for (let i = 0; i < c.px.length; i += 4) hist[lum(i)]++; const T = c.w * c.h; let lo = 0, hi = 255, a = 0; for (; lo < 254 && (a += hist[lo]) < T * 0.02; lo++); a = 0; for (; hi > lo + 20 && (a += hist[hi]) < T * 0.45; hi--); for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) { const v = Math.max(0, Math.min(255, (lum((y * c.w + x) * 4) - lo) * 255 / Math.max(1, (hi - lo) * 0.92))), o = ((GAP + n * (TH + GAP) + y) * W + 30 + x) * 4; out[o] = out[o + 1] = out[o + 2] = v; } });
-  const w = await words(), { data } = await w.recognize(nativeImage.createFromBitmap(out, { width: W, height: H }).toPNG(), {}, { blocks: true, text: true }), text = cut.map(() => []); for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) { const n = Math.floor(((l.bbox.y0 + l.bbox.y1) / 2 - GAP / 2) / (TH + GAP)); text[n]?.push(l.text.trim()); }
-  return cut.map((c, n) => ({ c, t: text[n].join(' '), m: reward(text[n].join(' ')) })).map(({ c, t, m }) => ({ item: m?.item || null, qty: m?.qty || 1, sure: m?.sure !== false, score: m?.score || 0, text: t, box: { x: c.b.x, y: c.b.y, w: c.b.w, h: c.b.h } }));
+  const data = await text('words', nativeImage.createFromBitmap(out, { width: W, height: H }).toPNG()), got = cut.map(() => []); for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) { const n = Math.floor(((l.bbox.y0 + l.bbox.y1) / 2 - GAP / 2) / (TH + GAP)); got[n]?.push(l.text.trim()); }
+  return cut.map((c, n) => ({ c, t: got[n].join(' '), m: reward(got[n].join(' ')) })).map(({ c, t, m }) => ({ item: m?.item || null, qty: m?.qty || 1, sure: m?.sure !== false, score: m?.score || 0, text: t, box: { x: c.b.x, y: c.b.y, w: c.b.w, h: c.b.h } }));
 }
 async function readMods(img) {
   const { width, height } = img.getSize(), lines = await ocr(img), out = []; let last = null;
