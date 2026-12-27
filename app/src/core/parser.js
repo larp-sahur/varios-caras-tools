@@ -146,7 +146,7 @@ function parseItem(textIn) {
     if (sec.some(l => l.startsWith('{'))) {
       for (const l of sec) {
         const b = l.match(/^\{\s*(.*?)\s*\}$/);
-        if (b) { flush(); lastBrace = parseBrace(b[1], S, lang); } else buffer.push(l);
+        if (b) { flush(); lastBrace = parseBrace(b[1], S, lang); if (lastBrace.affix) (it.sides ??= []).push(lastBrace.affix); } else buffer.push(l);
       }
       flush();
     } else pushMod(it, { type: sec.some(l => tagOf(l)) ? null : 'explicit', plain: true, quiet: true }, sec, lang);

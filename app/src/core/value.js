@@ -93,11 +93,16 @@ function rank(m, it) {
   const own = f => !['rune', 'enchant', 'implicit'].includes(f.type) || (f.score >= 6 && /to Level of all|additional (Arrow|Projectile)/.test(f.ref)); for (const f of stats) if (!own(f)) { delete f.score; delete f.lv; delete f.why; }
   return [...props.filter(p => p.score > 0), ...stats.filter(own)].sort((a, b) => b.score - a.score);
 }
+const LOCAL = /^#% increased (Physical Damage|Armour|Evasion|Energy Shield)|^Adds # to # (Physical|Fire|Cold|Lightning) Damage$/;
 /** Item que vale pela base de craft: um mágico, ou um raro com um modificador travado, em que uma única linha está perto do teto. */
 function craftBase(m, it, l) {
   if (!GEAR.has(it.category) && !MELEE.test(it.category) && !['Bow', 'Crossbow', 'Wand', 'Staff', 'Sceptre'].includes(it.category) || (it.props?.ilvl || 0) < 65 || it.flags?.corrupted) return null;
-  const own = m.stats.filter(f => !f.pseudo && (it.rarity === 'magic' ? !['rune', 'enchant', 'implicit'].includes(f.type) : f.type === 'fractured')).map(f => ({ f, w: /^#% increased (Physical Damage|Armour|Evasion|Energy Shield)|^Adds # to # (Physical|Fire|Cold|Lightning) Damage$/.test(f.ref) ? 7 : interest(f.ref, it.category), q: quality(f, it.category) })).filter(x => x.w >= 6 && x.q >= 0.75).sort((a, b) => b.w * b.q - a.w * a.q)[0];
+  const own = m.stats.filter(f => !f.pseudo && (it.rarity === 'magic' ? !['rune', 'enchant', 'implicit'].includes(f.type) : f.type === 'fractured')).map(f => ({ f, w: LOCAL.test(f.ref) ? 7 : interest(f.ref, it.category), q: quality(f, it.category) })).filter(x => x.w >= 6 && x.q >= 0.75).sort((a, b) => b.w * b.q - a.w * a.q)[0];
   if (!own) return null; if (it.rarity === 'rare' && l.some(x => x !== own.f && x.type !== 'fractured' && !(x.pseudo && own.f.covered) && x.score >= 4.5)) return null; return own;
+}
+/** Modificadores que alguém manteria ao continuar o craft: os fraturados e os bons para este tipo de item, do melhor ao pior. */
+function keep(m, it) {
+  return m.stats.filter(f => !f.pseudo && !['rune', 'enchant', 'implicit'].includes(f.type)).map(f => ({ f, w: LOCAL.test(f.ref) ? 7 : interest(f.ref, it.category), q: quality(f, it.category) })).filter(x => x.f.type === 'fractured' || (x.w >= 5 && x.q >= 0.6)).sort((a, b) => (b.f.type === 'fractured') - (a.f.type === 'fractured') || b.w * b.q - a.w * a.q).slice(0, 3);
 }
 /** Quantos filtros ligar. O comprador paga por duas ou três linhas: a rápida fica com as relevantes, a ampla solta a de menor nota. */
 function choose(m, it) {
@@ -127,4 +132,4 @@ const RES = [['#% to all Elemental Resistances', 3, 0], ['#% to Fire Resistance'
 /** Atributos que dão Força, e com ela vida. */
 const STR = { '# to Strength': 1, '# to all Attributes': 1, '# to Strength and Intelligence': 1, '# to Strength and Dexterity': 1 };
 const fold = f => { const o = { ...f }; let e = 0, c = 0; for (const [k, a, b] of RES) if (o[k]) { e += o[k] * a; c += o[k] * b; delete o[k]; } if (e) o['#% total Elemental Resistance'] = e; if (c) o['#% total to Chaos Resistance'] = c; if (o['# to maximum Life']) { o['+# total maximum Life'] = o['# to maximum Life'] + 2 * Object.keys(STR).reduce((a, k) => a + (o[k] || 0), 0); delete o['# to maximum Life']; } return o; };
-module.exports = { RES, STR, fold, rank, choose, interest, share, top, drivers };
+module.exports = { RES, STR, fold, levelOf, keep, rank, choose, interest, share, top, drivers };

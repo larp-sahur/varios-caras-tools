@@ -145,7 +145,24 @@ function buildFilters(it, opt = {}) {
   }
   // igual ao item: todos os modificadores dele, com o valor exato, na mesma base
   if (mode === 'exact') { m.useBase = !m.misc.mapTier; for (const p of m.props) p.on = false; for (const f of m.stats) f.on = !f.pseudo && !['rune', 'implicit', 'enchant'].includes(f.type); }
+  m.open = openSides(it, gear || cat === 'jewel'); if (mode === 'craft' && m.open) craftModel(m, it);
   return m;
+}
+/** Vagas de prefixo e sufixo, ou null se o item não aceita mais craft ou não dá para saber. */
+function openSides(it, ok) {
+  if (!ok || !['magic', 'rare'].includes(it.rarity) || ['corrupted', 'mirrored', 'sanctified', 'unidentified'].some(k => it.flags[k])) return null;
+  let l = it.sides;
+  // texto sem os cabeçalhos do jogo (personagem importado): acha o lado de cada modificador na lista do Craft
+  if (!l) { const own = it.mods.filter(x => !['rune', 'enchant', 'implicit'].includes(x.type)); if (it.unknown.length || !own.length) return null; try { const r = require('./craft').fromParsed(it); if (r.miss.length) return null; l = r.item.mods.map(x => x.side); } catch { return null; } }
+  const max = it.rarity === 'magic' ? 1 : it.category === 'Jewel' ? 2 : 3, n = s => l.filter(x => x === s).length, p = max - n('P'), s = max - n('S');
+  return p >= 0 && s >= 0 && p + s > 0 ? { p, s } : null;
+}
+/** Base para craft: mesma base e nível, os modificadores que valem manter e pelo menos as mesmas vagas. */
+function craftModel(m, it) {
+  m.useBase = true; m.craft = true; m.plain = false; m.misc.corrupted = false; m.misc.mirrored = false; if (m.misc.ilvl) { m.misc.ilvl.min = Math.min(82, m.misc.ilvl.min); m.misc.ilvl.on = true; }
+  for (const x of [...m.props, ...m.stats]) x.on = false;
+  for (const { f, w, q } of V.keep(m, it)) { f.on = true; f.covered = false; f.score = Math.max(1, Math.round(w * q * 10) / 10); f.lv = V.levelOf(Math.max(5, f.score)); f.why = tr('{0}% of the best roll on this item type', Math.round(q * 100)); }
+  for (const [n, ref, one, many] of [[m.open.p, '# Empty Prefix Modifiers', tr('1 open prefix'), tr('{0} open prefixes', m.open.p)], [m.open.s, '# Empty Suffix Modifiers', tr('1 open suffix'), tr('{0} open suffixes', m.open.s)]]) if (n) m.stats.push({ kind: 'stat', pseudo: true, open: true, id: G.statByRef.get(ref).t.pseudo, ref, text: n === 1 ? one : many, type: 'pseudo', value: n, min: n, on: true, score: 10 });
 }
 
 const MODEL_VERSION = 1;
@@ -163,7 +180,7 @@ function toQuery(m) {
   else if (m.category) set('type_filters', 'category', { option: m.category });
   if (m.rarity === 'unique') set('type_filters', 'rarity', { option: 'unique' });
   else if (m.rarity === 'normal' || m.rarity === 'magic') set('type_filters', 'rarity', { option: m.rarity });
-  else if (m.rarity === 'rare') set('type_filters', 'rarity', { option: m.mode === 'cheap' ? 'rare' : 'nonunique' });
+  else if (m.rarity === 'rare') set('type_filters', 'rarity', { option: m.mode === 'cheap' || m.mode === 'craft' ? 'rare' : 'nonunique' });
   const x = m.misc || {};
   const rng = f => { const o = {}; if (num(f.min)) o.min = +f.min; if (num(f.max)) o.max = +f.max; return o; };
   if (x.ilvl?.on) set('type_filters', 'ilvl', rng(x.ilvl));

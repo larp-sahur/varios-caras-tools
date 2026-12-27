@@ -2260,5 +2260,11 @@
  "The next Chaos Orb replaces every modifier on a waystone, none of them with pack size.": "O próximo Chaos Orb troca todos os modificadores da waystone, nenhum com tamanho de grupo.",
  "The next Chaos Orb replaces every modifier on a waystone, none of them with rare monsters.": "O próximo Chaos Orb troca todos os modificadores da waystone, nenhum com monstros raros.",
  "The next Chaos Orb replaces every modifier on a waystone, none of them with monster effectiveness.": "O próximo Chaos Orb troca todos os modificadores da waystone, nenhum com eficácia dos monstros.",
- "Attribute": "Atributo"
+ "Attribute": "Atributo",
+ "1 open prefix": "1 prefixo livre",
+ "{0} open prefixes": "{0} prefixos livres",
+ "1 open suffix": "1 sufixo livre",
+ "{0} open suffixes": "{0} sufixos livres",
+ "Craft base": "Base de craft",
+ "Same base, the modifiers worth keeping and at least the same open prefixes and suffixes": "Mesma base, os modificadores que valem manter e pelo menos os mesmos prefixos e sufixos livres"
 }

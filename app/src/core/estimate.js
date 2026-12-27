@@ -8,7 +8,7 @@ function toEx(price, rateOf) { if (!price) return null; const r = price.currency
 
 /** Quão parecido o anúncio é com o item, só nos filtros ligados (0..1). O que pesa mais no preço conta mais. */
 function similarity(l, model) {
-  const on = (model.stats || []).filter(s => s.on && s.value && s.option === undefined), pr = (model.props || []).filter(p => p.on && l.ext?.[p.key]); let s = 0, n = 0, tot = null; const w = f => (f.score ? 0.4 + f.score / 6 : 1), put = (f, v, x) => { if (!v) return; s += w(f) * ratio(Math.abs(v), Math.abs(x)); n += w(f); };
+  const on = (model.stats || []).filter(s => s.on && s.value && s.option === undefined && !s.open), pr = (model.props || []).filter(p => p.on && l.ext?.[p.key]); let s = 0, n = 0, tot = null; const w = f => (f.score ? 0.4 + f.score / 6 : 1), put = (f, v, x) => { if (!v) return; s += w(f) * ratio(Math.abs(v), Math.abs(x)); n += w(f); };
   for (const f of on) {
     if (f.sum) put(f, l.mods.filter(x => x.id && f.id.includes(x.id)).reduce((a, x) => a + Math.abs(x.value || 0), 0), f.value);
     else if (f.pseudo) { tot ??= V.fold(features(l.mods, null, G.idToStat, true)); put(f, tot[f.ref], f.value); }
