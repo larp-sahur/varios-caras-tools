@@ -39,7 +39,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 const DEFAULTS = {
   language: 'en', autoUpdate: true, online: true, shareLive: true, seenVersion: '', uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
   league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, fullLimit: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualSpot: null, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
-  keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', temple: 'Ctrl+Alt+T', home: 'Shift+F1' },
+  keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', temple: 'Ctrl+Alt+T', regex: 'Ctrl+Alt+F', home: 'Shift+F1' },
 };
 const news = require('../core/changelog');
 let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin;
@@ -96,7 +96,7 @@ function syncEsc() { const need = (popup.isVisible() || scanWin.isVisible()) && 
 function focusGame() { return win32 ? win32.focus(GAME) : false; }
 
 // ---------- atalhos: só valem com o jogo em foco
-const ACTIONS = { quick: () => check('quick'), broad: () => check('broad'), inspect: () => check('inspect'), wiki: () => openWiki(), expedition: () => scan('expedition'), ritual: () => scan('ritual'), well: () => scan('well'), atlas: () => scanNode(), stash: () => captureStash(), temple: () => captureTemple(), home: () => (homeWin.isVisible() && homeWin.isFocused() ? homeWin.hide() : showHome()) };
+const ACTIONS = { quick: () => check('quick'), broad: () => check('broad'), inspect: () => check('inspect'), wiki: () => openWiki(), expedition: () => scan('expedition'), ritual: () => scan('ritual'), well: () => scan('well'), atlas: () => scanNode(), stash: () => captureStash(), temple: () => captureTemple(), regex: () => { hidePopup(); hideScan(); showHome('regex'); }, home: () => (homeWin.isVisible() && homeWin.isFocused() ? homeWin.hide() : showHome()) };
 let keysOn = false;
 function setKeys(on) {
   if (on === keysOn) return; keysOn = on;
@@ -287,6 +287,26 @@ async function chat(text) {
   await writeClip(text.replace(/[\r\n]+/g, ' ')); await win32.enter(); await new Promise(r => setTimeout(r, 40)); await win32.paste(); await new Promise(r => setTimeout(r, 40)); await win32.enter(); setTimeout(() => (old ? writeClip(old) : clipboard.clear()), 250); return true;
 }
 
+/** Aba Regex: um clique abre a busca do jogo (Ctrl+F) e cola o texto nela. O que estava na área de transferência volta depois. */
+async function pasteSearch(text) {
+  if (Date.now() - lastCmd < 400) return false; lastCmd = Date.now(); if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.')); homeWin.hide();
+  const old = await readClip(); await new Promise(r => setTimeout(r, 150)); if (win32.foregroundTitle() !== GAME) { showHome('regex'); throw new Error(tr('Couldn\'t focus the game.')); }
+  await writeClip(text); await win32.find(); await new Promise(r => setTimeout(r, 90)); await win32.paste(); setTimeout(() => (old ? writeClip(old) : clipboard.clear()), 300); return true;
+}
+const rxText = t => String(t || '').replace(/[\r\n]+/g, ' ').slice(0, 2000);
+/** Aba Regex: escolhas de cada categoria e buscas salvas ficam em regex.json. */
+async function regexOp(op, a) {
+  const Regex = require('../core/regex'), d = store.read('regex', null) || {}, put = p => store.write('regex', Object.assign(d, p));
+  if (op === 'open') return { st: d.st || {}, saved: d.saved || [], cat: Regex.CATS.includes(d.cat) ? d.cat : 'way', lang: d.lang || S.language };
+  if (op === 'view') return Regex.view(a.cat, a.lang);
+  if (op === 'build') { const { cat, lang, ...st } = a; if (!Regex.CATS.includes(cat)) return null; put({ cat, lang, st: { ...d.st, [cat]: st } }); return Regex.build(a); }
+  if (op === 'save') { const x = { id: Date.now().toString(36), name: String(a.name).trim().slice(0, 40), cat: a.cat, lang: a.lang, st: a.st, text: Regex.build({ ...a.st, cat: a.cat, lang: a.lang }).text }; put({ saved: [...(d.saved || []).filter(y => y.name !== x.name), x].slice(-60) }); return d.saved; }
+  if (op === 'drop') { put({ saved: (d.saved || []).filter(x => x.id !== a) }); return d.saved; }
+  if (op === 'copy') { await writeClip(rxText(a)); return true; }
+  if (op === 'use') { const t = rxText(a); if (t.length > Regex.MAX) throw new Error(tr('Too long: the game accepts up to {0} characters. Remove some options or split it into two searches.', Regex.MAX)); return pasteSearch(t); }
+  return null;
+}
+
 // ---------- idioma
 function applyLang() { setLang(S.language); for (const [w, f] of [[homeWin, 'home.html'], [popup, 'popup.html'], [scanWin, 'scan.html'], [tradeWin, 'trades.html']]) if (w && !w.isDestroyed()) w.loadFile(path.join(UI, f), { query: { lang: S.language, tab: '' } }); makeTray(); }
 function makeTray() { if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'data', 'tray.png')).resize({ width: 16, height: 16 })); tray.setToolTip('Vários Caras Tools'); tray.on('click', () => showHome()); } tray.setContextMenu(Menu.buildFromTemplate([{ label: tr('Open Vários Caras Tools'), click: () => showHome() }, { label: tr('Settings'), click: () => showHome('ajustes') }, { type: 'separator' }, { label: tr('Quit'), click: () => app.quit() }])); }
@@ -404,6 +424,7 @@ function ipc() {
   h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
   h('update', () => updater.view()); h('changelog', () => ({ list: news.LIST, fresh: S.seenVersion === app.getVersion() ? [] : news.since(S.seenVersion, app.getVersion()) })); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitFind', () => profit.find()); h('boots', () => boots.view()); h('bootsScan', (on, cats) => boots.scan(on, cats)); h('profitBuilds', (op, a) => (op === 'paste' ? pasteBuild() : profit.buildsOp(op, a))); h('profitDeal', (op, a) => profit.deal(op, a)); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force, only) => profit.scan(on, force, only)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashLock', (on, o) => stash.lock(!!on, o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', (on, only) => stash.market(on, only)); h('stashClear', () => stash.clear());
   h('tradeUse', () => trade.usage()); h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
+  h('regex', regexOp);
   h('templeRead', () => { if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.')); homeWin.hide(); setTimeout(captureTemple, 700); return true; });
   h('scan', (kind, toTab) => { if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.')); homeWin.hide(); setTimeout(() => scan(kind, !!toTab), 700); return true; });
   const pickImage = async data => { let img; if (data) img = nativeImage.createFromBuffer(Buffer.from(data)); else { const r = await dialog.showOpenDialog(homeWin, { filters: [{ name: 'PNG, JPG', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'] }); if (!r.filePaths[0]) return null; img = nativeImage.createFromPath(r.filePaths[0]); } if (img.isEmpty()) throw new Error(tr("Couldn't open that image. Use PNG or JPG.")); return img; };
