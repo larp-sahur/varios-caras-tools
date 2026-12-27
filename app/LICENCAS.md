@@ -9,7 +9,7 @@ Os dados de itens, modificadores e textos do cliente (`src/data`) e as amostras 
 - **LuaJIT** (`src/engine/bin`), https://luajit.org, licença MIT, Copyright (C) 2005-2023 Mike Pall. Compilado sem alterações do commit c525bcb9; licença em `src/engine/bin/LUAJIT-COPYRIGHT.txt`.
 - **Árvore de passivas** (`src/data/tree`): export oficial da Grinding Gear Games, https://github.com/grindinggear/poe2-skilltree-export. Dados e arte são da GGG. Este app não é afiliado nem endossado por ela.
 - **RePoE**, https://github.com/repoe-fork/poe2, licença MIT: imagens de itens novos (`src/data/art`), descrições e atributos de itens que faltavam (`src/data/info.json`), extraídos do jogo. A arte é da GGG.
-- **PoE2DB**, https://poe2db.tw: imagens de itens e habilidades muito novos, que ainda não estão nas outras fontes. O app abre a imagem de lá só quando precisa mostrá-la; nada é copiado. A arte é da GGG.
+- **PoE2DB**, https://poe2db.tw: imagens de itens e habilidades muito novos, que ainda não estão nas outras fontes. O app abre a imagem de lá só quando precisa mostrá-la; as imagens não são copiadas. A arte é da GGG. As combinações de runas da Expedition (`src/data/runeshapes.json`: runas, recompensa, quantidade e nível da área) são fatos do jogo consultados lá; nenhum texto do site é usado, e as descrições das runas vêm do RePoE.
 - **Price of Exile**, https://github.com/ArtemNA/price-of-exile, MIT. O método de preço do câmbio (mediana ponderada por hora) segue a ideia deste projeto.
 
 ## Texto da licença MIT desses projetos

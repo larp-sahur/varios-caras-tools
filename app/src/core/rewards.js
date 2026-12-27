@@ -2,7 +2,7 @@
 // Linhas de OCR (Expedition, Well of Souls) -> itens ou modificadores conhecidos.
 const G = require('./gamedata');
 const { matchStat } = require('./parser');
-const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’`´]/g, "'").replace(/[^a-z0-9' ()]/g, ' ').replace(/\s+/g, ' ').trim();
+const { fold } = require('./fold');
 const grams = s => { const g = new Map(), t = ` ${s} `; for (let i = 0; i < t.length - 1; i++) { const k = t.slice(i, i + 2); g.set(k, (g.get(k) || 0) + 1); } return g; };
 function dice(a, b, na, nb) { let c = 0; for (const [k, v] of a) c += Math.min(v, b.get(k) || 0); return 2 * c / (na + nb); }
 

@@ -26,6 +26,8 @@ for i in items:
 # únicos que os dados trazem com a imagem da base
 far.update({"U|Grand Spectrum|Ruby": "@Art/2DItems/Jewels/Uniques/GrandSpectrum_Ruby.webp", "U|Grand Spectrum|Emerald": "@Art/2DItems/Jewels/Uniques/GrandSpectrum_Emerald.webp", "I|Soul Core of Vizoma": "@Art/2DItems/Currency/SoulCores/GreaterSoulCoreVision.webp", "U|Gatecrasher": "@Art/2DItems/Weapons/TwoHandWeapons/Crossbows/Uniques/ImpactCrossbow.webp", "U|Goldshaper": "@Art/2DItems/Weapons/OneHandWeapons/OneHandMaces/Uniques/Goldshaper.webp", "U|Zalatl's Ire": "@Art/2DItems/Offhand/Talismans/Uniques/VaalWolfTalisman.webp"})
 for n in ('CallOfTheBrotherhood', 'WhisperOfTheBrotherhood'): far['U|' + re.sub(r'(?<!^)([A-Z])', r' \1', n).replace('Of The', 'of the')] = f'@Art/2DItems/Rings/Uniques/{n}.webp'
+# bases que só existem na versão runiforjada
+far.update({"I|Elegant Focus": "@Art/2DItems/Offhand/Foci/Basetypes/Focus11.webp", "I|Magus Focus": "@Art/2DItems/Offhand/Foci/Basetypes/Focus13.webp", "I|Verisium Cuffs": "@Art/2DItems/Armours/Gloves/Basetypes/GlovesIntStr04.webp"})
 # habilidades que não são gemas do inventário (de itens, da ascendência): ícone da habilidade
 names = {i['n'] for i in items if i['s'] == 'G'}
 for n, dds in skill.items():
@@ -39,5 +41,7 @@ for f in sorted(set(art.values())):
     n = re.sub(r'\W+', '-', os.path.basename(f)[:-5]).lower(); m = n; c = 2
     while m in ids.values(): m = f'{n}-{c}'; c += 1
     ids[f] = m; im = Image.open(f'{R}/{f}').convert('RGBA'); im.thumbnail((192, 192)); im.save(f'{O}/{m}.webp', quality=86, method=6)
+# imagens gerais: item desconhecido, único qualquer e chave
+for n, f in (('mystery', 'Currency/Classic/Mystery'), ('mystery-unique', 'Effects/WrappingPaper/Mystery3x2'), ('key-gold', 'QuestItems/KeyGold'), *((f'boon-{i}', f'Currency/Expedition2/EndgameQuestRune{i}') for i in (1, 2, 3, 4))): open(f'{O}/{n}.webp', 'wb').write(subprocess.run(['git', '-C', R, 'show', f'HEAD:data/Art/2DItems/{f}.webp'], capture_output=True, check=True).stdout)
 json.dump({**{k: ids[f] for k, f in art.items()}, **far}, open('src/data/art.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(far), 'de fora;', len(art), 'itens', len(ids), 'imagens', sum(os.path.getsize(x) for x in glob.glob(O + '/*')) // 1024, 'KB; sem imagem:', miss)

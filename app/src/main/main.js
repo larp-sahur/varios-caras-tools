@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, screen, shell, Tray, Menu, nativeImage, net, dialog, Notification, desktopCapturer, safeStorage, session } = require('electron');
 const path = require('path'), fs = require('fs');
 const G = require('../core/gamedata');
+const Runeshapes = require('../core/runeshapes');
 const { tr, setLang } = require('../core/i18n');
 const { parseItem } = require('../core/parser');
 const F = require('../core/filters');
@@ -241,7 +242,7 @@ async function readRitual(img, loose) {
 async function readArea(kind, img, region, again, step) {
   const labels = []; let title = '', ask = false, read = null;
   if (kind === 'expedition') {
-    const rows = await Scan.readRewards(img, region?.bars); for (const r of rows) { if (!r.item) { const t = r.text.replace(/^\W*\d*\s*x\s+/i, '').replace(/\s+[^\w\s(']+$/, '').trim(); labels.push({ box: r.box, miss: true, text: /[a-z]{3}/i.test(t) ? t : tr('Line that couldn’t be read'), ex: null, qty: 1 }); continue; } const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, x: r.item.x || null, icon: G.iconUrl(r.item), c: r.item.c, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.some(r => r.item) ? '' : tr('No rewards recognized in that area.');
+    const rows = await Scan.readRewards(img, region?.bars); for (const r of rows) { if (!r.item) { const w = r.text.split(/\s+/), ok = s => /^[("']?[a-zà-ú]{3}/i.test(s), t = w.slice(Math.max(0, w.findIndex(ok)), w.findLastIndex(s => ok(s) || /^\d+\)$/.test(s)) + 1).join(' '); labels.push({ box: r.box, miss: true, text: /[a-z]{3}/i.test(t) ? t : tr('Line that couldn’t be read'), ex: null, qty: 1 }); continue; } const p = r.item.x && exchange.price(r.item.x); labels.push({ box: r.box, text: r.item.n, p: r.item.p, x: r.item.x || null, icon: r.item.icon || G.iconUrl(r.item), c: r.item.c, unsure: !r.sure, ex: p ? p.ex * r.qty : null, qty: r.qty }); } title = rows.some(r => r.item) ? '' : tr('No rewards recognized in that area.');
   } else {
     const mods = again ? again.mods : (await Scan.readMods(img)).slice(0, 4); read = mods; if (!mods.length) title = tr('No modifiers recognized in that area.');
     const fresh = state.item && Date.now() - state.at < 10 * 60e3 && ['rare', 'magic'].includes(state.item.rarity) ? state : null;
@@ -352,6 +353,8 @@ function ipc() {
   h('probe', (model, mid) => probe(model, mid));
   h('more', (key, from, own) => fetchMore(key, from, own));
   h('bulk', async tag => { const r = await trade.bulk(tag, tag === 'exalted' ? ['divine', 'chaos'] : tag === 'divine' ? ['exalted', 'chaos'] : ['exalted', 'divine', 'chaos'], S.league, 'offers'); return { ...r, rows: r.rows.map(x => ({ ...x, ex: toEx({ amount: x.unit, currency: x.currency }, rateOf), icon: G.iconUrl(G.byTag.get(x.currency)) })).sort((a, b) => (a.ex ?? 1e9) - (b.ex ?? 1e9)).slice(0, 20) }; });
+  // Combinações de runas dos Vestígios: a média, pela quantidade, das 3 últimas horas em que cada recompensa foi trocada no câmbio.
+  h('remnants', () => { const at = new Map(), v = x => { if (!x) return null; if (!at.has(x[0])) at.set(x[0], exchange.recent(x)); return at.get(x[0]); }; return { runes: Runeshapes.runes, rates: exchange.rates(), newest: Math.max(0, ...Object.keys(exchange.hours).map(Number)), rows: Runeshapes.combos().map(({ it, x, ...c }) => { const p = v(x); return { ...c, ex: p ? p.ex * c.qty : null, div: p ? p.div * c.qty : null, n: c.n, hours: p?.n || 0, late: p?.late || 0, wide: !!p?.wide }; }) }; });
   h('market', marketList); h('syncMarket', async () => { const top = () => Math.max(0, ...Object.keys(exchange.hours).map(Number)), was = top(); exchange.error = null; await syncMarket(); return { fresh: top() > was, newest: top(), error: exchange.error || null }; });
   // Preços de equipamentos: um arquivo pronto por liga, atualizado de hora em hora no repositório do app. Só é baixado com a aba aberta, no máximo a cada 30 min.
   h('swingGear', async force => {

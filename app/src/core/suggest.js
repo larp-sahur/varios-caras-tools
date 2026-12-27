@@ -7,7 +7,7 @@ const SPLIT = new Set(['Grand Spectrum']);
 let UNI = null, NAMES = null;
 const GEAR = new Set(['Body Armour', 'Helmet', 'Gloves', 'Boots', 'Shield', 'Buckler', 'Focus', 'Quiver', 'Warstaff', 'Staff', 'Wand', 'Sceptre', 'Bow', 'Crossbow', 'Spear', 'Flail', 'Dagger', 'Claw', 'Talisman', 'One Hand Sword', 'Two Hand Sword', 'One Hand Axe', 'Two Hand Axe', 'One Hand Mace', 'Two Hand Mace', 'Ring', 'Amulet', 'Belt']);
 /** Base de equipamento que o jogo não tem mais ou ainda não tem: nem imagem nem dados de craft. O site recusa a busca por ela. */
-const gone = i => i.s === 'I' && GEAR.has(i.c) && !C.BASE.has(plain(i.n)) && !G.iconUrl(i);
+const gone = i => i.s === 'I' && GEAR.has(i.c) && !C.BASE.has(plain(i.n)) && !G.ownIcon(i);
 /** Os únicos por nome (vários trocaram de base: vale a de agora): { it: entrada que representa, bases: bases atuais, many: aparece em mais de uma base }. */
 function uniques() {
   if (UNI) return UNI; UNI = new Map(); const by = new Map();

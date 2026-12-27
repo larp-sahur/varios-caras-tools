@@ -81,6 +81,15 @@ function series(hours, ids) {
   return out;
 }
 
+/** Média das últimas `n` horas em que o item foi trocado, até 24 h atrás, com cada hora pesando pela quantidade trocada: uma venda solta não puxa o preço.
+ * `late`: horas entre o resumo mais novo e a última troca. `wide`: as horas discordam muito entre si. */
+function recent(hours, ids, n = 3) {
+  if (!ids?.length) return null; const keys = Object.keys(hours).map(Number).sort((a, b) => b - a), v = [], coin = ids.includes(EX) ? r => 1 : ids.includes(DIV) ? r => r.divine : ids.includes(CHAOS) ? r => r.chaos : null;
+  for (const h of keys) { if (v.length >= n || h <= keys[0] - 24 * H) break; const r = hourRates(hours[h]); if (!r) continue; if (coin) { const ex = coin(r); if (ex) v.push({ h, ex, div: ex / r.divine, q: 1 }); continue; } const p = series({ [h]: hours[h] }, ids)[0]; if (p) v.push(p); }
+  if (!v.length) return null; const all = v.reduce((s, x) => s + x.q, 0), mean = k => v.reduce((s, x) => s + x[k] * x.q, 0) / all, ex = v.map(x => x.ex);
+  return { ex: mean('ex'), div: mean('div'), n: v.length, late: (keys[0] - v[0].h) / H, wide: Math.max(...ex) >= Math.min(...ex) * 2 };
+}
+
 class Exchange {
   constructor({ fetch, load, save, now, onChange }) { Object.assign(this, { fetch, load, save, onChange }); this.now = now || (() => Date.now()); this.league = null; this.hours = {}; this.busy = null; this.error = null; }
   setLeague(l) { if (l === this.league) return; this.league = l; const s = this.load?.(l); this.hours = s?.hours || {}; this.error = null; this.busy = null; }
@@ -117,6 +126,7 @@ class Exchange {
   ratesAt(h) { return this.hours[h] ? hourRates(this.hours[h]) : null; }
   price(ids) { return price(this.hours, ids); }
   band(ids) { return band(this.hours, ids); }
+  recent(ids, n) { return recent(this.hours, ids, n); }
   series(ids) { return series(this.hours, ids); }
 }
-module.exports = { Exchange, compact, price, band, rates, series, weightedMedian, EX, DIV, CHAOS };
+module.exports = { Exchange, compact, price, band, recent, rates, series, weightedMedian, EX, DIV, CHAOS };
