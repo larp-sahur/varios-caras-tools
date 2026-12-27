@@ -39,7 +39,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 const DEFAULTS = {
   language: 'en', autoUpdate: true, online: true, shareLive: true, seenVersion: '', uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
   league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, fullLimit: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, startup: false, historyDays: 7, ritualSpot: null, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
-  keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', home: 'Shift+F1' },
+  keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', temple: 'Ctrl+Alt+T', home: 'Shift+F1' },
 };
 const news = require('../core/changelog');
 let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin;
@@ -96,7 +96,7 @@ function syncEsc() { const need = (popup.isVisible() || scanWin.isVisible()) && 
 function focusGame() { return win32 ? win32.focus(GAME) : false; }
 
 // ---------- atalhos: só valem com o jogo em foco
-const ACTIONS = { quick: () => check('quick'), broad: () => check('broad'), inspect: () => check('inspect'), wiki: () => openWiki(), expedition: () => scan('expedition'), ritual: () => scan('ritual'), well: () => scan('well'), atlas: () => scanNode(), stash: () => captureStash(), home: () => (homeWin.isVisible() && homeWin.isFocused() ? homeWin.hide() : showHome()) };
+const ACTIONS = { quick: () => check('quick'), broad: () => check('broad'), inspect: () => check('inspect'), wiki: () => openWiki(), expedition: () => scan('expedition'), ritual: () => scan('ritual'), well: () => scan('well'), atlas: () => scanNode(), stash: () => captureStash(), temple: () => captureTemple(), home: () => (homeWin.isVisible() && homeWin.isFocused() ? homeWin.hide() : showHome()) };
 let keysOn = false;
 function setKeys(on) {
   if (on === keysOn) return; keysOn = on;
@@ -293,6 +293,10 @@ function makeTray() { if (!tray) { tray = new Tray(nativeImage.createFromPath(pa
 
 // ---------- stash por imagem
 let stash, profit, craft, updater;
+/** Temple Builder: captura a tela inteira do jogo e manda para o planejador, que acha o tabuleiro, as cartas da esquerda e os medalhões da direita. */
+async function captureTemple() {
+  try { hidePopup(); hideScan(); if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } else await new Promise(r => setTimeout(r, 40)); const png = (await Scan.capture(gameDisplay(), { x: 0, y: 0, w: 1, h: 1 })).toPNG(); showHome('temple'); send(homeWin, 'templeShot', { png }); } catch (e) { diag('temple', e.message); showHome('temple'); send(homeWin, 'templeShot', { error: e.message }); }
+}
 async function captureStash() {
   try { hidePopup(); hideScan(); await new Promise(r => setTimeout(r, 40)); const d = gameDisplay(); const img = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); showHome('stash'); send(homeWin, 'stashShot', { busy: true }); send(homeWin, 'stashShot', await stash.load(img, true)); } catch (e) { diag('stash', e.message); showHome('stash'); send(homeWin, 'stashShot', { error: e.message }); }
 }
@@ -400,6 +404,7 @@ function ipc() {
   h('chat', async (id, cmd) => { const t = trades.find(x => x.id === id); if (!t) return false; const who = t.who; const c = { invite: `/invite ${who}`, trade: `/tradewith ${who}`, kick: `/kick ${who}`, hideout: `/hideout ${who}`, wait: `@${who} One moment, please.`, thanks: `@${who} ${S.thanks}` }[cmd]; if (cmd === 'done') { t.done = true; all('trades', trades); syncTrades(true); return true; } if (!c) return false; const ok = await chat(c); if (cmd === 'thanks') { t.done = true; all('trades', trades); } syncTrades(true); return ok; });
   h('update', () => updater.view()); h('changelog', () => ({ list: news.LIST, fresh: S.seenVersion === app.getVersion() ? [] : news.since(S.seenVersion, app.getVersion()) })); h('updateCheck', () => updater.check()); h('updateAccept', () => updater.accept()); h('updateLater', () => updater.later()); h('itemInfo', n => { const r = require('../core/iteminfo').info(n); return r && { ...r, ex: r.x ? exchange.price(r.x)?.ex ?? null : null, rates: exchange.rates() }; }); h('keywords', () => require('../core/iteminfo').keywords()); h('craft', (f, ...a) => dispatch(craft, f, ...a)); h('profit', () => profit.view()); h('profitFind', () => profit.find()); h('boots', () => boots.view()); h('bootsScan', (on, cats) => boots.scan(on, cats)); h('profitBuilds', (op, a) => (op === 'paste' ? pasteBuild() : profit.buildsOp(op, a))); h('profitDeal', (op, a) => profit.deal(op, a)); h('profitCfg', p => profit.config(p)); h('profitScan', (on, force, only) => profit.scan(on, force, only)); h('stashOpen', openStash); h('stashGrid', o => stash.grid(o)); h('stashRead', o => stash.read(o)); h('stashLock', (on, o) => stash.lock(!!on, o)); h('stashSet', (id, p) => stash.set(id, p)); h('stashMarket', (on, only) => stash.market(on, only)); h('stashClear', () => stash.clear());
   h('tradeUse', () => trade.usage()); h('nodes', q => (q ? Atlas.search(q) : Atlas.special).map(nodeView)); h('node', id => nodeView(Atlas.byId.get(id))); h('dropPrice', priceDrop);
+  h('templeRead', () => { if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.')); homeWin.hide(); setTimeout(captureTemple, 700); return true; });
   h('scan', (kind, toTab) => { if (!focusGame()) throw new Error(tr('Path of Exile 2 isn\'t open.')); homeWin.hide(); setTimeout(() => scan(kind, !!toTab), 700); return true; });
   const pickImage = async data => { let img; if (data) img = nativeImage.createFromBuffer(Buffer.from(data)); else { const r = await dialog.showOpenDialog(homeWin, { filters: [{ name: 'PNG, JPG', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'] }); if (!r.filePaths[0]) return null; img = nativeImage.createFromPath(r.filePaths[0]); } if (img.isEmpty()) throw new Error(tr("Couldn't open that image. Use PNG or JPG.")); return img; };
   // abas do Value Scanner
@@ -458,5 +463,5 @@ app.whenReady().then(async () => {
   if (!process.argv.includes('--hidden')) { homeWin.once('ready-to-show', () => showHome()); setTimeout(() => { if (!homeWin.isVisible()) showHome(); }, 5000).unref?.(); }
   alerts.start(); loadLeagues().catch(e => send(homeWin, 'netError', e.message)); syncMarket(); setInterval(syncMarket, 10 * 60e3); setInterval(() => loadLeagues().catch(() => {}), 3 * 3600e3);
   diag('início', app.getVersion(), process.platform, win32 ? 'win32 ok' : 'sem win32'); if (win32) setInterval(pollGame, 120);
-  if (DEV && process.env.VC_MOCK) require(path.resolve(process.env.VC_MOCK)).run?.({ app, openItem, showPopup, showHome, onLog, scan, popup, homeWin, scanWin, tradeWin, send, S, exchange, openTrades, Scan, stash, applyLang, showScan, screen, Atlas, nodeView });
+  if (DEV && process.env.VC_MOCK) require(path.resolve(process.env.VC_MOCK)).run?.({ app, openItem, showPopup, showHome, onLog, scan, popup, homeWin, scanWin, tradeWin, send, S, exchange, openTrades, Scan, stash, applyLang, showScan, screen, Atlas, nodeView, captureTemple });
 });
