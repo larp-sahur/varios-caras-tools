@@ -117,9 +117,9 @@ function snap(data, W, H, type) {
   const g = locate(d, w, h, s.cols, s.rows, cell, false); if (!g || g.full < 0.6) return null; const x = g.x + x0, y = g.y + y0, off = Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) / H * 1080; return off < 4.6 || (g.full > 0.95 && off < 12) ? { ...g, x, y } : null;
 }
 /** Procura a janela no lado da tela em que ela abre. */
-function seek(data, W, H, type, cell = H * CELL) {
+function seek(data, W, H, type, cell = H * CELL, min = 0.8) {
   const s = SPOT[type]; if (!s || type === 'special') return null; const x0 = type === 'inventory' ? Math.floor(W * 0.45) : 0, x1 = type === 'inventory' ? W : Math.min(W, Math.ceil(Math.max(W * 0.55, cell * 13.5))), w = x1 - x0, d = new Uint8Array(w * H * 4); for (let y = 0; y < H; y++) d.set(data.subarray((y * W + x0) * 4, (y * W + x1) * 4), y * w * 4);
-  let best = null; for (const k of [1, 1.031]) { /* com controle, as casas são um pouco maiores */ const g = locate(d, w, H, s[2], s[3], (type === 'quad' ? cell / 2 : cell) * k, false); if (g && (!best || g.full > best.full)) best = g; if (best?.full > 0.95) break; } return best && best.full > 0.8 ? { ...best, x: best.x + x0 } : null;
+  let best = null; for (const k of [1, 1.031]) { /* com controle, as casas são um pouco maiores */ const g = locate(d, w, H, s[2], s[3], (type === 'quad' ? cell / 2 : cell) * k, false); if (g && (!best || g.full > best.full)) best = g; if (best?.full > 0.95) break; } return best && best.full > min ? { ...best, x: best.x + x0 } : null;
 }
 
 // ---------- leitura
@@ -255,10 +255,21 @@ function align(pic, g) {
   let best = [], top = -1e9; for (const z of [0, -0.004, 0.004]) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const q = { ...g, x: g.x + i * st - g.w * z / 2, y: g.y + j * st - g.h * z / 2, w: g.w * (1 + z), h: g.h * (1 + z) }, v = val(q); if (v > top + 0.01) { top = v; best = [q]; } else if (v > top - 0.01) best.push(q); }
   const m = k => best.reduce((a, q) => a + q[k], 0) / best.length, c = { ...g, x: m('x'), y: m('y'), w: m('w'), h: m('h') }; if (val(c) >= top - 0.01) return c; const d = q => Math.hypot(q.x - c.x, q.y - c.y, q.w - c.w); return best.sort((a, b) => d(a) - d(b))[0];
 }
+const near = (g, W, H) => g.x > -3 && g.y > -3 && g.x + g.w < W + 3 && g.y + g.h < H + 3;
+/**
+ * Quase nenhum item reconhecido numa aba com itens: a grade pode ter encaixado no meio das casas, onde elas também parecem ocupadas.
+ * Tenta o lugar padrão da janela e deslocamentos de frações de casa; só troca se reconhecer com certeza muito mais itens.
+ */
+function rescue(pic, W, H, g, r, templates, opt) {
+  const sure = z => z.found.reduce((a, f) => a + (f.sure ? f.w * f.h : 0), 0), miss = z => z.unknown.reduce((a, u) => a + (u.w || 1) * (u.h || 1), 0) + z.found.reduce((a, f) => a + (f.sure ? 0 : f.w * f.h), 0), n0 = sure(r), m0 = miss(r); if (m0 < 4 || n0 * 4 > m0) return { g, r };
+  const cw = g.w / g.cols, ch = g.h / g.rows, home = opt.home ? spot(opt.home, W, H) : null, tries = home && home.cols === g.cols && home.rows === g.rows ? [{ ...g, x: home.x, y: home.y, w: home.w, h: home.h }] : []; for (const k of [-1 / 3, 1 / 3, -1 / 6, 1 / 6, 1 / 2]) tries.push({ ...g, x: g.x + k * cw }, { ...g, y: g.y + k * ch });
+  let best = { g, r }, top = Math.max(2, n0 * 2); for (const q of tries) { if (!near(q, W, H)) continue; const z = scan(pic, W, H, q, templates, opt), v = sure(z); if (v > top) { top = v; best = { g: q, r: z }; } if (v > 3 && v * 2 > miss(z)) break; }
+  return best;
+}
 /** Lê uma grade em duas passadas: acha itens certos, alinha e lê de novo. */
-function read(data, W, H, g, templates, opt) { const pic = new Pic(data, W, H); if (opt?.ritual) g = align(pic, g); let r = scan(pic, W, H, g, templates, opt);
+function read(data, W, H, g, templates, opt) { const pic = new Pic(data, W, H); if (opt?.ritual) g = align(pic, g); let r = scan(pic, W, H, g, templates, opt); let off = false; if (!opt?.ritual) { const q = rescue(pic, W, H, g, r, templates, opt || {}); off = q.g !== g; g = q.g; r = q.r; }
   const good = z => z.found.reduce((a, f) => a + (f.sure ? f.s * f.w * f.h : 0), 0) - z.unknown.length * 0.3 + (z.frames || 0) * 0.8;
-  if (opt?.auto) { const g0 = g; let top = good(r); for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) { const q = { ...g0, x: g0.x + i * g0.w / g0.cols, y: g0.y + j * g0.h / g0.rows }; if (q.x < -3 || q.y < -3 || q.x + q.w > W + 3 || q.y + q.h > H + 3) continue; const z = scan(pic, W, H, q, templates, opt), v = good(z); if (v > top + 0.5) { top = v; r = z; g = q; } } } const g2 = refine(pic, g, r.found, templates); if (g2 !== g) { const q = scan(pic, W, H, g2, templates, opt); const sum = z => z.found.reduce((a, f) => a + f.s, 0); if (sum(q) >= sum(r) - 0.3) { r = q; g = g2; } } return { ...r, grid: g }; }
+  if (opt?.auto || off) { const g0 = g; let top = good(r); for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) { const q = { ...g0, x: g0.x + i * g0.w / g0.cols, y: g0.y + j * g0.h / g0.rows }; if (q.x < -3 || q.y < -3 || q.x + q.w > W + 3 || q.y + q.h > H + 3) continue; const z = scan(pic, W, H, q, templates, opt), v = good(z); if (v > top + 0.5) { top = v; r = z; g = q; } } } const g2 = refine(pic, g, r.found, templates); if (g2 !== g) { const q = scan(pic, W, H, g2, templates, opt); const sum = z => z.found.reduce((a, f) => a + f.s, 0); if (sum(q) >= sum(r) - 0.3) { r = q; g = g2; } } return { ...r, grid: g }; }
 
 /** Aba especial (moedas, essências...): procura ícones 1×1 em qualquer posição. `cell` em pixels. */
 function free(data, W, H, area, cell, templates, { min = 0.8 } = {}) {
@@ -284,4 +295,4 @@ const FJ = []; for (const z of [-0.06, 0, 0.06]) for (const dx of [-0.08, 0, 0.0
 function ncc(v, t) { let mu = 0, sw = 0; const { idx, w, d } = t; for (let k = 0; k < idx.length; k++) { mu += v[idx[k]] * w[k]; sw += w[k]; } mu /= sw; let s = 0, q = 0; for (let k = 0; k < idx.length; k++) { const e = v[idx[k]] - mu; s += w[k] * e * d[k]; q += w[k] * e * e; } ncc.gain = Math.sqrt(q / sw); return q > 0 ? s / Math.sqrt(q * t.q) : 0; }
 function alphaTemplate(rgb, al, n, num) { const idx = [], w = [], d = []; let mu = 0, sw = 0; for (let o = 0; o < al.length; o++) { const i = o % n, j = (o / n) | 0; if (al[o] < 0.5 || (num && j < n * 0.36 && i < n * 0.5)) continue; for (let z = 0; z < 3; z++) { idx.push(o * 3 + z); w.push(al[o]); d.push(rgb[o * 3 + z]); mu += rgb[o * 3 + z] * al[o]; sw += al[o]; } } if (!sw) return { idx, w, d, q: 1, sd: 1 }; mu /= sw; let q = 0; for (let k = 0; k < d.length; k++) { d[k] -= mu; q += w[k] * d[k] ** 2; } return { idx: Uint16Array.from(idx), w: Float32Array.from(w), d: Float32Array.from(d), q: q || 1, sd: Math.sqrt(q / sw) || 1 }; }
 
-module.exports = { locate, spot, snap, seek, frames, align, cover, read, refine, free, CELL, HEIGHTS, Pic, template, scan, findGrid, occupied, dims };
+module.exports = { locate, SPOT, spot, snap, seek, frames, align, cover, read, refine, free, CELL, HEIGHTS, Pic, template, scan, findGrid, occupied, dims };

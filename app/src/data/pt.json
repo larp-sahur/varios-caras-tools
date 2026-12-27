@@ -2200,5 +2200,8 @@
  "word, word": "palavra, palavra",
  "{0} more. Type part of the name to find them.": "Mais {0}. Digite parte do nome para achar.",
  "{0}, from": "{0}, de",
- "{0}, to": "{0}, até"
+ "{0}, to": "{0}, até",
+ "Resolution: automatic": "Resolução: automática",
+ "Game resolution": "Resolução do jogo",
+ "Your game’s resolution. Choose it before capturing if the lines don’t match the slots.": "A resolução do seu jogo. Escolha antes de capturar se as linhas não baterem com as casas."
 }

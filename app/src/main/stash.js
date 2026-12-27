@@ -2,7 +2,7 @@
 // Avalia um inventário ou aba do stash a partir de uma imagem.
 const { Worker } = require('worker_threads'), path = require('path'), fs = require('fs');
 const { nativeImage } = require('electron');
-const { tr } = require('../core/i18n'); const Scan = require('./scan'), G = require('../core/gamedata'); const { CELL, HEIGHTS } = require('../core/slots');
+const { tr } = require('../core/i18n'); const Scan = require('./scan'), G = require('../core/gamedata'); const { CELL, HEIGHTS, SPOT, spot } = require('../core/slots');
 const { Sales } = require('../core/sales');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const VARIANT = /^(Runeforged|Runemastered|Refined) /, FORGED = /^(Runeforged|Runemastered) /;
@@ -21,9 +21,19 @@ class Stash {
     for (const [id, items] of Scan.allIcons()) { const f = Scan.fileOf(this.dir, id); if (!fs.existsSync(f)) continue; const im = nativeImage.createFromPath(f); if (im.isEmpty()) continue; const { data, width, height } = Scan.rgba(im), it = items[0]; b.push({ id, px: Uint8Array.from(data), pw: width, ph: height, w: it.w || 1, h: it.h || 1, cur: items.some(i => i.t || i.x) }); if (b.length >= 60) { await flush(); await wait(0); } }
     await flush(); this.eng.loaded = n;
   }
+  /**
+   * Resolução do jogo escolhida pelo usuário, diferente da tela capturada: ou o jogo está esticado na tela inteira, ou numa janela desse tamanho.
+   * Fica com a versão em que a janela do baú aparece melhor; sem nenhuma, vale a tela esticada.
+   */
+  async fit(img, res, type) {
+    const [w, h] = (/^\d+x\d+$/.test(res || '') ? res.split('x').map(Number) : []), { width: W, height: H } = img.getSize(); if (!w || (w === W && h === H)) return img;
+    this.res = true; const whole = img.resize({ width: w, height: h, quality: 'best' }); if (w > W || h > H || !SPOT[type] || type === 'special') return whole;
+    const a = Scan.rgba(whole), g = await this.#call('spot', { data: a.data, W: w, H: h, type }), b = Scan.rgba(img), k = await this.#call('spot', { data: b.data, W, H, type, cell: h * CELL }); if (!k || (g && g.full >= k.full)) return whole;
+    const s = spot(type, w, h), c = (v, m) => Math.max(0, Math.min(m, Math.round(v))); return img.crop({ x: c(k.x - s.x, W - w), y: c(k.y - s.y, H - h), width: w, height: h });
+  }
   /** Imagem nova. `screen`: captura da tela inteira, em que o tamanho da célula é conhecido. */
   async load(img, screen) {
-    this.market(false); this.img = img; this.px = null; this.rows = []; this.unknown = []; const { width: W, height: H } = img.getSize(); this.full = screen || (HEIGHTS.includes(H) && W / H > 1.45); const small = W > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; const s = this.settings().stash;
+    this.res = false; if (screen) img = await this.fit(img, this.settings().stash.res, this.settings().stash.type); this.market(false); this.img = img; this.px = null; this.rows = []; this.unknown = []; const { width: W, height: H } = img.getSize(); this.full = screen || (HEIGHTS.includes(H) && W / H > 1.45); const small = W > 1600 ? img.resize({ width: 1600, quality: 'better' }) : img; const s = this.settings().stash;
     return { w: W, h: H, url: 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64'), full: this.full, slot: Math.round(H * CELL), type: s.type, cols: s.cols, rows: s.rows, ...(await this.grid(s)) };
   }
   #pixels() { return (this.px ??= Scan.rgba(this.img)); }
@@ -38,14 +48,14 @@ class Stash {
   async grid({ type, cols, rows }) {
     this.fixed = false; if (!this.img) return { rect: null };
     // tela inteira: baú e inventário têm lugar fixo, conferido na hora. Se a interface for outra (controle, pasta de abas), a grade é procurada
-    if (this.full && type !== 'custom') { const p = this.#pixels(), g = await this.#call('spot', { data: p.data, W: p.width, H: p.height, type }); if (g) { this.fixed = true; return { rect: { x: g.x / p.width, y: g.y / p.height, w: g.w / p.width, h: g.h / p.height }, sure: true, fixed: true, ...(type === 'special' ? { slot: Math.round(p.height * CELL) } : {}) }; } }
+    if (this.full && type !== 'custom') { const p = this.#pixels(), g = await this.#call('spot', { data: p.data, W: p.width, H: p.height, type }) || (this.res && type !== 'special' ? spot(type, p.width, p.height) : null); /* resolução escolhida: vale o lugar padrão, e a leitura confere pelos itens */ if (g) { this.fixed = true; return { rect: { x: g.x / p.width, y: g.y / p.height, w: g.w / p.width, h: g.h / p.height }, sure: true, fixed: true, ...(type === 'special' ? { slot: Math.round(p.height * CELL) } : {}) }; } }
     const lk = this.locked({ type, cols, rows }); if (lk) return { rect: lk.rect, sure: true, locked: true, ...(lk.slot ? { slot: lk.slot } : {}) }; const p = this.#pixels(), key = `${type}:${cols}x${rows}:${p.width}x${p.height}`, old = this.settings().stash.rects[key]; if (old) return { rect: old, sure: true }; if (type === 'special') return { rect: { x: 0.02, y: 0.12, w: 0.34, h: 0.6 }, sure: false };
     const cell = this.full && type !== 'custom' ? p.height * CELL * (cols === 24 ? 0.5 : 1) : undefined; const g = await this.#call('grid', { data: p.data, W: p.width, H: p.height, cols, rows, cell });
     return g ? { rect: { x: g.x / p.width, y: g.y / p.height, w: g.w / p.width, h: g.h / p.height }, sure: g.sure } : { rect: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, sure: false };
   }
   async read({ type, cols, rows, rect, slot, moved }) {
     if (!this.img) throw new Error(tr('Open a screenshot first.')); this.market(false); await this.#templates(); const fix = this.fixed && !moved, lk = fix ? null : this.locked({ type, cols, rows }); if (lk) { rect = lk.rect; slot = lk.slot || slot; } const p = this.#pixels(), W = p.width, H = p.height, a = { x: rect.x * W, y: rect.y * H, w: rect.w * W, h: rect.h * H }; let r, unitW, unitH;
-    if (type === 'special') { const ids = [...Scan.allIcons()].filter(([, v]) => v.some(i => i.t || i.x)).map(([k]) => k); r = await this.#call('free', { data: p.data, W, H, area: a, cell: slot || H * CELL, ids }); } else { r = await this.#call('read', { data: p.data, W, H, g: { ...a, cols, rows }, auto: !moved && !lk && !fix }); const g = r.grid; unitW = g.w / cols; unitH = g.h / rows; for (const f of r.found) { f.x = g.x + f.c * unitW; f.y = g.y + f.r * unitH; f.px = unitW; } r.unknown = r.unknown.map(u => ({ x: (g.x + u.c * unitW) / W, y: (g.y + u.r * unitH) / H, w: unitW / W, h: unitH / H })); rect = { x: g.x / W, y: g.y / H, w: g.w / W, h: g.h / H }; }
+    if (type === 'special') { const ids = [...Scan.allIcons()].filter(([, v]) => v.some(i => i.t || i.x)).map(([k]) => k); r = await this.#call('free', { data: p.data, W, H, area: a, cell: slot || H * CELL, ids }); } else { r = await this.#call('read', { data: p.data, W, H, g: { ...a, cols, rows }, auto: !moved && !lk && !fix, home: this.full && type !== 'custom' ? type : null }); const g = r.grid; unitW = g.w / cols; unitH = g.h / rows; for (const f of r.found) { f.x = g.x + f.c * unitW; f.y = g.y + f.r * unitH; f.px = unitW; } r.unknown = r.unknown.map(u => ({ x: (g.x + u.c * unitW) / W, y: (g.y + u.r * unitH) / H, w: unitW / W, h: unitH / H })); rect = { x: g.x / W, y: g.y / H, w: g.w / W, h: g.h / H }; }
     const icons = Scan.allIcons(); let id = 0;
     this.rows = r.found.map(f => { const o = this.#options(f, icons); const it = o.list[0]; return { id: ++id, box: { x: f.x / W, y: f.y / H, w: f.px * f.w / W, h: f.px * f.h / H }, options: o.list.map(i => G.items.indexOf(i)), key: G.items.indexOf(it), sure: f.sure && !o.shared, shared: o.shared, score: f.s, qty: 1, qtySure: true, on: true, f }; });
     this.note = null; await this.#counts(p, this.rows.filter(x => this.#kind(x) === 'currency' && x.f.w === 1 && x.f.h === 1)); this.rows.forEach(x => delete x.f); this.unknown = r.unknown;
