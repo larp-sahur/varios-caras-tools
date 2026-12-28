@@ -64,7 +64,15 @@ function finish(look, act, o) {
   const x = {}; for (const n of LOOK) if (look[n] !== undefined && look[n] !== null) x[n] = String(look[n]);
   if (x.SetFontSize && o.size && act !== 'hide') x.SetFontSize = String(Math.max(1, Math.min(45, +x.SetFontSize + o.size)));
   const snd = LOOK.filter(n => /Alert/.test(n) && !/Drop/.test(n)); if (act === 'hide' || o.mute) for (const n of snd) delete x[n]; else if (o.vol !== undefined && o.vol !== 100) for (const n of snd) if (x[n] && !/^"?None/.test(x[n])) x[n] = scale(x[n], o.vol);
+  if (act !== 'hide') { if (o.min && +(x.SetFontSize || 32) < o.min) x.SetFontSize = String(o.min); if (o.alpha < 100 && x.SetBackgroundColor) { const c = x.SetBackgroundColor.split(/\s+/); c[3] = String(Math.min(+(c[3] ?? 255), Math.round(255 * o.alpha / 100))); x.SetBackgroundColor = c.join(' '); } }
+  if (o.notext) delete x.SetTextColor; if (o.noborder) delete x.SetBorderColor; if (o.nobg) delete x.SetBackgroundColor;
   if (act === 'hide' || o.nobeam) delete x.PlayEffect; if (act === 'hide' || o.noicon) delete x.MinimapIcon; return x;
+}
+/** Regras do NeverSink para esconder tipos de equipamento, desligadas de fábrica: a parte "My build" liga as que a pessoa pediu. */
+const BUILD = /^endgame->conditionalhiders->(?:crafting|rare)\|(?:(hideweaponsbytype)|(ar|ev|es|arev|ares|eves)hider)$/;
+function hider(r, o) {
+  const m = r.k.match(BUILD), b = o.build; if (!m || !b) return null; let c = b.camp ? r.c.filter(l => l !== 'AreaLevel >= 65') : r.c;
+  if (m[2]) return b.a?.includes(m[2]) ? c : null; const w = names(r.c.find(l => /^Class\b/.test(l)) || '').filter(n => b.w?.includes(n)); if (!w.length) return null; return c.map(l => (/^Class\b/.test(l) ? `Class == ${w.map(n => `"${n}"`).join(' ')}` : l));
 }
 /** As regras como vão para o arquivo, na ordem. O simulador usa esta mesma lista. */
 function rules(P, prof) {
@@ -73,8 +81,8 @@ function rules(P, prof) {
   for (const r of prof.own || []) out.push({ k: 'own|' + r.id, own: true, name: r.name, act: r.act, cond: r.cond, look: finish(r.look || {}, r.act, o) });
   if (prof.rawOnly) return out; // filtro de outro autor, trazido como texto: vale só ele
   P.rules.forEach((r, i) => {
-    const e = prof.edits?.[r.k] || {}, was = ACT[+st.a[i]], style = P.looks[st.l[i]], look = { ...style, ...e.look }, cond = []; let act = e.act || was, empty = false;
-    for (const l of e.cond || r.c) { let x = e.num?.[l] || l; if (/^BaseType\b/.test(l) && (e.add?.length || e.del?.length)) { x = withBases(l, e); if (!x) { empty = true; continue; } } cond.push(x); }
+    const e = prof.edits?.[r.k] || {}, was = ACT[+st.a[i]], style = P.looks[st.l[i]], look = { ...style, ...e.look }, cond = []; let act = e.act || was, empty = false; const hid = !e.act && !e.cond && hider(r, o); if (hid) act = 'hide';
+    for (const l of e.cond || hid || r.c) { let x = e.num?.[l] || l; if (/^BaseType\b/.test(l) && (e.add?.length || e.del?.length)) { x = withBases(l, e); if (!x) { empty = true; continue; } } cond.push(x); }
     if (empty) act = 'off'; out.push({ k: r.k, s: r.s, act, was, empty, edited: Object.keys(e).length > 0, base: style, cond, look: finish(look, act, o) });
   });
   return out;
