@@ -1,5 +1,5 @@
 'use strict';
-const TABS = [['mercado', tr('Currency rates')], ['busca', tr('Market search')], ['valor', tr('Value Scanner')], ['lucro', tr('Profit Finder')], ['craft', 'Craft'], ['chars', tr('Characters')], ['building', tr('Building')], ['avaliacoes', tr('Price checks')], ['trocas', tr('Trades')], ['atlas', 'Atlas Loot'], ['regex', 'Regex'], ['filter', tr('Filter')], ['temple', tr('Temple Builder')], ['guide', tr('Expedition Guide')], ['ajustes', tr('Settings')]].filter(([k]) => !(window.HIDE_TABS || []).includes(k));
+const TABS = [['mercado', tr('Currency rates')], ['busca', tr('Market search')], ['valor', tr('Value Scanner')], ['lucro', tr('Profit Finder')], ['craft', 'Craft'], ['chars', tr('Characters')], ['building', tr('Building')], ['avaliacoes', tr('Price checks')], ['trocas', tr('Trades')], ['atlas', 'Atlas Loot'], ['regex', 'Regex'], ['filter', tr('Loot Filter')], ['temple', tr('Temple Builder')], ['guide', tr('Expedition Guide')], ['ajustes', tr('Settings')]].filter(([k]) => !(window.HIDE_TABS || []).includes(k));
 /** As partes do app, no alto: Path of Exile 2 reúne as abas do menu à esquerda; o compartilhamento de tela e os ajustes do app (engrenagem) ocupam a janela toda. */
 let poeTab = 'mercado', beforeApp = 'mercado';
 /** Ícone do jogo instalado no PC; o desenho fica até ele chegar, ou se o jogo não for encontrado. */
