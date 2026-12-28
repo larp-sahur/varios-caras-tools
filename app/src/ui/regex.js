@@ -18,18 +18,20 @@ function rxRow(m) {
   return h('div', { class: 'rxr' + (w ? ' w' : a ? ' a' : '') }, box, h('span', { class: 'rxt' }, m.n), b('want', tr('Want'), 'w'), b('avoid', tr('Avoid'), 'a'));
 }
 function rxList() {
-  const box = $('#rxl'); if (!box) return; const s = rxS(), q = RX.q.toLowerCase().split(/\s+/).filter(Boolean), c = s.cls ?? '', on = m => rxOf('want', m.t) || rxOf('avoid', m.t);
-  const l = RX.v.mods.filter(m => (!RX.only || on(m)) && (c === '' || RX.cat !== 'gear' || m.c.includes(+c)) && q.every(w => m.n.toLowerCase().includes(w))), cut = l.slice(0, 150), g = RX.cat === 'gear' ? [['', cut]] : [[tr('Prefixes'), cut.filter(m => m.g !== 'S')], [tr('Suffixes'), cut.filter(m => m.g === 'S')]];
+  const box = $('#rxl'); if (!box) return; const s = rxS(), q = RX.q.toLowerCase().split(/\s+/).filter(Boolean), c = s.cls ?? '', on = m => rxOf('want', m.t) || rxOf('avoid', m.t), ty = RX.cat === 'tablet' && s.types?.length ? RX.v.types.map(([k], i) => (s.types.includes(k) ? i : -1)).filter(i => i >= 0) : null, own = m => ty && m.c.length < RX.v.types.length;
+  const l = RX.v.mods.filter(m => (!RX.only || on(m)) && (c === '' || RX.cat !== 'gear' || m.c.includes(+c)) && (!ty || on(m) || ty.some(i => m.c.includes(i))) && q.every(w => m.n.toLowerCase().includes(w))), cut = l.slice(0, 150), shared = cut.filter(m => !own(m));
+  // com o tipo de tabuleta escolhido, os modificadores só dele vêm primeiro
+  const g = RX.cat === 'gear' ? [['', cut]] : [...(ty ? RX.v.types.map(([, n], i) => [n, cut.filter(m => own(m) && m.c[0] === i)]) : []), [tr('Prefixes'), shared.filter(m => m.g !== 'S')], [tr('Suffixes'), shared.filter(m => m.g === 'S')]];
   fill(box, g.map(([t, r]) => r.length ? [t && h('h4', null, t), r.map(rxRow)] : null), !l.length && h('p', { class: 'dim' }, tr('Nothing found.')), l.length > cut.length && h('p', { class: 'dim sm' }, tr('{0} more. Type part of the name to find them.', l.length - cut.length)));
 }
-const rxChips = (k, list) => h('div', { class: 'row wrap' }, list.map(([v, l]) => { const on = () => (rxS()[k] || []).includes(v), b = h('button', { class: on() ? 'on' : '', 'aria-pressed': String(on()), onclick: () => { const o = rxS()[k] || []; rxSet(k, on() ? o.filter(x => x !== v) : [...o, v]); b.classList.toggle('on', on()); b.setAttribute('aria-pressed', String(on())); } }, l); return b; }));
+const rxChips = (k, list, then) => h('div', { class: 'row wrap' }, list.map(([v, l]) => { const on = () => (rxS()[k] || []).includes(v), b = h('button', { class: on() ? 'on' : '', 'aria-pressed': String(on()), onclick: () => { const o = rxS()[k] || []; rxSet(k, on() ? o.filter(x => x !== v) : [...o, v]); b.classList.toggle('on', on()); b.setAttribute('aria-pressed', String(on())); then?.(); } }, l); return b; }));
 const rxSel = (k, list, label) => h('select', { 'aria-label': label, onchange: e => rxSet(k, e.target.value) }, list.map(([v, l]) => h('option', { value: v, selected: String(rxS()[k] ?? '') === v ? true : null }, l)));
 const rxTo = (a, b, from, to, label) => { const n = [['', tr('Any')], ...Array.from({ length: to - from + 1 }, (_, i) => [String(from + i), String(from + i)])]; return h('div', { class: 'row' }, rxSel(a, n, tr('{0}, from', label)), tr('to'), rxSel(b, n, tr('{0}, to', label))); };
 function rxDetails() {
   const s = rxS(), v = RX.v, f = (l, x, w) => h('div', { class: w ? 'rxp w' : 'rxp' }, h('span', { class: 'dim' }, l), x), rar = [['normal', tr('Normal')], ['magic', tr('Magic')], ['rare', tr('Rare')], ...(RX.cat === 'gear' || RX.cat === 'relic' ? [['unique', tr('Unique')]] : [])];
   return h('div', { class: 'rxd' }, f(tr('Rarity'), rxChips('rarity', rar), 1), RX.cat !== 'relic' && f(tr('Corrupted'), rxSel('corr', [['', tr('Any')], ['yes', tr('Yes')], ['no', tr('No')]], tr('Corrupted'))),
     RX.cat === 'way' && [f(tr('Tier'), rxTo('tierMin', 'tierMax', 1, 16, tr('Tier'))), f(tr('Revives'), rxTo('revMin', 'revMax', 0, 6, tr('Revives'))), v.props.map(([k, l]) => f(l, h('div', { class: 'row' }, rxNum(s.props?.[k], x => rxSet('props', { ...rxS().props, [k]: x }), { placeholder: tr('min.'), 'aria-label': tr('Minimum: {0}', l) }), '%')))],
-    RX.cat === 'tablet' && [f(tr('Type'), rxChips('types', v.types), 1), f(tr('Uses left'), rxNum(s.uses, x => rxSet('uses', x), { placeholder: tr('min.'), 'aria-label': tr('Uses left') }))],
+    RX.cat === 'tablet' && [f(tr('Type'), rxChips('types', v.types, rxList), 1), f(tr('Uses left'), rxNum(s.uses, x => rxSet('uses', x), { placeholder: tr('min.'), 'aria-label': tr('Uses left') }))],
     f(tr('Must contain'), h('input', { value: s.inc || '', placeholder: tr('any of: word, word'), 'aria-label': tr('Must contain'), oninput: e => rxSet('inc', e.target.value) }), 1), f(tr('Must not contain'), h('input', { value: s.exc || '', placeholder: tr('word, word'), 'aria-label': tr('Must not contain'), oninput: e => rxSet('exc', e.target.value) }), 1));
 }
 const rxSay = (t, err = false) => { RX.note = t; RX.err = err; rxSide(); };
