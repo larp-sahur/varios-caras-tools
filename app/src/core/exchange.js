@@ -119,6 +119,7 @@ class Exchange {
       for (const x of res) if (x.status === 'fulfilled') { this.hours[x.value[0]] = x.value[1]; ok++; } else this.error = x.reason.message;
       if (ok) this.onChange?.();
       if (!ok && i >= 0) break; // sem rede: não insiste
+      if (i + 3 < miss.length) await new Promise(r => setTimeout(r, 100)); // cada hora tem uns 4 MB: um respiro entre elas para não pesar com o jogo aberto
     }
     if (ok) { this.error = null; this.save?.(league, { hours: this.hours }); }
   }

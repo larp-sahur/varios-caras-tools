@@ -83,7 +83,7 @@ function lazyWin(file, o, init) {
 function createWindows() {
   const wa = screen.getPrimaryDisplay().workArea; homeWin = makeWin('home.html', { width: Math.min(wa.width - 40, Math.round(1180 * zoom())), height: Math.min(wa.height - 40, Math.round(760 * zoom())), minWidth: 900, minHeight: 560, transparent: false, backgroundColor: '#0c0a08', resizable: true, maximizable: true, minimizable: true, skipTaskbar: false, alwaysOnTop: false, hasShadow: true, title: 'Vários Caras Tools', icon: path.join(__dirname, '..', 'data', 'icon.png') });
   homeWin.on('close', e => { if (!quitting) { e.preventDefault(); homeWin.hide(); } });
-  for (const [e, seen] of [['show', true], ['restore', true], ['hide', false], ['minimize', false]]) homeWin.on(e, () => live?.sync({ seen }));
+  for (const [e, seen] of [['show', true], ['restore', true], ['hide', false], ['minimize', false]]) homeWin.on(e, () => { live?.sync({ seen }); send(homeWin, 'seen', seen); });
   homeWin.on('hide', () => { if (profit?.running) { profit.stop(); send(homeWin, 'profit', profit.view()); } if (stash?.running) send(homeWin, 'stashRows', stash.market(false)); });
   popup = lazyWin('popup.html', { width: 460, height: 720 });
   scanWin = lazyWin('scan.html', { focusable: false }, w => w.setIgnoreMouseEvents(true));
@@ -201,9 +201,11 @@ function marketList() {
   return { rows: out.sort((a, b) => b.ex - a.ex), rates: exchange.rates(), newest: Math.max(0, ...Object.keys(exchange.hours).map(Number)), hours: Object.keys(exchange.hours).length, want: exchange.wanted(S.historyDays).length, busy: !!exchange.busy, error: exchange.error, league: S.league };
 }
 const spark = s => { const n = 24, step = Math.max(1, s.length / n); return Array.from({ length: Math.min(n, s.length) }, (_, i) => s[Math.floor(i * step)].ex); };
-let exTimer = null;
-function exchangeChanged() { clearTimeout(exTimer); exTimer = setTimeout(() => { stash?.reprice(); ritual?.reprice(); if (panels.expedition?.labels.length) send(homeWin, 'panel', panelView('expedition')); all('market', {}); if (popup.isVisible() && state.model?.exchangeIds) send(popup, 'refresh', payload()); }, 400); }
-const syncMarket = () => { if (S.league) return exchange.sync(S.historyDays).catch(() => {}).then(exchangeChanged); };
+let exTimer = null, exAt = 0;
+/** Avisa as telas do preço novo. Durante um download longo, no máximo a cada 3 s. */
+function exchangeChanged() { const ms = exchange.busy && Date.now() - exAt < 3e3 ? 3e3 : 400; if (exTimer && ms > 400) return; clearTimeout(exTimer); exTimer = setTimeout(() => { exTimer = null; exAt = Date.now(); stash?.reprice(); ritual?.reprice(); if (panels.expedition?.labels.length) send(homeWin, 'panel', panelView('expedition')); all('market', {}); if (popup.isVisible() && state.model?.exchangeIds) send(popup, 'refresh', payload()); }, 400); }
+/** `quiet`: a conferência de 10 em 10 minutos, que só mexe nas telas se veio algo novo. */
+const syncMarket = quiet => { if (!S.league) return; const state = () => [Math.max(0, ...Object.keys(exchange.hours).map(Number)), exchange.hours && Object.keys(exchange.hours).length, exchange.error].join(), was = state(); return exchange.sync(S.historyDays).catch(() => {}).then(() => { if (!quiet || state() !== was) exchangeChanged(); }); };
 
 // ---------- leitura de tela
 let scanBusy = false, scanSince = 0;
@@ -369,7 +371,7 @@ const fullLimit = () => { for (const k in trade.lim) trade.lim[k].full = !!S.ful
 const h = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { if (e?.code !== 'RATE') diag('erro', ch, e?.stack || e); return { err: e?.name === 'TimeoutError' ? tr('The site took too long to answer.') : /net::ERR|fetch failed/i.test(e?.message) ? tr('Can\'t reach the site.') : e?.message || (typeof e === 'string' && e.slice(0, 200)) || tr('Unexpected error'), code: e?.code }; } });
 const OPEN = ['https://www.twitch.tv/Jestra1220', 'https://docs.google.com/spreadsheets/d/16YU8mSS7TdLPdmOunVjiPn_NrKVGfcnMkuMQDy8jgZA/', 'https://poe.ninja/poe2/', 'https://images.findagrave.com/photos/2007/185/16721994_118375877259.jpg', 'https://www.pathofexile.com/', 'https://poe2db.tw/', 'https://www.poe2wiki.net/', 'https://beta.craftofexile.com/'];
 function ipc() {
-  h('init', () => ({ settings: S, share: !!share.url, online: online.n, leagues, evals, bookmarks, trades, keyErrors, version: app.getVersion(), windows: !!win32, icons: Scan.iconState(path.join(store.dir, 'icones')), learned: learner.rows.length, logGuess: log.path, logOk: !!log.timer }));
+  h('init', () => ({ seen: homeWin.isVisible() && !homeWin.isMinimized(), settings: S, share: !!share.url, online: online.n, leagues, evals, bookmarks, trades, keyErrors, version: app.getVersion(), windows: !!win32, icons: Scan.iconState(path.join(store.dir, 'icones')), learned: learner.rows.length, logGuess: log.path, logOk: !!log.timer }));
   h('settings', async patch => {
     const before = S; S = { ...S }; for (const k of Object.keys(patch)) if (k in DEFAULTS) S[k] = patch[k]; saveSettings(); if ('fullLimit' in patch) { fullLimit(); send(homeWin, 'use'); }
     if (patch.language && patch.language !== before.language) setTimeout(applyLang, 50);
@@ -493,7 +495,7 @@ app.whenReady().then(async () => {
   log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess(); if (S.logOn) log.start(S.logPath);
   makeTray();
   if (!process.argv.includes('--hidden')) { homeWin.once('ready-to-show', () => showHome()); setTimeout(() => { if (!homeWin.isVisible()) showHome(); }, 5000).unref?.(); }
-  alerts.start(); loadLeagues().catch(e => send(homeWin, 'netError', e.message)); syncMarket(); setInterval(syncMarket, 10 * 60e3); setInterval(() => loadLeagues().catch(() => {}), 3 * 3600e3);
+  alerts.start(); loadLeagues().catch(e => send(homeWin, 'netError', e.message)); syncMarket(); setInterval(() => syncMarket(true), 10 * 60e3); setInterval(() => loadLeagues().catch(() => {}), 3 * 3600e3);
   diag('início', app.getVersion(), process.platform, win32 ? 'win32 ok' : 'sem win32'); if (win32) setInterval(pollGame, 120);
   if (DEV && process.env.VC_MOCK) require(path.resolve(process.env.VC_MOCK)).run?.({ app, openItem, showPopup, showHome, onLog, scan, popup, homeWin, scanWin, tradeWin, send, S, exchange, openTrades, Scan, stash, applyLang, showScan, screen, Atlas, nodeView, captureTemple });
 });

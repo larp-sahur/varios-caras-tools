@@ -168,3 +168,4 @@ body.shpop{margin:0;height:100vh;overflow:hidden;background:#000}.shaway{border:
 #cog{width:36px;height:34px;border-color:var(--bd)}#cog svg{width:21px;height:21px;stroke-width:1.5}#cog:hover{border-color:var(--sel)}#cog.on{color:var(--amber);border-color:var(--amber)}
 body.home:has(.main.solo) #league{display:none}
 .shhost .shbox{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}.shctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 24px;align-items:start;border-top:1px solid var(--bd);padding-top:12px}.shctl p{margin:4px 0 0}.shhost .shstop{flex:none}@media(min-width:861px){.shhost{grid-template-columns:minmax(0,max(460px,calc((100vh - 430px)*16/9))) minmax(300px,1fr)}.shhost .shside{max-width:520px}}
+html.away *,html.away ::before,html.away ::after{animation-play-state:paused!important}

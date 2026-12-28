@@ -54,7 +54,7 @@ async function egLoad(sync) {
   EGS.busy = false; if (cur === 'guide') drawGuide();
   if (EGS.redo) egLoad(); // chegou preço novo, ou outra liga, durante a leitura
 }
-api.on('market', () => { if (cur === 'guide' && EGS.tab !== 'sheet') egLoad(); });
+api.on('market', () => whenSeen('guide', () => { if (cur === 'guide' && EGS.tab !== 'sheet') egLoad(); }));
 const egRune = (k, s = 26) => { const r = EGS.d.runes[k], n = r[PTL ? 1 : 0], i = h('img', { src: `https://cdn.poe2db.tw/image/Art/2DArt/UIImages/InGame/Expedition/Remnant/${r[2]}.webp`, alt: n, width: s, height: s, loading: 'lazy' }); i.addEventListener('error', () => i.replaceWith(h('span', { class: 'rnt' }, n.replace(/ Rune$|^Runa (d[aeo] )?/, ''))), { once: true }); return h('span', { class: 'rn', title: `${n}: ${r[PTL ? 4 : 3].join('. ')}` }, i); };
 const egLevel = c => (c.to ? tr('{0} to {1}', c.from, c.to) : c.from + '+');
 function egCombos() {
