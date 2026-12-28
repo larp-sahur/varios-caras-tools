@@ -331,7 +331,7 @@
  "none": "nenhum",
  "Thanks, good luck!": "Obrigado, boa sorte!",
  "That text isn't an item I recognize (English and Portuguese clients).": "Não reconheci esse texto como um item (clientes em inglês e português).",
- "Choose a league at the top of the main window.": "Escolha a liga em Ajustes.",
+ "Choose a league at the top of the main window.": "Escolha a liga no topo da janela principal.",
  "Search expired. Search again.": "Busca expirada. Refaça a busca.",
  "Other": "Outros",
  "No rewards recognized in that area.": "Nenhuma recompensa reconhecida nessa área.",
@@ -2266,5 +2266,6 @@
  "1 open suffix": "1 sufixo livre",
  "{0} open suffixes": "{0} sufixos livres",
  "Craft base": "Base de craft",
- "Same base, the modifiers worth keeping and at least the same open prefixes and suffixes": "Mesma base, os modificadores que valem manter e pelo menos os mesmos prefixos e sufixos livres"
+ "Same base, the modifiers worth keeping and at least the same open prefixes and suffixes": "Mesma base, os modificadores que valem manter e pelo menos os mesmos prefixos e sufixos livres",
+ "App settings": "Ajustes do app"
 }
