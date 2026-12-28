@@ -228,12 +228,11 @@ function shSetup() {
 }
 const SHST = { disconnected: tr('reconnecting…') };
 function shHosting() {
-  return h('div', { class: 'shlive' }, h('div', { class: 'shbox' }, shPrev, h('div', { class: 'dim sm' }, tr('You are sharing: {0}', HO.name)), shChat(HO)), h('div', { class: 'shside' },
+  return h('div', { class: 'shlive shhost' }, h('div', { class: 'shbox' }, shPrev, h('div', { class: 'row' }, h('span', { class: 'dim sm grow cut' }, tr('You are sharing: {0}', HO.name)), h('button', { class: 'shstop', onclick: () => shStop(HO) }, tr('Stop sharing'))), h('div', { class: 'shctl' },
     HO.code ? h('div', null, h('div', { class: 'dim sm' }, tr('Your code')), h('div', { class: 'row' }, h('b', { class: 'shcode num' }, HO.code), h('button', { onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(HO.code); b.textContent = tr('Copied'); } catch { /* dá para digitar */ } } }, tr('Copy'))), h('p', { class: 'dim sm' }, tr('Always the same. It works while you are sharing.'))) : h('p', { class: 'dim' }, tr('Creating the room…')),
-    HO.asks.map(a => h('div', { class: 'shask' }, h('span', { class: 'grow' }, tr('{0} wants to watch', a.name)), h('button', { class: 'pri', onclick: () => shOut(a.id, true) }, tr('Accept')), h('button', { onclick: () => shOut(a.id, false) }, tr('Decline')))),
-    shQSel(), shSound(on => { const a = HO.cam?.getAudioTracks()[0]; if (a) a.enabled = on; }, !HO.cam.getAudioTracks().length), !HO.cam.getAudioTracks().length && h('p', { class: 'dim sm' }, tr('No sound: the shared program couldn’t be captured. With a whole screen, the game must be open.')),
-    shAutoBox(), HO.kicked && h('p', { class: 'dim sm' }, tr('Turned off because you removed someone, who could come back with the same code.')),
-    h('button', { class: 'shstop', onclick: () => shStop(HO) }, tr('Stop sharing'))));
+    shQSel(), h('div', { class: 'shopt' }, shSound(on => { const a = HO.cam?.getAudioTracks()[0]; if (a) a.enabled = on; }, !HO.cam.getAudioTracks().length), !HO.cam.getAudioTracks().length && h('p', { class: 'dim sm' }, tr('No sound: the shared program couldn’t be captured. With a whole screen, the game must be open.')),
+    shAutoBox(), HO.kicked && h('p', { class: 'dim sm' }, tr('Turned off because you removed someone, who could come back with the same code.'))))),
+    h('div', { class: 'shside' }, HO.asks.map(a => h('div', { class: 'shask' }, h('span', { class: 'grow' }, tr('{0} wants to watch', a.name)), h('button', { class: 'pri', onclick: () => shOut(a.id, true) }, tr('Accept')), h('button', { onclick: () => shOut(a.id, false) }, tr('Decline')))), shChat(HO)));
 }
 const shSide = (x, p) => p?.chat && h('div', { class: 'shside' }, shChat(x));
 const shAway = x => h('div', { class: 'shaway' }, h('p', null, tr('This screen is open in a separate window.')), h('div', { class: 'row' }, h('button', { onclick: () => x.win?.focus() }, tr('Show the window')), h('button', { onclick: () => shBack(x) }, tr('Bring back to the app'))));
