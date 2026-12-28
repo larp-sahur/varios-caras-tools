@@ -2,7 +2,6 @@
 // Aba Profit Finder: plano para o capital, oportunidades e detalhe com os quatro tipos de preço.
 const PF = { watch: false, d: null, type: '', sel: null, view: 'craft', pick: 0, sw: null, sws: 'best', swm: 10, swn: 100, swv: 10, swg: null, swq: '', swc: '', swi: null, series: null, calc: {} };
 const PT_ = { under: tr('Undervalued item'), niche: tr('Niche combination'), dip: tr('Exchange dip'), spread: tr('Currency spread'), base: tr('Base flip'), item: tr('Finished item flip'), craft: tr('Craft margin') };
-const MODEN = { exchange: tr('Currency exchange'), base: tr('Base flipping'), craft: tr('Crafting arbitrage'), under: tr('Undervalued items'), niche: tr('Niche markets') };
 const BANDN = { low: tr('low, up to 10 div'), medium: tr('medium, 10 to 30 div'), high: tr('high, over 30 div') }, GRADEN = { A: [tr('Priority A'), tr('good margin, measured demand, easy to sell')], B: [tr('Priority B'), tr('good, with some limit on speed, competition or proof')], C: [tr('Priority C'), tr('speculative: uncertain, slow or still falling')] };
 const CURN = { divine: 'divine', chaos: 'chaos', exalted: 'exalted' };
 const grpN = g => (g === 'uniques' ? tr('Uniques') : /\./.test(g) ? tr('From builds') : g === 'exchange' ? tr('Currency exchange') : tr((PF.d.markets.find(m => m[0] === g) || [])[1] || g));
@@ -91,12 +90,8 @@ function pfList(d) {
   const mine = d.crafts.filter(o => o.build), std = d.crafts.filter(o => !o.build && o.state !== 'new'); return [pfAdd(d), mine.length ? h('section', { class: 'pfr' }, h('h3', null, tr('In demand: from the builds you added')), table(mine, true)) : null, std.length ? h('section', { class: 'pfr' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, tr('Common items')), h('button', { class: 'sm', style: 'margin-right:8px', onclick: () => { PF.sel = null; pfBuild('reset'); } }, tr('Clear results'))), table(std, false)) : null, !mine.length && !std.length ? h('p', { class: 'dim', style: 'padding:4px 8px;line-height:1.5' }, tr('Without builds, the button checks common items in the categories above. It takes a few minutes, uses your request limit and stops if you leave this tab.')) : null,
     h('p', { class: 'faint sm', style: 'padding:10px 8px;line-height:1.45' }, tr('For sale: listings with those modifiers or better. The average cost treats each failed attempt as a total loss. Modifier odds aren’t public, so the app assumes equal odds per tier and uses half of the simulated chance.'))];
 }
-/** Nome do anúncio específico: "Doom Mark, Bold Sabatons". */
-const pfItem = l => [l.name && h('span', { class: 'r-' + (l.card?.rarity || '') }, l.name + ', '), l.card?.base || l.type];
 const pfTop = o => (['item', 'under', 'niche'].includes(o.type) ? o.s?.top?.[0] : null);
 const pfHead = l => h('thead', null, h('tr', null, l.map((x, i) => h('th', { class: i ? 'r' : '' }, x))));
-/** Exato para câmbio; no craft é o custo médio por item vendável. */
-const pfTag = o => (o.first && Date.now() - o.first.at < 2 * 36e5 ? h('span', { class: 'badge y-pseudo' }, tr('new')) : o.first && Math.abs(o.buy / o.first.buy - 1) > 0.05 ? h('span', { class: 'badge', title: tr('Buy price since it first showed up, {0}', ago(o.first.at)) }, pct(o.buy / o.first.buy - 1)) : null);
 const pctT = v => (v > 0 ? '+' : '') + Math.round(v * 100) + '%';
 const pfTitle = o => (pfTop(o) ? [pfTop(o).name ? pfTop(o).name + ', ' : '', pfTop(o).card?.base || pfTop(o).type] : tr(o.title));
 // ---- diário

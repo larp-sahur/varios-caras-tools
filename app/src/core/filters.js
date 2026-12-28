@@ -12,7 +12,6 @@ const CATEGORY = { 'Amulet': 'accessory.amulet', 'Ring': 'accessory.ring', 'Belt
 const WEAPON = /^weapon\.(?!sceptre|wand|staff)/;
 const ARMOUR = /^armour\.(?!quiver)/;
 
-const EL = { fire: 1, cold: 1, lightning: 1 };
 const { RES, STR } = V;
 const ATTR = { '# to Strength': 1, '# to Dexterity': 1, '# to Intelligence': 1, '# to all Attributes': 3, '# to Strength and Intelligence': 2, '# to Strength and Dexterity': 2, '# to Dexterity and Intelligence': 2 };
 const LOCAL_DEF = /^(#% increased (Armour|Evasion|Energy Shield|Runic Ward)(, | and |\b)|# to (Armour|Evasion Rating|maximum Energy Shield|maximum Runic Ward)$)/;
