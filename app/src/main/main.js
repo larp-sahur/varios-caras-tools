@@ -224,11 +224,13 @@ async function pricePanel() { const p = panels.well; if (!p?.mods?.length || p.b
 const cropTo = (img, r) => { const { width: w, height: h } = img.getSize(); return img.crop({ x: Math.round(r.x * w), y: Math.round(r.y * h), width: Math.max(8, Math.round(r.w * w)), height: Math.max(8, Math.round(r.h * h)) }); };
 async function scan(kind, toTab) {
   if (scanBusy) return; const again = lastRead?.kind === kind && scanWin.isVisible() && Date.now() - lastRead.at < 2 * 60e3 ? lastRead : null; lastRead = null; let region = again?.region || { x: 0.3, y: 0.08, w: 0.4, h: 0.05 };
-  scanBusy = true; const d = gameDisplay();
+  scanBusy = true; let d = gameDisplay();
   try {
     hidePopup(); if (!again && scanWin.isVisible()) { scanWin.hide(); await new Promise(r => setTimeout(r, 60)); }
     diag('leitura', kind); let img = null; if (!again) {
-      if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } const full = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); if (kind === 'ritual') { await readRitual(full); return; }
+      if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } let full = await Scan.capture(d, { x: 0, y: 0, w: 1, h: 1 }); if (kind === 'ritual') { await readRitual(full); return; }
+      // o mouse pode estar num monitor e o jogo em outro
+      if (!Scan.panel(kind, full)) for (const o of screen.getAllDisplays()) if (o.id !== d.id) { const f = await Scan.capture(o, { x: 0, y: 0, w: 1, h: 1 }); if (Scan.panel(kind, f)) { d = o; full = f; break; } }
       region = findPanel(kind, full);
       img = cropTo(full, region); setPanel(kind, { url: shotUrl(img), at: Date.now(), labels: [], title: '', error: '', mods: null });
     }

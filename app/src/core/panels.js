@@ -5,18 +5,31 @@
 function run(n, ok, gap) { let best = null, a = -1, last = -1; for (let i = 0; i <= n; i++) { if (i < n && ok(i)) { if (a < 0) a = i; last = i; } else if (a >= 0 && (i === n || i - last > gap)) { if (!best || last - a > best[1] - best[0]) best = [a, last]; a = -1; } } return best; }
 const mid = l => [...l].sort((a, b) => a - b)[l.length >> 1];
 
-/** Expedition: tiras claras de papel, uma por recompensa, alinhadas no painel da esquerda. Devolve a área das tiras, em pixels. */
-function rewards(d, W, H) {
-  const st = Math.max(1, Math.round(H / 540)), n = Math.floor(Math.min(W, H * 0.9) / st), rows = []; const paper = (x, y) => { const k = (y * W + x) * 4, r = d[k], g = d[k + 1], b = d[k + 2]; return r > 125 && g > 118 && b > 95 && r - b < 70 && r >= b - 6; };
-  for (let y = 0; y < H; y += st) { const q = run(n, i => paper(i * st, y), Math.ceil(H * 0.035 / st)); if (q && (q[1] - q[0]) * st > H * 0.24 && (q[1] - q[0]) * st < H * 0.6) { let c = 0; for (let i = q[0]; i <= q[1]; i++) if (paper(i * st, y)) c++; if (c / (q[1] - q[0] + 1) > 0.46) rows.push({ y, a: q[0] * st, b: q[1] * st }); } }
-  if (!rows.length) return null; const strips = []; for (const r of rows) { const l = strips[strips.length - 1]; if (l && r.y - l.y1 <= Math.max(st * 3, H * 0.008)) { l.y1 = r.y; l.r.push(r); } else strips.push({ y0: r.y, y1: r.y, r: [r] }); }
-  const ok = strips.filter(b => b.y1 - b.y0 > H * 0.011 && b.y1 - b.y0 < H * 0.07).map(b => ({ ...b, a: mid(b.r.map(x => x.a)), b: mid(b.r.map(x => x.b)) })); if (!ok.length) return null;
+/** Expedition: tiras claras de papel, uma por recompensa, alinhadas. `S`: altura da tela do jogo, que numa imagem recortada não é a da imagem. `t`: brilho da imagem, 1 é o normal. */
+function strips(d, W, H, S, t, wide) {
+  const st = Math.max(1, Math.round(S / 540)), n = Math.floor((wide ? W : Math.min(W, H * 0.9)) / st), rows = []; const paper = (x, y) => { const k = (y * W + x) * 4, r = d[k], g = d[k + 1], b = d[k + 2]; return r > 125 * t && g > 118 * t && b > 95 * t && r - b < 70 * t && r >= b - 6; };
+  for (let y = 0; y < H; y += st) { const q = run(n, i => paper(i * st, y), Math.ceil(S * 0.035 / st)); if (q && (q[1] - q[0]) * st > S * 0.24 && (q[1] - q[0]) * st < S * 0.6) { let c = 0; for (let i = q[0]; i <= q[1]; i++) if (paper(i * st, y)) c++; if (c / (q[1] - q[0] + 1) > 0.46) rows.push({ y, a: q[0] * st, b: q[1] * st }); } }
+  if (!rows.length) return null; const list = []; for (const r of rows) { const l = list[list.length - 1]; if (l && r.y - l.y1 <= Math.max(st * 3, S * 0.008)) { l.y1 = r.y; l.r.push(r); } else list.push({ y0: r.y, y1: r.y, r: [r] }); }
+  const ok = list.filter(b => b.y1 - b.y0 > S * 0.011 && b.y1 - b.y0 < S * 0.07).map(b => ({ ...b, a: mid(b.r.map(x => x.a)), b: mid(b.r.map(x => x.b)) })); if (!ok.length) return null;
   // as tiras têm as mesmas bordas
-  const right = mid(ok.map(b => b.b)), left = mid(ok.map(b => b.a)), same = ok.filter(b => Math.abs(b.b - right) < H * 0.06 && Math.abs(b.a - left) < H * 0.05); if (!same.length) return null; const pad = Math.round(H * 0.004), x = Math.max(0, Math.min(...same.map(b => b.a)) - pad), y = Math.max(0, same[0].y0 - pad), x1 = Math.min(W, right + pad * 2), y1 = Math.min(H, same[same.length - 1].y1 + pad);
+  const right = mid(ok.map(b => b.b)), left = mid(ok.map(b => b.a)), same = ok.filter(b => Math.abs(b.b - right) < S * 0.06 && Math.abs(b.a - left) < S * 0.05); if (!same.length) return null; const pad = Math.round(S * 0.004), x = Math.max(0, Math.min(...same.map(b => b.a)) - pad), y = Math.max(0, same[0].y0 - pad), x1 = Math.min(W, right + pad * 2), y1 = Math.min(H, same[same.length - 1].y1 + pad);
+  if (same.length > 2) { const p = mid(same.slice(1).map((b, k) => b.y0 - same[k].y0)), hh = mid(same.map(b => b.y1 - b.y0)); for (let k = same.length - 1; k > 0; k--) { const g = same[k].y0 - same[k - 1].y0, m = Math.round(g / p); if (p > hh && m > 1 && m < 6 && Math.abs(g / p - m) < 0.15) for (let z = m - 1; z > 0; z--) { const y0 = Math.round(same[k - 1].y0 + g * z / m); same.splice(k, 0, { ...same[k - 1], y0, y1: y0 + hh }); } } }
   // o nome fica encostado à direita, longe dos símbolos das runas: anda para a esquerda até o primeiro vão largo
-  const bars = same.map(b => { const t = b.y1 - b.y0, a0 = Math.round(b.y0 + t * 0.16), a1 = Math.round(b.y1 - t * 0.14), end = right - Math.round(H * 0.003), ink = q => { let n = 0; for (let r = a0; r <= a1; r++) { const k = (r * W + q) * 4; if (d[k] + d[k + 1] + d[k + 2] < 270) n++; } return n >= 2; }; let from = end, last = end; for (let q = end; q > b.a; q--) { if (ink(q)) { from = q; last = q; } else if (last - q > H * 0.034) break; } const l = Math.max(b.a, from - Math.round(H * 0.008)); return { x: l - x, y: b.y0 - y, w: end + Math.round(H * 0.004) - l, h: t }; }).filter(b => b.w > H * 0.03);
-  return { x, y, w: x1 - x, h: y1 - y, n: same.length, bars };
+  const bars = same.map(b => { const th = b.y1 - b.y0, a0 = Math.round(b.y0 + th * 0.16), a1 = Math.round(b.y1 - th * 0.14), end = right - Math.round(S * 0.003), ink = q => { let n = 0; for (let r = a0; r <= a1; r++) { const k = (r * W + q) * 4; if (d[k] + d[k + 1] + d[k + 2] < 270 * t) n++; } return n >= 2; }; let from = end, last = end; for (let q = end; q > b.a; q--) { if (ink(q)) { from = q; last = q; } else if (last - q > S * 0.034) break; } const l = Math.max(b.a, from - Math.round(S * 0.008)); return { x: l - x, y: b.y0 - y, w: end + Math.round(S * 0.004) - l, h: th }; }).filter(b => b.w > S * 0.03);
+  // lista de verdade: tiras da mesma altura, no formato certo e a espaços iguais, todas com texto à direita
+  const hs = same.map(b => b.y1 - b.y0), h = mid(hs), gaps = same.slice(1).map((b, k) => b.y0 - same[k].y0), pitch = gaps.length ? mid(gaps) : 0, form = (right - left) / Math.max(1, h);
+  const good = same.length > 1 && form > 9 && form < 18 && hs.every(v => Math.abs(v - h) <= Math.max(st * 2, h * 0.25)) && pitch < h * 1.7 && gaps.every(g => Math.abs(g / pitch - Math.round(g / pitch)) < 0.15) && bars.length === same.length;
+  return { x, y, w: x1 - x, h: y1 - y, n: same.length, bars, good };
 }
+/** A tela inteira com o brilho normal quase sempre basta. Depois, imagem mais escura ou mais clara (HDR, gama do jogo) e imagem recortada, em que só aparece parte da tela. */
+function rewards(d, W, H) {
+  const T = [1, 0.8, 0.65, 0.5, 1.2, 1.4], SC = []; for (let q = 420; q < 2600; q *= 1.17) SC.push(q);
+  const best = (l, wide) => l.map(([q, t]) => [strips(d, W, H, q, t, wide), q]).filter(r => r[0]?.good).sort((a, b) => b[0].n - a[0].n)[0], every = (q, wide) => best(T.map(t => [q, t]), wide);
+  let f = every(H); if (!f) { f = best(SC.map(q => [q, 1]), true) || best(SC.flatMap(q => T.slice(1).map(t => [q, t])), true); if (f) f = every(f[1], true); }
+  const r = f ? f[0] : strips(d, W, H, H, 1); if (r) delete r.good; return r;
+}
+
+
 
 /** Well of Souls: o espaço do item, sempre 2×4, tem uma borda verde-limão brilhante; as opções ficam na caixa logo abaixo, em proporção fixa a ele. */
 function well(d, W, H) {
