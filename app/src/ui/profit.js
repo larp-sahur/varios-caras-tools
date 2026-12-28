@@ -1,12 +1,12 @@
 'use strict';
 // Aba Profit Finder: plano para o capital, oportunidades e detalhe com os quatro tipos de preço.
-const PF = { watch: false, d: null, type: '', sel: null, view: 'craft', pick: 0, sw: null, sws: 'best', swm: 10, swn: 100, swv: 10, swg: null, swq: '', swc: '', swi: null, series: null, calc: {} };
+const PF = { watch: false, d: null, type: '', sel: null, view: 'craft', pick: 0, sw: null, sws: 'best', swm: 10, swn: 100, swv: 10, swg: null, swq: '', swc: '', swi: null, series: null, calc: {}, run: 0 };
 const PT_ = { under: tr('Undervalued item'), niche: tr('Niche combination'), dip: tr('Exchange dip'), spread: tr('Currency spread'), base: tr('Base flip'), item: tr('Finished item flip'), craft: tr('Craft margin') };
 const BANDN = { low: tr('low, up to 10 div'), medium: tr('medium, 10 to 30 div'), high: tr('high, over 30 div') }, GRADEN = { A: [tr('Priority A'), tr('good margin, measured demand, easy to sell')], B: [tr('Priority B'), tr('good, with some limit on speed, competition or proof')], C: [tr('Priority C'), tr('speculative: uncertain, slow or still falling')] };
 const CURN = { divine: 'divine', chaos: 'chaos', exalted: 'exalted' };
 const grpN = g => (g === 'uniques' ? tr('Uniques') : /\./.test(g) ? tr('From builds') : g === 'exchange' ? tr('Currency exchange') : tr((PF.d.markets.find(m => m[0] === g) || [])[1] || g));
 const lvl = (l, inv) => h('span', { class: l === 'high' ? 'good' : l === 'low' ? 'bad' : '' }, tr(l));
-async function loadProfit() { try { PF.d = await api.call('profit'); } catch (e) { PF.d = null; return page('lucro', tr('Profit Finder'), null, h('p', { class: 'err' }, e.message)); } drawProfit(); }
+async function loadProfit() { try { PF.d = await api.call('profit'); } catch (e) { PF.d = null; return page('lucro', tr('Profit Finder'), null, h('p', { class: 'err' }, e.message)); } drawProfit(); if (PF.view === 'swing' && !PF.sw) loadSwings(); if (PF.view === 'boots' && !BT.d) loadBoots(); }
 const pfSet = async p => { PF.d = await api.call('profitCfg', p); drawProfit(); };
 async function pfPick(o, i = 0) { PF.sel = o.id; PF.pick = i; PF.series = null; drawProfit(); if (o.key) { try { PF.series = await api.call('series', o.key); } catch { /* sem série */ } if (PF.sel === o.id) pfSide(); } }
 
@@ -31,10 +31,11 @@ const SWA = { UniqueArmours: tr('All armours'), UniqueWeapons: tr('All weapons')
 const swOk = x => (x.gear ? x.count >= PF.swn && x.ex >= PF.swv : x.day >= PF.swm);
 const swAll = () => [...(PF.sw?.rows || []), ...(PF.swg?.rows || [])], swRates = () => PF.sw?.rates || PF.swg?.rates;
 async function loadSwings(sync) {
+  const run = PF.run, old = () => run !== PF.run; // a liga mudou no meio: a resposta é da anterior
   const show = () => { if (cur === 'lucro' && PF.view === 'swing' && document.activeElement?.id !== 'swq') drawProfit(); else if ($('#swq')) fill($('#pfl'), swList()); };
   if (sync) { PF.swb = true; drawProfit(); await api.call('syncMarket').catch(() => {}); PF.swb = false; }
-  try { PF.sw = await api.call('swings'); } catch (e) { PF.sw = { rows: [], error: e.message }; } show();
-  try { PF.swg = await api.call('swingGear', !!sync); } catch (e) { PF.swg = { rows: [], error: e.message }; } show();
+  if (old()) return; const read = async (k, ...a) => { let d; try { d = await api.call(...a); } catch (e) { d = { rows: [], error: e.message }; } if (old()) return false; PF[k] = d; show(); return true; };
+  if (!await read('sw', 'swings') || !await read('swg', 'swingGear', !!sync)) return;
   if (PF.swi && !PF.swi.startsWith('u:')) { try { PF.series = await api.call('series', PF.swi); swSide(); } catch { /* sem série */ } }
 }
 async function swPick(id) { PF.swi = id; PF.series = null; drawProfit(); if (id.startsWith('u:')) return; try { const s = await api.call('series', id); if (PF.swi === id) { PF.series = s; swSide(); } } catch { /* sem série */ } }

@@ -144,7 +144,7 @@ function buildFilters(it, opt = {}) {
   }
   // igual ao item: todos os modificadores dele, com o valor exato, na mesma base
   if (mode === 'exact') { m.useBase = !m.misc.mapTier; for (const p of m.props) p.on = false; for (const f of m.stats) f.on = !f.pseudo && !['rune', 'implicit', 'enchant'].includes(f.type); }
-  m.open = openSides(it, gear || cat === 'jewel'); if (mode === 'craft' && m.open) craftModel(m, it);
+  m.open = openSides(it, gear || cat === 'jewel'); if (m.open) { if (mode === 'craft') craftModel(m, it); m.stats.push(...openStats(m.open, mode === 'craft')); }
   return m;
 }
 /** Vagas de prefixo e sufixo, ou null se o item não aceita mais craft ou não dá para saber. */
@@ -156,12 +156,13 @@ function openSides(it, ok) {
   const max = it.rarity === 'magic' ? 1 : it.category === 'Jewel' ? 2 : 3, n = s => l.filter(x => x === s).length, p = max - n('P'), s = max - n('S');
   return p >= 0 && s >= 0 && p + s > 0 ? { p, s } : null;
 }
+/** Filtros de vagas. Na consulta normal vêm desligados: ligados, só entram anúncios com pelo menos as mesmas vagas. */
+const openStats = (o, on) => [[o.p, '# Empty Prefix Modifiers', tr('1 open prefix'), tr('{0} open prefixes', o.p)], [o.s, '# Empty Suffix Modifiers', tr('1 open suffix'), tr('{0} open suffixes', o.s)]].filter(x => x[0]).map(([n, ref, one, many]) => ({ kind: 'stat', pseudo: true, open: true, id: G.statByRef.get(ref).t.pseudo, ref, text: n === 1 ? one : many, type: 'pseudo', value: n, min: n, on, score: 10 }));
 /** Base para craft: mesma base e nível, os modificadores que valem manter e pelo menos as mesmas vagas. */
 function craftModel(m, it) {
   m.useBase = true; m.craft = true; m.plain = false; m.misc.corrupted = false; m.misc.mirrored = false; if (m.misc.ilvl) { m.misc.ilvl.min = Math.min(82, m.misc.ilvl.min); m.misc.ilvl.on = true; }
   for (const x of [...m.props, ...m.stats]) x.on = false;
   for (const { f, w, q } of V.keep(m, it)) { f.on = true; f.covered = false; f.score = Math.max(1, Math.round(w * q * 10) / 10); f.lv = V.levelOf(Math.max(5, f.score)); f.why = tr('{0}% of the best roll on this item type', Math.round(q * 100)); }
-  for (const [n, ref, one, many] of [[m.open.p, '# Empty Prefix Modifiers', tr('1 open prefix'), tr('{0} open prefixes', m.open.p)], [m.open.s, '# Empty Suffix Modifiers', tr('1 open suffix'), tr('{0} open suffixes', m.open.s)]]) if (n) m.stats.push({ kind: 'stat', pseudo: true, open: true, id: G.statByRef.get(ref).t.pseudo, ref, text: n === 1 ? one : many, type: 'pseudo', value: n, min: n, on: true, score: 10 });
 }
 
 const MODEL_VERSION = 1;

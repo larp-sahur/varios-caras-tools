@@ -49,11 +49,12 @@ const EGS = { tab: 'sheet', d: null, busy: false, note: '', bad: false, q: '', s
 const egTabs = () => h('div', { class: 'tabs vtabs' }, [['sheet', tr('Rumors and maps')], ['how', tr('How it works')], ['runes', tr('Remnants')]].map(([k, l]) => h('button', { class: EGS.tab === k ? 'on' : '', 'aria-pressed': String(EGS.tab === k), onclick: () => { EGS.tab = k; drawGuide(); } }, l)));
 /** Preços em cache ao abrir a aba; o botão baixa a hora mais nova do câmbio. */
 async function egLoad(sync) {
-  if (EGS.busy) return; EGS.busy = true; if (sync) { EGS.note = ''; EGS.bad = false; drawGuide(); }
+  if (EGS.busy) { EGS.redo = true; return; } EGS.busy = true; EGS.redo = false; if (sync) { EGS.note = ''; EGS.bad = false; drawGuide(); }
   try { const r = sync && await api.call('syncMarket'); EGS.d = await api.call('remnants'); if (r) { const next = r.newest + 7200, wait = r.newest && next > Date.now() / 1000; EGS.bad = !r.fresh && !wait && !!r.error; EGS.note = r.fresh ? tr('Updated.') : wait ? tr('Already up to date. New prices come out after {0}.', new Date(next * 1000).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })) : r.error ? tr('Couldn’t download the newest prices: {0}', r.error) : tr('The newest hour is not out yet. Try again in a few minutes.'); } } catch (e) { EGS.note = e.message; EGS.bad = true; }
   EGS.busy = false; if (cur === 'guide') drawGuide();
+  if (EGS.redo) egLoad(); // chegou preço novo, ou outra liga, durante a leitura
 }
-api.on('market', () => { if (cur === 'guide' && EGS.tab !== 'sheet' && !EGS.busy) egLoad(); });
+api.on('market', () => { if (cur === 'guide' && EGS.tab !== 'sheet') egLoad(); });
 const egRune = (k, s = 26) => { const r = EGS.d.runes[k], n = r[PTL ? 1 : 0], i = h('img', { src: `https://cdn.poe2db.tw/image/Art/2DArt/UIImages/InGame/Expedition/Remnant/${r[2]}.webp`, alt: n, width: s, height: s, loading: 'lazy' }); i.addEventListener('error', () => i.replaceWith(h('span', { class: 'rnt' }, n.replace(/ Rune$|^Runa (d[aeo] )?/, ''))), { once: true }); return h('span', { class: 'rn', title: `${n}: ${r[PTL ? 4 : 3].join('. ')}` }, i); };
 const egLevel = c => (c.to ? tr('{0} to {1}', c.from, c.to) : c.from + '+');
 function egCombos() {

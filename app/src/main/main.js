@@ -375,7 +375,7 @@ function ipc() {
     if (patch.language && patch.language !== before.language) setTimeout(applyLang, 50);
     if (patch.uiScale) applyZoom(); if ('online' in patch) online.set(S.online); if ('shareLive' in patch && S.shareLive !== before.shareLive) share.quiet();
     if (patch.keys) { const o = { ...before.keys }; for (const k of Object.values(o)) try { globalShortcut.unregister(k); } catch { /* inválido */ } keysOn = false; setKeys(gameActive); }
-    if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); ritual.reprice(true); exchange.setLeague(S.league); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket(); if (patch.priceBy) { stash.reprice(); ritual.reprice(); }
+    if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); ritual.reprice(true); exchange.setLeague(S.league); if (panels.well?.labels.length) { panels.well.labels = panels.well.labels.map(l => ({ ...l, ex: null, note: '', best: false })); send(homeWin, 'panel', panelView('well')); } exchangeChanged(); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket(); if (patch.priceBy) { stash.reprice(); ritual.reprice(); }
     if ('startup' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!S.startup, args: ['--hidden'], path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });
     if ('logPath' in patch || 'logOn' in patch) { if (S.logOn) log.start(S.logPath); else log.stop(); } all('settings', S); return { settings: S, logOk: !!log.timer };
   });

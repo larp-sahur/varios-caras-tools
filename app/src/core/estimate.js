@@ -24,9 +24,9 @@ const fresh = (at, now) => { const d = at ? (now - at) / 864e5 : 0; return d <= 
 /** Só os mais baratos dizem o preço: os seguintes são cada vez mais caros, e carregar mais anúncios não pode encarecer o item. */
 const NEAR = 10, FEW = 5;
 function estimate(listings, model, rateOf, now = Date.now()) {
-  const seen = new Set(); let rows = [];
+  const seen = new Set(); let rows = [], lost = 0;
   for (const l of listings) {
-    const ex = toEx(l.price, rateOf); if (!ex || l.gone) continue;
+    const ex = toEx(l.price, rateOf); if (!ex && l.price?.amount > 0 && !l.gone) lost++; if (!ex || l.gone) continue;
     if (seen.has(l.seller)) continue; seen.add(l.seller); // um preço por vendedor
     rows.push({ ex, sim: similarity(l, model), std: !!CUR[l.price.currency], l });
   }
@@ -40,7 +40,8 @@ function estimate(listings, model, rateOf, now = Date.now()) {
   const spread = high / Math.max(low, 1e-9), sim = rows.reduce((a, r) => a + r.sim, 0) / n;
   let score = Math.min(n, 10) / 10 * 45 + (spread < 1.5 ? 35 : spread < 2.5 ? 22 : spread < 4 ? 10 : 0) + sim * 20;
   if (n < 3) score = Math.min(score, 30); else if (n < FEW) score = Math.min(score, 67); // com poucos vendedores, preços iguais não provam nada
-  return { low, mid, high, n, removed: removed.map(r => r.l.id), score: Math.round(score), level: score >= 68 ? 'high' : score >= 42 ? 'medium' : 'low', few: n < FEW, source: 'anúncios' };
+  if (lost >= n) score = Math.min(score, 30); // a maior parte dos preços ficou de fora
+  return { low, mid, high, n, lost, removed: removed.map(r => r.l.id), score: Math.round(score), level: score >= 68 ? 'high' : score >= 42 ? 'medium' : 'low', few: n < FEW, source: 'anúncios' };
 }
 
 /** Características numéricas de um item: atributos por referência + DPS/defesas. `all`: com runas e encantos, que também entram nos totais do site. */

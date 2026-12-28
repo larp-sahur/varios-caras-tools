@@ -71,7 +71,7 @@
  "Nothing matches this filter.": "Nada com esse filtro.",
  "Downloading the game's exchange history. The first time takes about a minute.": "Baixando o histórico do câmbio do jogo. A primeira vez leva cerca de um minuto.",
  "Couldn't download prices: {0}": "Não consegui baixar os preços: {0}",
- "No trades in this league yet.": "Sem negociações nesta liga ainda.",
+ "Not enough trades in this league to show prices yet.": "Ainda não há negociações suficientes nesta liga para mostrar preços.",
  "Price": "Preço",
  "7 days": "7 dias",
  "Traded": "Negociados",
@@ -2267,5 +2267,6 @@
  "{0} open suffixes": "{0} sufixos livres",
  "Craft base": "Base de craft",
  "Same base, the modifiers worth keeping and at least the same open prefixes and suffixes": "Mesma base, os modificadores que valem manter e pelo menos os mesmos prefixos e sufixos livres",
- "App settings": "Ajustes do app"
+ "App settings": "Ajustes do app",
+ "{0} of {1} listings left out: their currency has no exchange rate in this league yet.": "{0} de {1} anúncios ficaram de fora: a moeda deles ainda não tem cotação nesta liga."
 }

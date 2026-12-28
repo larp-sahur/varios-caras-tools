@@ -69,10 +69,10 @@ function filterEditor(model, onEnter, collapsed = false) {
   const out = [], x = model.misc || {}, byRel = [...model.stats].sort((a, b) => !!a.covered - !!b.covered || (b.score ?? -1) - (a.score ?? -1));
   for (const [k, l] of [['mapTier', tr('Waystone tier')], ['ilvl', tr('Item level')], ['sockets', tr('Sockets')], ['quality', tr('Quality')], ['gemLevel', tr('Gem level')], ['gemSockets', tr('Gem sockets')]]) if (x[k]) out.push(line(x[k], l));
   for (const p of model.props) out.push(line(p, p.label + (p.value ? ` ${nf(p.value)}` : ''), p.on || p.lv !== 'low' ? rel(p) : null));
-  for (const s of byRel) { const b = [rel(s)]; if (s.tier) b.push(h('span', { class: `badge t-${s.tier}`, title: tr('Modifier tier') }, 'T' + s.tier)); if (TYPE[s.type]) b.push(h('span', { class: `badge y-${s.type}` }, TYPE[s.type])); out.push(line(s, s.text, b, s.option === undefined && (s.value !== null && s.value !== undefined || s.manual), s.manual ? ibtn('x', tr('remove'), () => { model.stats.splice(model.stats.indexOf(s), 1); onEnter('redraw'); }) : null)); }
+  for (const s of byRel) { const b = [rel(s)]; if (s.tier) b.push(h('span', { class: `badge t-${s.tier}`, title: tr('Modifier tier') }, 'T' + s.tier)); if (TYPE[s.type] && !s.open) b.push(h('span', { class: `badge y-${s.type}` }, TYPE[s.type])); out.push(line(s, s.text, b, s.option === undefined && (s.value !== null && s.value !== undefined || s.manual), s.manual ? ibtn('x', tr('remove'), () => { model.stats.splice(model.stats.indexOf(s), 1); onEnter('redraw'); }) : null)); if (s.open) out.at(-1).classList.add('pin'); }
   if (!collapsed) return h('div', { class: 'filters' }, out);
-  const off = out.filter(r => !r.classList.contains('on')); if (off.length < 3) return h('div', { class: 'filters' }, out);
-  const box = h('div', { class: 'filters' }, out.filter(r => r.classList.contains('on')), h('button', { class: 'txt sm', style: 'margin:3px 0 0 16px', onclick: () => { onEnter('expand'); } }, tr('Show {0} more filters', off.length))); return box;
+  const has = (r, c) => r.classList.contains(c), off = out.filter(r => !has(r, 'on') && !has(r, 'pin')); if (off.length < 3) return h('div', { class: 'filters' }, out);
+  const box = h('div', { class: 'filters' }, out.filter(r => has(r, 'on')), out.filter(r => has(r, 'pin') && !has(r, 'on')), h('button', { class: 'txt sm', style: 'margin:3px 0 0 16px', onclick: () => { onEnter('expand'); } }, tr('Show {0} more filters', off.length))); return box;
 }
 function estimateBox(e, rates, instant) {
   if (!e) return h('div', { class: 'dim' }, tr('Not enough listings for an estimate.'));
@@ -80,6 +80,8 @@ function estimateBox(e, rates, instant) {
     h('div', { class: 'sm dim', style: 'margin-top:5px' }, instant ? tr('Instant estimate from the local model, using {0} similar items you\'ve seen. Confidence: {1}.', e.n, tr(e.level)) : tr('{0} {1} sampled. Confidence: {2}.{3}', e.n, e.n === 1 ? tr('seller') : tr('sellers'), tr(e.level), e.removed?.length ? ` ${e.removed.length} ${e.removed.length === 1 ? tr('suspicious price ignored') : tr('suspicious prices ignored')}.` : '')),
     !instant && e.few && h('div', { class: 'sm dim', style: 'margin-top:4px' }, tr('Few sellers: treat this as the most you could ask, not a sure sale.'))];
 }
+/** Anúncios em moeda que não tem cotação nesta liga: ficam fora da conta, e isso precisa ser dito. */
+const lostLine = r => { const l = (r?.rows || []).filter(x => x.price?.amount > 0 && !x.gone), n = l.filter(x => !x.ex).length; return n ? h('div', { class: 'sm', style: 'margin-top:4px;color:var(--amber)' }, tr('{0} of {1} listings left out: their currency has no exchange rate in this league yet.', n, l.length)) : null; };
 /** Faixa das trocas recentes na troca de moedas, com aviso quando elas estão espalhadas demais para confiar num número só. */
 const bandLine = (b, rates) => b && [b.high > b.low * 1.02 && h('div', { class: 'sm dim', style: 'margin-top:4px' }, tr('Most trades in 24 h: '), range(b.low, b.high, rates)), b.wide && h('div', { class: 'sm', style: 'margin-top:4px;color:var(--amber)' }, tr('Trade prices vary a lot, so this one is less certain.'))];
 const VCOL = { '-1': 'pl', 0: '', 1: 'r-magic', 4: 'v-fire', 5: 'v-cold', 6: 'v-ligh', 7: 'v-chaos' };

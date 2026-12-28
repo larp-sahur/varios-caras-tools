@@ -9,7 +9,7 @@ const base = (it, mode, S) => F.buildFilters(it, { mode: ['broad', 'exact', 'cra
 /** Modelo da busca. mode 'cheap': o mais barato do mesmo item, sem olhar atributos. */
 function build(it, mode, S) {
   const m = base(it, mode, S); if (m.bulk) return m;
-  if (mode === 'cheap') { m.mode = 'cheap'; for (const [, b] of boxes(m)) b.on = false; if (!m.misc.mapTier) m.useBase = true; return m; }
+  if (mode === 'cheap') { m.mode = 'cheap'; m.stats = m.stats.filter(s => !s.open); for (const [, b] of boxes(m)) b.on = false; if (!m.misc.mapTier) m.useBase = true; return m; }
   if (mode === 'exact' || mode === 'craft') return m; const t = S.remember !== false && S.memo?.[group(it)]; if (t) { for (const [k, b] of boxes(m)) if (t[k] !== undefined && !!b.on !== t[k]) { b.on = t[k]; m.mine = true; } if (t.base !== undefined && m.baseRef && !m.name) m.useBase = t.base; } return m;
 }
 /** Compara a busca feita com o padrão e devolve a memória atualizada, ou null se nada mudou. */
