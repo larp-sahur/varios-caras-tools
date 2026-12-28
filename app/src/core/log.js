@@ -19,4 +19,9 @@ function parseLine(line) {
   }
   return null;
 }
-module.exports = { parseLine };
+/** Executável do jogo, a partir do Client.txt (…/Path of Exile 2/logs/Client.txt). `list` lê os nomes de uma pasta. */
+function gameExe(log, list) {
+  const m = /^(.*)[\\/]logs[\\/][^\\/]+$/i.exec(log || ''); if (!m) return null;
+  try { const l = list(m[1]).filter(n => /^PathOfExile\w*\.exe$/i.test(n)).sort((a, b) => a.length - b.length); return l[0] ? m[1] + (log.includes('\\') ? '\\' : '/') + l[0] : null; } catch { return null; }
+}
+module.exports = { gameExe, parseLine };

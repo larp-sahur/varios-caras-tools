@@ -440,6 +440,8 @@ function ipc() {
   const PANEL = ['expedition', 'well']; h('panel', kind => (PANEL.includes(kind) ? panelView(kind) : null)); h('panelFrom', async (kind, data) => { if (!PANEL.includes(kind)) return false; const img = await pickImage(data); return !!img && readPanel(kind, img); }); h('panelPrice', () => pricePanel());
   h('ritual', () => ritual.shot()); h('ritualFrom', async data => { const img = await pickImage(data); return !!img && !!(await readRitual(img, true)); }); h('ritualSet', (id, p) => ritual.set(id, p)); h('ritualAdd', (id, k) => ritual.add(id, k)); h('ritualMarket', (on, only) => ritual.market(on, only));
   h('icons', () => Scan.downloadIcons(path.join(store.dir, 'icones'), httpFetch, s => send(homeWin, 'icons', s)));
+  // o ícone do jogo instalado, para a aba dele; sem o jogo no PC, a janela usa um desenho próprio
+  h('gameIcon', async () => { const f = require('../core/log').gameExe(S.logPath, d => fs.readdirSync(d)); if (!f) return null; try { const i = await app.getFileIcon(f, { size: 'large' }); return i.isEmpty() ? null : i.toDataURL(); } catch { return null; } });
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
   h('share', async (op, a, b) => { // nas operações de uma sessão, "a" é a sessão (host, v1, v2...) e "b" o conteúdo
