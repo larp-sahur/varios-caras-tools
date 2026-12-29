@@ -1037,7 +1037,6 @@
  "Update to {0}": "Atualizar para {0}",
  "Check for updates": "Verificar atualizações",
  "The text reader failed: {0}": "O leitor de texto falhou: {0}",
- "Stack sizes could not be read. Check the quantities.": "Não deu para ler as quantidades das pilhas. Confira os números.",
  "Trade site requests": "Consultas ao site de trade",
  "The site asks for a {0} s wait.": "O site pede {0} s de espera.",
  "No wait right now.": "Sem espera agora.",

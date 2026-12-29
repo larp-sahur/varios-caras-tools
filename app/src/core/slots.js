@@ -122,6 +122,18 @@ function seek(data, W, H, type, cell = H * CELL, min = 0.8) {
   let best = null; for (const k of [1, 1.031]) { /* com controle, as casas são um pouco maiores */ const g = locate(d, w, H, s[2], s[3], (type === 'quad' ? cell / 2 : cell) * k, false); if (g && (!best || g.full > best.full)) best = g; if (best?.full > 0.95) break; } return best && best.full > min ? { ...best, x: best.x + x0 } : null;
 }
 
+/** Aba comum (12×12) ou quádrupla aberta no lugar de sempre; null se for outra, como a de moedas, que não tem grade. */
+function plain(data, W, H) {
+  const [a, b] = ['stash', 'quad'].map(t => snap(data, W, H, t)), ok = g => g && g.full > 0.7; if (!ok(a) || !ok(b)) return ok(a) ? a : ok(b) ? b : null;
+  // a grade quádrupla contém a comum: só é ela se houver linhas também no meio das casas grandes
+  return halves(data, W, H, b) > 0.5 ? b : a;
+}
+/** Força das linhas do meio das casas grandes em relação às das bordas, de 0 a 1. */
+function halves(data, W, H, g) {
+  const sum = [0, 0]; for (const v of [true, false]) { const n = v ? g.cols : g.rows, o = v ? g.x : g.y, c = (v ? g.w : g.h) / n, L = lines(data, W, H, v, Math.floor(v ? g.y : g.x), Math.ceil(v ? g.y + g.h : g.x + g.w)); for (let k = 1; k < n; k++) { const x = Math.round(o + k * c); sum[k % 2] += Math.max(0, L[x - 1] || 0, L[x] || 0, L[x + 1] || 0) / (k % 2 ? n / 2 : n / 2 - 1); } }
+  return sum[1] / (sum[0] || 1);
+}
+
 // ---------- leitura
 function occupied(pic, g) {
   const cw = g.w / g.cols, ch = g.h / g.rows, out = [];
@@ -308,4 +320,4 @@ const FJ = []; for (const z of [-0.06, 0, 0.06]) for (const dx of [-0.08, 0, 0.0
 function ncc(v, t) { let mu = 0, sw = 0; const { idx, w, d } = t; for (let k = 0; k < idx.length; k++) { mu += v[idx[k]] * w[k]; sw += w[k]; } mu /= sw; let s = 0, q = 0; for (let k = 0; k < idx.length; k++) { const e = v[idx[k]] - mu; s += w[k] * e * d[k]; q += w[k] * e * e; } ncc.gain = Math.sqrt(q / sw); return q > 0 ? s / Math.sqrt(q * t.q) : 0; }
 function alphaTemplate(rgb, al, n, num) { const idx = [], w = [], d = []; let mu = 0, sw = 0; for (let o = 0; o < al.length; o++) { const i = o % n, j = (o / n) | 0; if (al[o] < 0.5 || (num && j < n * 0.36 && i < n * 0.5)) continue; for (let z = 0; z < 3; z++) { idx.push(o * 3 + z); w.push(al[o]); d.push(rgb[o * 3 + z]); mu += rgb[o * 3 + z] * al[o]; sw += al[o]; } } if (!sw) return { idx, w, d, q: 1, sd: 1 }; mu /= sw; let q = 0; for (let k = 0; k < d.length; k++) { d[k] -= mu; q += w[k] * d[k] ** 2; } return { idx: Uint16Array.from(idx), w: Float32Array.from(w), d: Float32Array.from(d), q: q || 1, sd: Math.sqrt(q / sw) || 1 }; }
 
-module.exports = { locate, SPOT, spot, snap, seek, frames, align, cover, read, refine, free, CELL, HEIGHTS, Pic, template, scan, findGrid, occupied, dims };
+module.exports = { locate, SPOT, spot, snap, seek, plain, halves, frames, align, cover, read, refine, free, CELL, HEIGHTS, Pic, template, scan, findGrid, occupied, dims };

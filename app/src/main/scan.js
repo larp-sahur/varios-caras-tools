@@ -36,8 +36,6 @@ async function ocr(img) {
 }
 /** Onde está o painel da Expedition ou do Well of Souls numa imagem da tela inteira, de 0 a 1. */
 function panel(kind, img) { const { data, width: W, height: H } = rgba(img), r = kind === 'expedition' ? Panels.rewards(data, W, H) : kind === 'well' ? Panels.well(data, W, H) : null; return r && { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H, ...(r.bars ? { bars: r.bars.map(b => ({ x: b.x / r.w, y: b.y / r.h, w: b.w / r.w, h: b.h / r.h })) } : {}) }; }
-/** Leitor de números curtos (quantidade da pilha). */
-async function digits() { await text('digits'); return async png => (await text('digits', png)).replace(/\D/g, ''); }
 /** Uma linha da lista da Expedition: primeiro entre as recompensas que existem; se for nova, entre todos os itens. */
 const reward = t => { const m = matchReward(t); if (m) return { item: { n: m.n, p: m.p, x: m.x, icon: m.icon, c: m.c }, qty: m.qty, score: m.score, sure: m.sure }; const o = matchItem(t); return o && { ...o, sure: true }; };
 async function readRewards(img, bars) { const { width, height } = img.getSize(); if (bars?.length) return readStrips(img, bars); return (await ocr(img)).map(l => ({ l, m: reward(l.text) })).filter(x => x.m).map(({ l, m }) => ({ item: m.item, qty: m.qty, sure: m.sure, score: m.score, text: l.text, box: { x: l.x / width, y: l.y / height, w: l.w / width, h: l.h / height } })); }
@@ -84,4 +82,4 @@ function makeArt(dir, decode, fetch) {
 function artCount(dir) { try { return fs.readdirSync(dir).filter(f => f.startsWith('art_')).length; } catch { return 0; } }
 /** Texto em volta do cursor (dica da node no Atlas). `far` = distância ao cursor, de 0 a 1. */
 async function readAround(img) { const { width, height } = img.getSize(); return (await ocr(img)).map(l => ({ ...l, far: Math.min(1, Math.hypot((l.x + l.w / 2) / width - 0.5, (l.y + l.h / 2) / height - 0.5) * 2) })); }
-module.exports = { panel, digits, rgba, iconItems, allIcons, fileOf, makeArt, artCount, iconFile, capture, readAround, readRewards, readMods, iconState, downloadIcons, ocr };
+module.exports = { panel, rgba, iconItems, allIcons, fileOf, makeArt, artCount, iconFile, capture, readAround, readRewards, readMods, iconState, downloadIcons, ocr };

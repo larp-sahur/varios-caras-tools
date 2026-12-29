@@ -1,6 +1,6 @@
 'use strict';
 // Reconhecimento em segundo plano, num processo de prioridade baixa: o app, os atalhos e o jogo continuam respondendo durante a leitura.
-const S = require('../core/slots'); let T = [];
+const S = require('../core/slots'), Digits = require('../core/digits'); let T = [];
 require('./low')((op, a) => {
   let r = null;
   if (op === 'reset') T = [];
@@ -11,5 +11,7 @@ require('./low')((op, a) => {
   else if (op === 'spot') r = a.cell ? S.seek(a.data, a.W, a.H, a.type, a.cell, 0.6) : S.snap(a.data, a.W, a.H, a.type) || S.seek(a.data, a.W, a.H, a.type);
   else if (op === 'read') r = S.read(a.data, a.W, a.H, a.g, T, { auto: a.auto, ritual: a.ritual, home: a.home });
   else if (op === 'free') { const ok = new Set(a.ids); r = S.free(a.data, a.W, a.H, a.area, a.cell, T.filter(t => ok.has(t.id))); }
+  else if (op === 'plain') r = S.plain(a.data, a.W, a.H);
+  else if (op === 'digits') r = Digits.readAll(a, a.cells, a);
   return r;
 });
