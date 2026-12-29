@@ -38,3 +38,5 @@ addEventListener('keydown', e => {
   if (cur !== 'chars' || e.repeat) return; const mode = ['quick', 'broad', 'inspect'].find(m => keyHit(S.keys[m], e)); if (!mode) return;
   const hot = [...document.querySelectorAll('[data-item]:hover')].at(-1)?.dataset.item || (!CH.all && CH.view === 'gear' && CH.d?.items[CH.item] ? `${CH.id}|${CH.item}` : ''); if (!hot) return; e.preventDefault(); wtPrice(hot, mode);
 });
+// com o app em foco, o atalho de comparar vale para o anúncio sob o mouse
+addEventListener('keydown', e => { if (cur !== 'busca' || e.repeat || !keyHit(S.keys.compare, e)) return; const id = [...document.querySelectorAll('[data-l]:hover')].at(-1)?.dataset.l, l = id && bRes?.rows.find(x => x.id === id); if (!l?.card) return; e.preventDefault(); closeTips(); api.call('cardCmp', l.card).catch(x => { bErr = x.message; drawBusca(); }); });

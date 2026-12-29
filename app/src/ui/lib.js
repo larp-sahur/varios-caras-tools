@@ -163,11 +163,11 @@ function listingSide(l, r, sus, bare, ln) {
 /** Resultado em cartões, como no site oficial. `x` = { ln, cmp } na aba de busca. */
 function listingCards(r, hit, x) {
   const bad = new Set(r.estimate?.removed || []);
-  return h('div', { class: 'cards' + (x?.sorted ? ' sorting' : '') }, r.rows.map(l => h('article', { class: 'cardx' + (bad.has(l.id) || l.gone ? ' out' : '') }, h('div', { class: 'cim' }, itemImg({ icon: l.card.icon, n: l.card.type, c: clsOf(l), quiet: 1 }, 84)), itemBody(l.card, hit, x?.ln), h('div', { class: 'cp' }, listingSide(l, r, bad.has(l.id), false, x?.ln), x?.cmp && cmpBtn(l, x.cmp)))));
+  return h('div', { class: 'cards' + (x?.sorted ? ' sorting' : '') }, r.rows.map(l => h('article', { 'data-l': l.id, class: 'cardx' + (bad.has(l.id) || l.gone ? ' out' : '') }, h('div', { class: 'cim' }, itemImg({ icon: l.card.icon, n: l.card.type, c: clsOf(l), quiet: 1 }, 84)), itemBody(l.card, hit, x?.ln), h('div', { class: 'cp' }, listingSide(l, r, bad.has(l.id), false, x?.ln), x?.cmp && cmpBtn(l, x.cmp)))));
 }
 function listingTable(r, hit, x) {
   const bad = new Set(r.estimate?.removed || []);
-  return h('table', null, h('thead', null, h('tr', null, h('th', null, 'Item'), h('th', x?.ln ? { ...x.ln(priceLine()), title: tr('Sort by price') } : null, tr('Price')), h('th', { class: 'r' }, tr('Match')), h('th', { class: 'r' }, tr('Level')), h('th', null, tr('Seller')), h('th', { class: 'r' }, tr('Listed')), x?.cmp && h('th'))), h('tbody', null, r.rows.map(l => h('tr', { class: 'click' + (bad.has(l.id) || l.gone ? ' out' : '') },
+  return h('table', null, h('thead', null, h('tr', null, h('th', null, 'Item'), h('th', x?.ln ? { ...x.ln(priceLine()), title: tr('Sort by price') } : null, tr('Price')), h('th', { class: 'r' }, tr('Match')), h('th', { class: 'r' }, tr('Level')), h('th', null, tr('Seller')), h('th', { class: 'r' }, tr('Listed')), x?.cmp && h('th'))), h('tbody', null, r.rows.map(l => h('tr', { 'data-l': l.id, class: 'click' + (bad.has(l.id) || l.gone ? ' out' : '') },
     h('td', { style: 'width:40px' }, itemImg({ icon: l.card?.icon, n: l.type, c: clsOf(l), card: l.card, hit }, 30)), h('td', { class: 'price' }, priceOf(l)), h('td', { class: 'r dim' }, Math.round(l.sim * 100) + '%'), h('td', { class: 'r dim' }, l.ilvl || '-'), h('td', { class: 'cut', style: 'max-width:120px' }, instantB(l) || h('span', { class: l.online ? '' : 'faint' }, l.seller.split('#')[0])), h('td', { class: 'r dim' }, ago(l.at)), x?.cmp && h('td', { class: 'r' }, cmpBtn(l, x.cmp))))));
 }
 

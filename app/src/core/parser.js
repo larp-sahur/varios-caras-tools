@@ -38,7 +38,7 @@ function matchStat(text, lang = 'en') {
     const hit = G.matchers[lang].get(key) || (lang !== 'en' && G.matchers.en.get(key));
     if (hit) {
       tokens.forEach((t, j) => { if (!(mask >> j & 1)) rolls.push(t); });
-      return { st: hit.st, negate: !!hit.m.g, option: hit.st.opt ? hit.m.v : undefined, fixed: hit.m.v, rolls };
+      return { st: hit.st, m: hit.m, negate: !!hit.m.g, option: hit.st.opt ? hit.m.v : undefined, fixed: hit.m.v, rolls };
     }
   }
   return null;
@@ -174,6 +174,11 @@ function parseBrace(s, S, lang) {
   return o;
 }
 
+/** A linha em inglês, com os mesmos números: o motor de cálculo e os personagens importados só usam inglês. */
+function english({ st, m, rolls }) {
+  const e = st.m.find(x => !!x.g === !!m.g && x.v === m.v) || st.m.find(x => !!x.g === !!m.g) || st.m[0]; let i = 0;
+  return e.s.replace(/([+-]?)#/g, (_, s) => { const r = rolls[i++]; return !r ? s + '#' : (r.v >= 0 && (s === '+' || /^\+/.test(r.raw)) ? '+' : '') + r.v; });
+}
 function pushMod(it, info, lines, lang) {
   const clean = lines.map(l => {
     const tag = tagOf(l);
@@ -190,7 +195,7 @@ function pushMod(it, info, lines, lang) {
       const vals = hit.rolls;
       const has = vals.length > 0;
       const avg = f => vals.reduce((a, r) => a + f(r), 0) / vals.length;
-      const mod = { ref: hit.st.r, text: clean.slice(i, i + used).map(c => c.t.replace(new RegExp(RANGE.source, 'g'), '')).join('\n'), type, tier: info.tier, affix: info.affix, name: info.name, unique: info.unique,
+      const mod = { ref: hit.st.r, ...(lang !== 'en' ? { en: english(hit) } : {}), text: clean.slice(i, i + used).map(c => c.t.replace(new RegExp(RANGE.source, 'g'), '')).join('\n'), type, tier: info.tier, affix: info.affix, name: info.name, unique: info.unique,
         negate: hit.negate, option: hit.option, value: has ? avg(r => r.v) : (hit.fixed !== undefined && !hit.st.opt ? hit.fixed : null), ids: hit.st.t[type] || hit.st.t[type === 'crafted' || type === 'fractured' || type === 'desecrated' ? 'explicit' : type] || Object.values(hit.st.t)[0] || [] };
       if (has && vals.some(r => r.lo !== null)) {
         mod.lo = avg(r => (r.lo ?? r.v)); mod.hi = avg(r => (r.hi ?? r.v));

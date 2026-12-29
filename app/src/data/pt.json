@@ -2560,5 +2560,16 @@
  "Start": "Início",
  "Overview": "Visão geral",
  "Themes": "Temas",
- "The game’s folder was not found. Choose it in Start.": "A pasta do jogo não foi encontrada. Escolha em Início."
+ "The game’s folder was not found. Choose it in Start.": "A pasta do jogo não foi encontrada. Escolha em Início.",
+ "In game, hover an item and press {0} to compare it with what this character wears": "No jogo, passe o mouse num item e aperte {0} para comparar com o que este personagem veste",
+ "In game, a hotkey compares items with what this character wears. Set it in Settings.": "No jogo, um atalho compara itens com o que este personagem veste. Defina-o em Ajustes.",
+ "Main character": "Personagem principal",
+ "Set as main character": "Definir como principal",
+ "Compare with your main character": "Comparar com o personagem principal",
+ "Import your character in Characters first. Then this shows the item next to what you wear.": "Importe primeiro o seu personagem em Characters. Depois, o item aparece aqui ao lado do que você veste.",
+ "Open Characters": "Abrir Characters",
+ "This item is unidentified. Identify it to compare its modifiers.": "Este item não está identificado. Identifique-o para comparar os modificadores.",
+ "Choose which imported character is yours.": "Escolha qual personagem importado é o seu.",
+ "This item": "Este item",
+ "Only equipment can be compared: weapons, armour, amulets, rings, belts, flasks and charms.": "Só dá para comparar equipamentos: armas, armaduras, amuletos, anéis, cintos, frascos e charms."
 }

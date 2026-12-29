@@ -39,7 +39,7 @@ process.on('uncaughtException', e => diag('erro', e.stack)); process.on('unhandl
 const DEFAULTS = {
   language: 'en', autoUpdate: true, online: true, shareLive: true, seenVersion: '', uiScale: 115, profit: null, stash: { type: 'stash', cols: 12, rows: 12, rects: {} },
   league: '', listing: 'available', quickPct: 10, broadPct: 25, alertCards: true, alertSound: true, autoSearch: true, fullLimit: false, cheapest: false, remember: true, memo: null, show: 'auto', popup: 'cursor', logPath: '', logOn: true, tradeCards: true, tradeMins: 5, startup: false, historyDays: 7, ritualSpot: null, bootsListing: 'securable', priceBy: 'cheap', regions: {}, thanks: 'Thanks, good luck!',
-  keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', temple: 'Ctrl+Alt+T', regex: 'Ctrl+Alt+F', home: 'Shift+F1' },
+  keys: { quick: 'Ctrl+D', broad: 'Ctrl+Shift+D', inspect: 'Ctrl+Alt+D', compare: 'Ctrl+Alt+G', wiki: 'Ctrl+Shift+W', expedition: 'Ctrl+Alt+E', ritual: 'Ctrl+Alt+R', well: 'Ctrl+Alt+W', atlas: 'Ctrl+Alt+A', stash: 'Ctrl+Alt+S', temple: 'Ctrl+Alt+T', regex: 'Ctrl+Alt+F', home: 'Shift+F1' },
 };
 const news = require('../core/changelog');
 let store, S, trade, exchange, learner, log, tray, homeWin, popup, scanWin, tradeWin;
@@ -104,7 +104,7 @@ function syncEsc() { const need = (popup.isVisible() || scanWin.isVisible()) && 
 function focusGame() { return win32 ? win32.focus(GAME) : false; }
 
 // ---------- atalhos: só valem com o jogo em foco
-const ACTIONS = { quick: () => check('quick'), broad: () => check('broad'), inspect: () => check('inspect'), wiki: () => openWiki(), expedition: () => scan('expedition'), ritual: () => scan('ritual'), well: () => scan('well'), atlas: () => scanNode(), stash: () => captureStash(), temple: () => captureTemple(), regex: () => { hidePopup(); hideScan(); showHome('regex'); }, home: () => (homeWin.isVisible() && homeWin.isFocused() ? homeWin.hide() : showHome()) };
+const ACTIONS = { quick: () => check('quick'), broad: () => check('broad'), inspect: () => check('inspect'), compare: () => check('compare'), wiki: () => openWiki(), expedition: () => scan('expedition'), ritual: () => scan('ritual'), well: () => scan('well'), atlas: () => scanNode(), stash: () => captureStash(), temple: () => captureTemple(), regex: () => { hidePopup(); hideScan(); showHome('regex'); }, home: () => (homeWin.isVisible() && homeWin.isFocused() ? homeWin.hide() : showHome()) };
 let keysOn = false;
 function setKeys(on) {
   if (on === keysOn) return; keysOn = on;
@@ -142,7 +142,7 @@ async function check(mode) {
   try { const text = await copyItem(); diag('atalho', mode, text ? 'item lido' : 'nenhum item'); if (!text) { showPopup(); send(popup, 'empty', {}); return; } openItem(text, mode); showPopup(); } finally { busyCopy = false; }
 }
 /** Arma de um personagem importado: o código não traz o dano, então o motor calcula. */
-async function weapon(it) { if (!/Bow|Mace|Staff|staff|Spear|Sword|Axe|Dagger|Claw|Flail|Talisman/.test(it.cls || '')) return null; gauge ??= newGauge(); return gauge.weapon(it.card); }
+async function weapon(it) { if (!/[Bb]ow|Mace|Staff|staff|Spear|Sword|Axe|Dagger|Claw|Flail|Talisman/.test(it.cls || '')) return null; gauge ??= newGauge(); return gauge.weapon(it.card); }
 const skillDps = new Map(), gemIcon = n => { const G = require('../core/gamedata'); return G.iconUrl(G.find(n, 'G')) || G.skillIcon(n); };
 const newGauge = () => new Building({ inflate: unzip, read: () => [], write() {}, diag, tr, icon: () => null, lua: process.env.VC_LUA });
 async function openWiki() {
@@ -151,9 +151,9 @@ async function openWiki() {
 }
 function openItem(text, mode = 'quick') {
   const it = parseItem(text); if (!it) { send(popup, 'empty', { reason: tr('That text isn\'t an item I recognize (English and Portuguese clients).') }); return false; }
-  const cheap = mode === 'cheap' || (mode === 'quick' && S.cheapest); const model = Remember.build(it, cheap ? 'cheap' : mode, S);
+  const cheap = mode === 'cheap' || (mode === 'quick' && S.cheapest); const model = Remember.build(it, cheap ? 'cheap' : mode === 'compare' ? 'quick' : mode, S), aside = ['inspect', 'compare'].includes(mode);
   state = { item: it, model, at: Date.now() };
-  send(popup, 'item', { ...payload(), view: mode === 'inspect' ? 'inspect' : 'price', auto: (S.autoSearch || cheap) && mode !== 'inspect' });
+  send(popup, 'item', { ...payload(), view: aside ? mode : 'price', auto: (S.autoSearch || cheap) && !aside });
   return true;
 }
 const learnKey = it => it.uniq?.n || it.category || it.baseRef;
@@ -428,10 +428,28 @@ function ipc() {
   /** Escolhe a habilidade principal, "grupo:habilidade" da lista de charDps. Vazio volta à do código. */
   const charMain = async (id, key) => { const d = key ? await charDps(id) : null, x = d?.l.find(s => `${s.g}:${s.k}` === key); if (key && !x) throw new Error(tr('This skill couldn’t be calculated.')); if (!x || key === d.main) return chars.setMain(id, null); const m = { g: x.g, k: x.k, n: x.gem || x.n }; return chars.setMain(id, { ...m, stats: await gauge.mainStats(id, chars.code(id), m) }); };
   h('charMain', charMain);
-  h('charCmp', async (id, cards) => {
-    const c = chars.one(id); if (!c || !Array.isArray(cards)) return null; const { slotsOf } = require('../core/character'), worn = c.slots[0]?.slots || {}, code = chars.code(id); let r = null, why = code ? '' : 'code';
-    if (code) try { gauge ??= newGauge(); r = await gauge.against(id, code, cards.slice(0, 8), chars.main(id)); } catch (e) { diag('comparar', e.message); why = 'engine'; }
-    return { why, base: r?.base || null, items: cards.slice(0, 8).map((x, i) => (r?.l[i]?.cmp || slotsOf(x).map(slot => ({ slot, l: null }))).map(s => ({ slot: s.slot, l: s.l, st: s.st || null, worn: c.items[worn[s.slot]] ? { cls: c.items[worn[s.slot]].cls, card: c.items[worn[s.slot]].card } : null }))) };
+  /** O que muda no personagem ao vestir cada item. `quick`: só o que ele veste no lugar, sem esperar o motor de cálculo. */
+  const wearCmp = async (id, cards, quick) => {
+    const c = chars.one(id); if (!c || !Array.isArray(cards)) return null; const { slotsOf } = require('../core/character'), worn = c.slots[0]?.slots || {}, code = chars.code(id); let r = null, why = code ? '' : 'code'; cards = cards.slice(0, 8);
+    if (code && !quick) try { gauge ??= newGauge(); r = await gauge.against(id, code, cards, chars.main(id)); } catch (e) { diag('comparar', e.message); why = 'engine'; }
+    const items = cards.map((x, i) => (r?.l[i]?.cmp || slotsOf(x).map(slot => ({ slot, l: null }))).map(s => ({ slot: s.slot, l: s.l, st: s.st || null, worn: c.items[worn[s.slot]] ? { cls: c.items[worn[s.slot]].cls, card: { ...c.items[worn[s.slot]].card } } : null })));
+    // o código não traz o dano da arma vestida: o motor calcula, para comparar com o da outra
+    if (r) for (const s of items.flat()) if (s.worn && !s.worn.card.dps) { const w = await weapon(s.worn); if (w?.aps) { const v = l => Math.round(l.reduce((a, k) => a + (w[k] ? (w[k][0] + w[k][1]) / 2 : 0), 0) * w.aps); Object.assign(s.worn.card, { pdps: v(['Physical']), edps: v(['Fire', 'Cold', 'Lightning']), dps: v(['Physical', 'Fire', 'Cold', 'Lightning', 'Chaos']) }); } }
+    return { why, base: r?.base || null, items };
+  };
+  h('charCmp', (id, cards) => wearCmp(id, cards));
+  h('charMine', id => { const l = chars.setMine(id || null); send(homeWin, 'chars', l); return l; });
+  /** O item aberto no popup contra o personagem principal; com um só personagem importado, é ele. */
+  h('itemCmp', async quick => {
+    if (!state) return null; const it = state.item, l = chars.list(), me = l.find(c => c.mine) || (l.length === 1 ? l[0] : null), o = { chars: l.map(({ id, name, skill, asc, cls, level }) => ({ id, name, skill, asc, cls, level })), me: me?.id || null, card: state.card || require('../core/character').cardOf(it) };
+    if (it.flags.unidentified) return { ...o, why: 'unid', items: [] }; if (!me) return { ...o, why: 'none', items: [] };
+    if (!require('../core/character').slotsOf(o.card).length && !/^(Life |Mana )?Flask|^Charm/.test(it.category)) return { ...o, why: 'gear', items: [] };
+    const r = await wearCmp(me.id, [o.card], !!quick); return { ...o, why: r?.why || '', items: r?.items[0] || [], done: !quick };
+  });
+  /** Um anúncio da aba Market search no mesmo popup do atalho. */
+  h('cardCmp', card => {
+    if (!card?.type) return false; const { gameText } = require('../core/character'), plain = v => (typeof v === 'string' ? v.replace(/\[(?:[^\]|]+\|)?([^\]]+)\]/g, '$1') : Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v), c = plain(card);
+    if (!openItem(gameText(c), 'compare')) return false; state.card = c; pinned = false; placePopup(); pinned = true; showPopup(); send(popup, 'pinned', true); return true;
   });
   h('building', async (op, a) => { if (op === 'import' && a?.clip) a = { text: await readClip() }; if (op === 'import' && a?.char) { const c = chars.code(a.char); if (!c) throw new Error(tr('This character was imported by an older version. Import its code again in Characters first.')); a = { text: c, main: chars.main(a.char), name: chars.list().find(x => x.id === a.char)?.name }; } if (op === 'export') { const c = await building.run('code', a); clipboard.writeText(c); return c.length; } return building.run(op, a); });
   h('tree', () => require('fs').promises.readFile(path.join(__dirname, '..', 'data', 'tree', 'tree.json'), 'utf8').then(JSON.parse));

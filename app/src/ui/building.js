@@ -3,7 +3,6 @@
 const BD = { list: null, id: null, s: null, view: 'tree', busy: 0, err: '', mode: 0, attr: 'Strength', tv: null, m: null, menu: false, slot: null, side: 'item', ed: null, uq: null, uqf: '', uqt: '', gems: null, bases: null, nb: { rarity: 'RARE', type: '', base: '' }, best: null, all: false, cf: '', bd: null, pw: null, pwi: null, powers: null, raw: '' };
 const BDV = [['tree', tr('Skill tree')], ['items', tr('Equipment')], ['skills', tr('Skills')], ['config', tr('Configuration')], ['notes', tr('Notes')]];
 const bdAsk = (op, a) => api.call('building', op, a);
-const bdLab = s => String(s || '').replace(/Effective Hit Pool/g, tr('Effective health'));
 /** Cores do motor clareadas quando ficariam ilegíveis no fundo escuro. */
 const bdCol = x => { const c = [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)), l = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255; if (l < 0.08) return ''; const k = l < 0.45 ? Math.min(0.6, (0.45 - l) * 1.7) : 0; return `rgb(${c.map(v => Math.round(v + (255 - v) * k)).join(',')})`; };
 /** Texto do motor com códigos de cor (^7, ^xRRGGBB) em elementos coloridos. */
@@ -59,7 +58,6 @@ function bdHover(n, cb) { clearTimeout(bdHt); bdHt = setTimeout(async () => { tr
 async function bdPower(i) { BD.pwi = i; if (!i) { BD.pw = null; return drawBd(); } const r = await bdDo('power', { i, depth: 10 }); BD.pw = r?.l ? r : null; drawBd(); }
 
 // ---- itens
-const BDS = { 'Weapon 1': tr('Main hand'), 'Weapon 2': tr('Off hand'), 'Weapon 1 Swap': tr('Main hand') + ' II', 'Weapon 2 Swap': tr('Off hand') + ' II', Helmet: tr('Helmet'), 'Body Armour': tr('Body armour'), Gloves: tr('Gloves'), Boots: tr('Boots'), Amulet: tr('Amulet'), 'Ring 1': tr('Ring') + ' 1', 'Ring 2': tr('Ring') + ' 2', 'Ring 3': tr('Ring') + ' 3', Belt: tr('Belt') };
 const bdSlotN = x => BDS[x.n] || (x.node ? tr('Tree jewel socket') : x.label);
 /** O mesmo quadro de Characters, com os espaços vazios também clicáveis. */
 function bdItems() {

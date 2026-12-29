@@ -37,6 +37,14 @@ function gameText(c, w) {
   const g = {}; for (const m of c.mods) (g[['enchant', 'rune', 'implicit'].includes(m.type) ? m.type : 'mods'] ??= []).push(...m.text.split('\n').map(t => t + (m.type === 'explicit' || m.type === 'mutated' ? '' : ` (${m.type})`))); for (const k of ['enchant', 'rune', 'implicit', 'mods']) if (g[k]) sec.push(g[k]);
   for (const f of states(c)) sec.push([f]); return sec.map(l => l.join('\n')).join('\n--------\n');
 }
+/** Um item copiado do jogo (parseItem) no formato de cartão, em inglês. */
+function cardOf(it) {
+  const p = it.props, two = ['rare', 'unique'].includes(it.rarity), type = it.baseRef || it.base, f = it.flags, en = m => (m.en || m.text).replace(/\((?:augmented|unscalable value|\.\.\.)\)/gi, '').trim();
+  return { kw: {}, name: two ? it.uniq?.n || it.name : it.rarity === 'magic' ? it.name : '', type, base: type, rarity: it.rarity, icon: G.iconUrl(it.uniq || it.info), w: it.info?.w || 1, h: it.info?.h || 1, ilvl: p.ilvl || 0, stack: 0, extra: [], reqs: [], skills: [], sockets: it.sockets, socketed: [], flavour: '', desc: '', note: '', league: '',
+    props: [['Quality', p.quality, '%'], ['Armour', p.ar, ''], ['Evasion', p.ev, ''], ['Energy Shield', p.es, ''], ['Runic Ward', p.ward, ''], ['Spirit', p.spirit, '']].filter(x => x[1]).map(([k, v, u]) => [[k + ': ', -1], [(k === 'Quality' ? '+' : '') + v + u, 1]]),
+    mods: [...it.mods.map(m => ({ type: m.type, text: en(m), id: '', tiers: [] })), ...(it.lang === 'en' ? it.unknown.map(t => ({ type: 'explicit', text: t.replace(/(\d)\(-?[\d.]+--?[\d.]+\)/g, '$1'), id: '', tiers: [] })) : [])],
+    flags: [f.twiceCorrupted ? 'Twice Corrupted' : f.corrupted && 'Corrupted', f.mirrored && 'Mirrored', f.sanctified && 'Sanctified'].filter(Boolean), dps: Math.round(p.dps || 0), pdps: Math.round(p.pdps || 0), edps: Math.round(p.edps || 0) };
+}
 /** Espaços em que um item entra, pela classe, para quando não há motor de cálculo. */
 function slotsOf(card) {
   const k = CATEGORY[(G.find(card.base || card.type, 'I') || baseIn(card.type))?.c] || ''; const f = { 'accessory.amulet': ['Amulet'], 'accessory.ring': ['Ring 1', 'Ring 2'], 'accessory.belt': ['Belt'], 'armour.chest': ['Body Armour'], 'armour.boots': ['Boots'], 'armour.gloves': ['Gloves'], 'armour.helmet': ['Helmet'] }[k];
@@ -97,17 +105,20 @@ const withMain = c => { if (!c.main) return c; const s = { ...c.stats }; for (co
 class Characters {
   constructor({ inflate, read: get, write }) { this.inflate = inflate; this.get = get; this.write = write; this.l = null; }
   #all() { return (this.l ??= this.get() || []); }
-  list() { return this.#all().map(withMain).map(({ id, name, cls, asc, level, skill, at, fav, main }) => ({ id, name, cls, asc, level, skill, icon: gemIcon(skill), at, fav: !!fav, main: main ? `${main.g}:${main.k}` : '' })).sort((a, b) => b.fav - a.fav); }
+  list() { return this.#all().map(withMain).map(({ id, name, cls, asc, level, skill, at, fav, main }) => ({ id, name, cls, asc, level, skill, icon: gemIcon(skill), at, fav: !!fav, mine: id === this.mine(), main: main ? `${main.g}:${main.k}` : '' })).sort((a, b) => b.fav - a.fav); }
   one(id) { const c = this.#all().find(x => x.id === id); if (!c) return null; const { code, ...r } = fresh(withMain(c)); return { ...r, full: !!code }; }
   main(id) { return this.#all().find(x => x.id === id)?.main || null; }
   /** Troca a habilidade principal: { g: grupo, k: habilidade do grupo, n: nome, stats }. null volta à do código. */
   setMain(id, m) { const c = this.#all().find(x => x.id === id); if (c) { if (m) c.main = m; else delete c.main; this.write(this.l); } return this.list(); }
   code(id) { return this.#all().find(x => x.id === id)?.code || null; }
+  /** O personagem do usuário, com que o atalho compara os itens do jogo. Um só por vez; sem nenhum marcado, null. */
+  mine() { return this.#all().find(x => x.mine)?.id || null; }
+  setMine(id) { for (const c of this.#all()) if (c.id === id) c.mine = true; else delete c.mine; this.write(this.l); return this.list(); }
   fav(id, v) { const c = this.#all().find(x => x.id === id); if (c) { c.fav = !!v; this.write(this.l); } return this.list(); }
   async add(text) { const { chars, bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate), l = this.#all(), was = []; let id = null, fresh = 0; if (chars.length === 1) this.#name(chars[0]);
     // cada código novo entra na lista; um código que já está lá só é aberto, sem mexer no que o usuário salvou
     for (const c of chars) { const o = l.find(x => x.id === c.id || (x.stats && sig(x) === sig(c))); if (o) { was.push(o.id); id ??= o.id; o.code ||= c.code; if (!o.name && c.name) o.name = c.name; } else { l.unshift(c); fresh++; id = c.id; } }
-    if (l.length > 500) for (let i = l.length - 1; i >= 0 && l.length > 500; i--) if (!l[i].fav) l.splice(i, 1);
+    if (l.length > 500) for (let i = l.length - 1; i >= 0 && l.length > 500; i--) if (!l[i].fav && !l[i].mine) l.splice(i, 1);
     if (chars.length) this.write(l); if (id) this.last = { id, at: Date.now() }; return { list: this.list(), id, n: chars.length, fresh, same: was.length, bad };
   }
   /** Endereço da página copiado: dá nome ao personagem recém-importado que está sem nome, ou guarda para o próximo código. Não consulta o site. */
@@ -117,10 +128,10 @@ class Characters {
   async update(id, text, force) {
     const l = this.#all(), i = l.findIndex(x => x.id === id), { chars: [c], bad } = await readAll(String(text || '').slice(0, 5e6), this.inflate); if (i < 0) return { why: 'gone', list: this.list() }; if (!c) return { why: bad ? 'bad' : 'none' };
     const old = l[i], same = x => x.id === c.id || (x.stats && sig(x) === sig(c)), o = l.find(x => x !== old && same(x)); if (o) return { why: 'other', who: o.name || [o.skill, o.asc || o.cls].filter(Boolean).join(' ') }; if (old.id === c.id) return { why: 'same' }; if (!force && old.cls && c.cls && old.cls !== c.cls) return { why: 'cls', from: old.cls, to: c.cls }; if (!old.name) this.#name(c);
-    l[i] = { ...c, name: old.name || c.name, fav: old.fav }; this.write(l); return { list: this.list(), id: c.id, from: old.level, to: c.level, main: old.main };
+    l[i] = { ...c, name: old.name || c.name, fav: old.fav, ...(old.mine ? { mine: true } : {}) }; this.write(l); return { list: this.list(), id: c.id, from: old.level, to: c.level, main: old.main };
   }
   rename(id, n) { const c = this.#all().find(x => x.id === id); if (c) { c.name = String(n || '').trim().slice(0, 40); this.write(this.l); } return this.list(); }
   drop(id) { this.l = this.#all().filter(c => c.id !== id); this.write(this.l); return this.list(); }
   similar(id, item) { const it = this.one(id)?.items[item]; return it ? similar(it) : null; }
 }
-module.exports = { Characters, read, readAll, readItem, toRaw, gameText, slotsOf, similar, OFFENCE };
+module.exports = { Characters, read, readAll, readItem, toRaw, gameText, cardOf, slotsOf, similar, OFFENCE };
