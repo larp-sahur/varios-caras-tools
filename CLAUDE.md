@@ -24,6 +24,7 @@ Reply in the language of the owner's latest message (Portuguese or English).
 - Never ask the user to mark areas of the screen, and don't rely on a fixed spot taken from one screenshot.
 - Nothing is drawn over the game for Ritual. No currency rates in the top bar. No duplicated item names in lists.
 - `app/web/` and `app/tools/build-web.mjs` are an old web preview. Don't maintain them.
+- Nothing for Path of Exile 2 (hotkeys, game log, alerts, any request to its sites) starts until the user opens its tab: new background work goes in `startPoe()` in `main.js`, never in the launch code. The app opens on the home screen.
 
 ## Layout
 

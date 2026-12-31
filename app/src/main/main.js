@@ -409,7 +409,8 @@ const fullLimit = () => { for (const k in trade.lim) trade.lim[k].full = !!S.ful
 const h = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { if (e?.code !== 'RATE') diag('erro', ch, e?.stack || e); return { err: e?.name === 'TimeoutError' ? tr('The site took too long to answer.') : /net::ERR|fetch failed/i.test(e?.message) ? tr('Can\'t reach the site.') : e?.message || (typeof e === 'string' && e.slice(0, 200)) || tr('Unexpected error'), code: e?.code }; } });
 const OPEN = ['https://www.twitch.tv/Jestra1220', 'https://docs.google.com/spreadsheets/d/16YU8mSS7TdLPdmOunVjiPn_NrKVGfcnMkuMQDy8jgZA/', 'https://poe.ninja/poe2/', 'https://images.findagrave.com/photos/2007/185/16721994_118375877259.jpg', 'https://www.pathofexile.com/', 'https://poe2db.tw/', 'https://www.poe2wiki.net/', 'https://beta.craftofexile.com/'];
 function ipc() {
-  h('init', () => ({ seen: homeWin.isVisible() && !homeWin.isMinimized(), settings: S, share: !!share.url, online: online.n, leagues, evals, bookmarks, trades, keyErrors, version: app.getVersion(), windows: !!win32, icons: Scan.iconState(path.join(store.dir, 'icones')), learned: learner.rows.length, logGuess: log.path, logOk: !!log.timer }));
+  h('poe', startPoe);
+  h('init', () => ({ poe: poeOn, seen: homeWin.isVisible() && !homeWin.isMinimized(), settings: S, share: !!share.url, online: online.n, leagues, evals, bookmarks, trades, keyErrors, version: app.getVersion(), windows: !!win32, icons: Scan.iconState(path.join(store.dir, 'icones')), learned: learner.rows.length, logGuess: log.path, logOk: !!log.timer }));
   h('settings', async patch => {
     const before = S; S = { ...S }; for (const k of Object.keys(patch)) if (k in DEFAULTS) S[k] = patch[k]; saveSettings(); if ('fullLimit' in patch) { fullLimit(); send(homeWin, 'use'); }
     if (patch.language && patch.language !== before.language) setTimeout(applyLang, 50);
@@ -417,7 +418,7 @@ function ipc() {
     if (patch.keys) { const o = { ...before.keys }; for (const k of Object.values(o)) try { globalShortcut.unregister(k); } catch { /* inválido */ } keysOn = false; setKeys(gameActive); }
     if (patch.league !== undefined && patch.league !== before.league) { stash.reprice(true); ritual.reprice(true); exchange.setLeague(S.league); if (panels.well?.labels.length) { panels.well.labels = panels.well.labels.map(l => ({ ...l, ex: null, note: '', best: false })); send(homeWin, 'panel', panelView('well')); } exchangeChanged(); all('market', {}); syncMarket(); } if (patch.historyDays) syncMarket(); if (patch.priceBy) { stash.reprice(); ritual.reprice(); }
     if ('startup' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!S.startup, args: ['--hidden'], path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath });
-    if ('logPath' in patch || 'logOn' in patch) { if (S.logOn) log.start(S.logPath); else log.stop(); } all('settings', S); return { settings: S, logOk: !!log.timer };
+    if ('logPath' in patch || 'logOn' in patch) { if (S.logOn && poeOn) log.start(S.logPath); else log.stop(); } all('settings', S); return { settings: S, logOk: !!log.timer };
   });
   h('leagues', loadLeagues);
   h('testKeys', keys => { const bad = {}; const used = {}; for (const [a, k] of Object.entries(keys)) { if (!k) continue; if (used[k]) { bad[a] = tr('already used'); continue; } used[k] = 1; if (Object.values(S.keys).includes(k) && keysOn) continue; try { if (globalShortcut.register(k, () => {})) globalShortcut.unregister(k); else bad[a] = tr('in use by another program'); } catch { bad[a] = tr('invalid'); } } return bad; });
@@ -523,6 +524,16 @@ async function loadLeagues() {
   all('leagues', { leagues, league: S.league }); return leagues;
 }
 
+/** Tudo o que é do Path of Exile 2 (atalhos, log do jogo, avisos, ligas e preços) só começa quando o usuário abre a aba dele, e segue ligado até o app fechar. */
+let poeOn = false;
+function startPoe() {
+  if (!poeOn) {
+    poeOn = true; diag('Path of Exile 2 ligado'); if (S.logOn) log.start(S.logPath);
+    alerts.start(); loadLeagues().catch(e => send(homeWin, 'netError', e.message)); syncMarket(); setInterval(() => syncMarket(true), 10 * 60e3); setInterval(() => loadLeagues().catch(() => {}), 3 * 3600e3);
+    setTimeout(() => { if (Scan.iconState(path.join(store.dir, 'icones')).have) makeArt().catch(e => diag('artes', e.message)); }, 10e3); if (win32) setInterval(pollGame, 120);
+  }
+  return { logOk: !!log.timer };
+}
 app.on('second-instance', () => showHome());
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => { quitting = true; share?.stop(); online?.stop(); live?.stop(); building?.stop(); gauge?.stop(); store?.flush(); globalShortcut.unregisterAll(); log?.stop(); });
@@ -537,7 +548,6 @@ app.whenReady().then(async () => {
   chars = new Characters({ inflate: unzip, read: () => store.read('personagens', []), write: l => store.write('personagens', l) });
   building = new Building({ inflate: unzip, read: () => store.read('builds', []), write: l => store.later('builds', () => l, 800), diag, tr, icon: gemIcon, lua: process.env.VC_LUA });
   stash = new Stash({ art: makeArt, sales, rateOf, dir: path.join(store.dir, 'icones'), settings: () => S, save: p => { S.stash = { ...S.stash, ...p }; saveSettings(); }, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'stashRows', d) });
-  setTimeout(() => { if (Scan.iconState(path.join(store.dir, 'icones')).have) makeArt().catch(e => diag('artes', e.message)); }, 10e3);
   ritual = new Stash({ art: makeArt, sales, rateOf, engine: stash.eng, dir: path.join(store.dir, 'icones'), settings: () => ({ ...S, stash: { type: 'ritual', cols: 12, rows: 10, rects: {} } }), save() {}, exchange, trade, market: marketPrice, diag, update: d => send(homeWin, 'ritualRows', d) });
   profit = new Profit({ inflate: unzip, settings: () => S, save: p => { Object.assign(S, p); saveSettings(); }, read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'profit', d) });
   worth = new (require('./worth').Worth)({ settings: () => S, char: id => chars.one(id), read: k => store.read(k), write: (k, d) => store.later(k, () => d), exchange, trade, rateOf, diag, weapon, update: d => send(homeWin, 'worth', d) });
@@ -549,10 +559,9 @@ app.whenReady().then(async () => {
   live = new Live({ url: share.url, codes: () => share.view().saved.map(s => s.code), pass: () => share.pass, send: l => send(homeWin, 'live', l) });
   online = new Online({ url: DEV ? process.env.VC_SHARE : share.url, send: n => send(homeWin, 'online', n) }); setTimeout(() => online.set(S.online && !quitting), 4000); // em desenvolvimento não conta
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => { const p = share.pick; share.pick = null; try { cb(p?.id && req.frame === homeWin?.webContents.mainFrame ? { video: { id: p.id, name: '' }, ...(p.pid && { audio: 'applicationLoopback:' + p.pid }) } : null); } catch { /* pedido recusado */ } });
-  log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess(); if (S.logOn) log.start(S.logPath);
+  log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess();
   makeTray();
   if (!process.argv.includes('--hidden')) { homeWin.once('ready-to-show', () => showHome()); setTimeout(() => { if (!homeWin.isVisible()) showHome(); }, 5000).unref?.(); }
-  alerts.start(); loadLeagues().catch(e => send(homeWin, 'netError', e.message)); syncMarket(); setInterval(() => syncMarket(true), 10 * 60e3); setInterval(() => loadLeagues().catch(() => {}), 3 * 3600e3);
-  diag('início', app.getVersion(), process.platform, win32 ? 'win32 ok' : 'sem win32'); if (win32) setInterval(pollGame, 120);
+  diag('início', app.getVersion(), process.platform, win32 ? 'win32 ok' : 'sem win32');
   if (DEV && process.env.VC_MOCK) require(path.resolve(process.env.VC_MOCK)).run?.({ app, openItem, showPopup, showHome, onLog, scan, popup, homeWin, scanWin, tradeWin, send, S, exchange, openTrades, Scan, stash, applyLang, showScan, screen, Atlas, nodeView, captureTemple });
 });

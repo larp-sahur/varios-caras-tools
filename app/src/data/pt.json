@@ -2684,5 +2684,13 @@
  "Remove {0} without its uninstaller?": "Remover {0} sem o desinstalador?",
  "Use this only if the uninstaller doesn’t work. Close the program first. You still choose what to delete on the next screen.": "Use só se o desinstalador não funcionar. Feche o programa antes. Você ainda escolhe o que apagar na próxima tela.",
  "These may be shared with other programs or have files you want:": "Estes podem ser usados por outros programas ou ter arquivos que você quer:",
- "Windows may ask for administrator permission.": "O Windows pode pedir permissão de administrador."
+ "Windows may ask for administrator permission.": "O Windows pode pedir permissão de administrador.",
+ "What do you want to open?": "O que você quer abrir?",
+ "Price checks, market, builds, crafting, filters and guides.": "Preços de itens, mercado, builds, craft, filtros e guias.",
+ "Hotkeys, alerts and prices are on.": "Atalhos, avisos e preços estão ligados.",
+ "Hotkeys, alerts and prices only work after you open it.": "Atalhos, avisos e preços só funcionam depois que você abre.",
+ "Share your screen with a code, or watch someone else’s.": "Compartilhe a sua tela com um código ou assista à de alguém.",
+ "Free up space and uninstall programs completely.": "Libere espaço e desinstale programas por completo.",
+ "Home": "Início",
+ "Everything": "Tudo"
 }

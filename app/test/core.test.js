@@ -492,3 +492,8 @@ test('comparar no jogo: item copiado vira cartão em inglês, e o personagem pri
   const a = (await C.add(code(80, 'Monk'))).id, b = (await C.add(code(70, 'Witch'))).id; assert.equal(C.mine(), null); C.setMine(a); C.setMine(b); assert.deepEqual(C.list().filter(c => c.mine).map(c => c.id), [b]);
   const r = await C.update(b, code(71, 'Witch')); assert.notEqual(r.id, b); assert.equal(C.mine(), r.id); C.drop(r.id); assert.equal(C.mine(), null);
 });
+
+test('nada do Path of Exile 2 começa ao abrir o app, só pela aba dele', () => {
+  const s = require('fs').readFileSync(require('path').join(__dirname, '../src/main/main.js'), 'utf8'), a = s.indexOf('function startPoe()'), b = s.indexOf("app.on('second-instance'"), boot = s.slice(s.indexOf('app.whenReady()')); assert.ok(a > 0 && b > a);
+  for (const x of ['log.start(', 'alerts.start()', 'loadLeagues()', 'syncMarket()', 'pollGame', 'makeArt()']) { assert.ok(s.slice(a, b).includes(x), x); assert.ok(!boot.includes(x), x); }
+});
