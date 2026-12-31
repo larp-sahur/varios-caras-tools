@@ -16,9 +16,10 @@ const launch = c => run(['-Command', 'if ($env:VC_ARGS) { Start-Process -FilePat
 async function elevate(items) {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'vct-')); try {
     const out = path.join(dir, 'out.json'), jobFile = path.join(dir, 'job.json'), job = Buffer.from(JSON.stringify({ items, out }), 'utf8'), script = path.join(__dirname, 'elevated.ps1'); await fs.promises.writeFile(jobFile, job);
-    const inner = `$h=[Security.Cryptography.SHA256]::Create();function R($p,$s){$b=[IO.File]::ReadAllBytes($p);if(([BitConverter]::ToString($h.ComputeHash($b)) -replace '-','') -ne $s){exit 9};[Text.Encoding]::UTF8.GetString($b)};$job=(R ${quote(jobFile)} '${sha(job)}')|ConvertFrom-Json;. ([ScriptBlock]::Create((R ${quote(script)} '${sha(await fs.promises.readFile(script))}')))`;
+    const inner = `trap{[IO.File]::WriteAllText(${quote(out + '.err')},"$_ $($_.InvocationInfo.PositionMessage)");exit 1};$h=[Security.Cryptography.SHA256]::Create();function R($p,$s){$b=[IO.File]::ReadAllBytes($p);if(([BitConverter]::ToString($h.ComputeHash($b)) -replace '-','') -ne $s){exit 9};[Text.Encoding]::UTF8.GetString($b)};$job=(R ${quote(jobFile)} '${sha(job)}')|ConvertFrom-Json;. ([ScriptBlock]::Create((R ${quote(script)} '${sha(await fs.promises.readFile(script))}')))`;
     try { await run(['-Command', `Start-Process -FilePath ${quote(PS)} -Verb RunAs -WindowStyle Hidden -Wait -ErrorAction Stop -ArgumentList '-NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded(inner)}'`], {}, 15 * 60e3); } catch { return null; }
-    const r = JSON.parse(await fs.promises.readFile(out, 'utf8')); return Object.fromEntries([].concat(r).map(x => [x.id, x.error]));
+    let txt; try { txt = await fs.promises.readFile(out, 'utf8'); } catch { throw new Error('elevated: ' + await fs.promises.readFile(out + '.err', 'utf8').catch(() => 'no output')); }
+    const r = JSON.parse(txt); return Object.fromEntries([].concat(r).map(x => [x.id, x.error]));
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
 
