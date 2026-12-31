@@ -19,7 +19,7 @@ const Scan = require('./scan');
 const { Stash } = require('./stash');
 let share, online, live, boots, ritual, sales, chars, building, gauge, worth; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
 const { Updater } = require('./updater'); const { Share } = require('./share'), { Online, Live } = require('./online');
-const Value = require('../core/value'); const Suggest = require('../core/suggest'); const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
+const { Cleanup } = require('./cleanup'); const Value = require('../core/value'); const Suggest = require('../core/suggest'); const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
 const DEV = !app.isPackaged;
 // Pasta e identificação sem acento: cabeçalhos HTTP e alguns caminhos do Windows só aceitam ASCII.
@@ -327,7 +327,7 @@ function applyLang() { setLang(S.language); for (const [w, f] of [[homeWin, 'hom
 function makeTray() { if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'data', 'tray.png')).resize({ width: 16, height: 16 })); tray.setToolTip('Vários Caras Tools'); tray.on('click', () => showHome()); } tray.setContextMenu(Menu.buildFromTemplate([{ label: tr('Open Vários Caras Tools'), click: () => showHome() }, { label: tr('App settings'), click: () => showHome('app') }, { type: 'separator' }, { label: tr('Quit'), click: () => app.quit() }])); }
 
 // ---------- stash por imagem
-let stash, profit, craft, updater;
+let stash, profit, craft, updater, cleanup;
 /** Temple Builder: captura a tela inteira do jogo e manda para o planejador, que acha o tabuleiro, as cartas da esquerda e os medalhões da direita. */
 async function captureTemple() {
   try { hidePopup(); hideScan(); if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } else await new Promise(r => setTimeout(r, 40)); const png = (await Scan.capture(gameDisplay(), { x: 0, y: 0, w: 1, h: 1 })).toPNG(); showHome('temple'); send(homeWin, 'templeShot', { png }); } catch (e) { diag('temple', e.message); showHome('temple'); send(homeWin, 'templeShot', { error: e.message }); }
@@ -367,6 +367,22 @@ async function scanNode() {
     hidePopup(); hideScan(); const c = screen.getCursorScreenPoint(), d = screen.getDisplayNearestPoint(c), w = 0.46, hh = 0.62; const x = Math.max(0, Math.min(1 - w, (c.x - d.bounds.x) / d.bounds.width - w / 2)), y = Math.max(0, Math.min(1 - hh, (c.y - d.bounds.y) / d.bounds.height - hh / 2));
     const img = await Scan.capture(d, { x, y, w, h: hh }); showPopup(); send(popup, 'node', { busy: true }); const n = Atlas.matchNode(await Scan.readAround(img)); diag('atlas', n ? n.name : 'node não reconhecida'); send(popup, 'node', { node: n && nodeView(n) });
   } catch (e) { diag('atlas', e.stack || e); showPopup(); send(popup, 'node', { error: e.message }); } finally { nodeBusy = false; }
+}
+
+// ---------- limpeza
+function makeCleanup() { const p = n => app.getPath(n), roaming = p('appData'), home = p('home'), low = path.join(home, 'AppData', 'LocalLow'); return new Cleanup({ dirs: { local: process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), roaming, low, documents: p('documents'), saved: path.join(home, 'Saved Games'), desktop: p('desktop'), menu: path.join(roaming, 'Microsoft', 'Windows', 'Start Menu') }, backups: path.join(p('userData'), 'copias-registro'), shortcut: f => shell.readShortcutLink(f).target, trash: f => shell.trashItem(f), diag }); }
+/** Aba Cleanup: procurar, apagar os escolhidos (com confirmação), mostrar na pasta e abrir as cópias do registro. */
+async function cleanOp(op, a) {
+  if (process.platform !== 'win32') throw new Error(tr('Cleanup only works on Windows.')); cleanup ||= makeCleanup(); const run = async f => { try { return await f(); } catch (e) { if (e.message === 'busy') throw new Error(tr('A scan is already running.')); diag('limpeza', e.stack || e); throw new Error(tr('Couldn’t read the list of installed programs. Try again.')); } };
+  if (op === 'scan') return run(() => cleanup.scan());
+  if (op === 'open') { const f = cleanup.pathOf(a); if (f) shell.showItemInFolder(f); return !!f; }
+  if (op === 'backup') { const e = await shell.openPath(cleanup.backups); if (e) throw new Error(e); return true; }
+  if (op === 'run') {
+    const ids = Array.isArray(a) ? a.filter(x => typeof x === 'string') : [], l = (cleanup.last?.items || []).filter(i => ids.includes(i.id) && i.group !== 'unknown'); if (!l.length) return null; const saves = l.filter(i => i.group === 'saves').length;
+    const r = await dialog.showMessageBox(homeWin, { type: 'warning', buttons: [tr('Cancel'), tr('Delete')], defaultId: 0, cancelId: 0, noLink: true, title: tr('Cleanup'), message: tr('Delete {0} items?', l.length), detail: [saves ? tr('{0} of them may have saves or settings.', saves) : '', tr('Files go to the Recycle Bin. Registry entries are backed up first.')].filter(Boolean).join('\n\n') });
+    return r.response === 1 ? run(() => cleanup.clean(l.map(i => i.id))) : null;
+  }
+  return null;
 }
 
 // ---------- IPC
@@ -467,6 +483,7 @@ function ipc() {
   // o ícone do jogo instalado, para a aba dele; sem o jogo no PC, a janela usa um desenho próprio
   h('gameIcon', async () => { const f = require('../core/log').gameExe(S.logPath, d => fs.readdirSync(d)); if (!f) return null; try { const i = await app.getFileIcon(f, { size: 'large' }); return i.isEmpty() ? null : i.toDataURL(); } catch { return null; } });
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
+  h('clean', cleanOp);
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
   h('share', async (op, a, b) => { // nas operações de uma sessão, "a" é a sessão (host, v1, v2...) e "b" o conteúdo
     if (op === 'view') return share.view(); if (op === 'turn') return share.turn(); if (op === 'setup') { const v = share.setup(a || {}); live.sync(); return v; } if (op === 'live') { live.sync({ tab: a === true, seen: homeWin.isVisible() && !homeWin.isMinimized() }); return null; } if (op === 'sources') return share.sources(); if (op === 'pick') { share.pick = { id: String(b?.id || ''), pid: b?.sound ? soundPid(String(b.id)) : 0 }; return !!share.pick.pid; }
