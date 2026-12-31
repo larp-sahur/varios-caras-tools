@@ -14,7 +14,7 @@ function drawHome() {
 const openMain = k => { const t = k === 'poe' ? poeTab : k === 'limpeza' ? cleanTab : k; if (t !== cur) go(t); };
 /** Ícone do jogo instalado no PC; o desenho fica até ele chegar, ou se o jogo não for encontrado. */
 let gameImg = null; const drawGame = () => { for (const [q, n] of [['#mtabs [data-m=poe] .mi', 22], ['.hmc .mi', 44]]) { const e = $(q); if (e) e.replaceChildren(gameImg ? h('img', { src: gameImg, alt: '', width: n, height: n }) : glyph('poe', n)); } };
-const gameIcon = () => api.call('gameIcon').then(u => { gameImg = u; drawGame(); }).catch(() => {});
+const gameIcon = () => api.call('gameIcon').then(u => { gameImg = u; drawGame(); }).catch(() => {}); api.on('gameIcon', u => { gameImg = u; drawGame(); });
 /** Subabas do Value Scanner. Cada uma é uma página própria; o menu à esquerda mostra só o Value Scanner. */
 const VALUE = [['stash', tr('Stash')], ['ritual', 'Ritual'], ['expedition', 'Expedition'], ['well', 'Well of Souls']], inValue = k => VALUE.some(v => v[0] === k); let valSub = 'stash';
 let I, S, cur = 'inicio', M = null; const pages = {};

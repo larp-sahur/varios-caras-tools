@@ -58,3 +58,22 @@ test('desinstalar de verdade: os scripts leem a lista, acham o que aponta para a
   const r = await elevate(it); assert.deepEqual(r, { p: '', k: '', c: '', v: '', s: '', t: '', x: 'protected' }); assert.ok(!fs.existsSync(home)); assert.ok(fs.existsSync(path.join(root, 'fora', 'fica'))); assert.ok(!has(K) && !has(C)); for (const n of ['k.reg', 'c.reg', 'v.reg', 's.reg', 't.xml']) assert.ok(fs.statSync(out(n)).size > 0, n);
   assert.deepEqual((await readApps([home + '\\'])).refs, []); fs.mkdirSync(home); fs.writeFileSync(exe, 'x'); assert.deepEqual(await elevate([{ id: 'p', kind: 'path', path: home, forever: false }]), { p: '' }); assert.ok(!fs.existsSync(home));
 });
+
+const { GameIcon, paths } = require('../src/main/gameicon'), { peIcon } = require('../src/core/peicon'), fromFile = f => { const b = fs.readFileSync(f); return peIcon((at, n) => b.subarray(at, at + n)); };
+test('ícone do jogo: acha a instalação pelo Windows ou pelo Steam, nunca a do primeiro jogo, e guarda', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vcic-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); const none = () => { throw new Error('ENOENT'); };
+  const make = (reg, have, o = {}) => new GameIcon({ file: path.join(dir, Math.random() + '.ico'), log: () => '', win: true, reg: async k => reg[Object.keys(reg).find(x => k.includes(x))] || '', list: d => (d === have ? ['PathOfExileSteam.exe'] : none()), text: none, icon: f => Buffer.from('icone de ' + f), ...o });
+  assert.deepEqual(paths('    MatchedExeFullPath    REG_SZ    D:\\Jogos\\Path of Exile 2\\PathOfExile.exe\r\n    C:\\a b\\x.exe.FriendlyAppName    REG_SZ    X'), ['D:\\Jogos\\Path of Exile 2\\PathOfExile.exe', 'C:\\a b\\x.exe']);
+  const E = 'E:\\Jogos\\Path of Exile 2'; assert.equal(await make({ GameConfigStore: '  MatchedExeFullPath    REG_SZ    E:\\Path of Exile\\PathOfExile.exe\r\n  MatchedExeFullPath    REG_SZ    ' + E + '\\PathOfExileSteam.exe' }, E).find(), E + '\\PathOfExileSteam.exe');
+  assert.equal(await make({ GameConfigStore: '  MatchedExeFullPath    REG_SZ    E:\\Path of Exile\\PathOfExile.exe' }, 'E:\\Path of Exile').find(), null);
+  const L = 'F:\\Lib\\steamapps\\common\\Path of Exile 2'; assert.equal(await make({ Valve: '    SteamPath    REG_SZ    c:/program files (x86)/steam' }, L, { text: f => { assert.equal(f, 'c:\\program files (x86)\\steam\\steamapps\\libraryfolders.vdf'); return '"path"\t\t"F:\\\\Lib"'; } }).find(), L + '\\PathOfExileSteam.exe');
+  let n = 0; const g = make({}, '', { reg: async () => { n++; return ''; } }); assert.equal(await g.get(), null); g.running = async () => E + '\\PathOfExile.exe'; assert.match(await g.late(), /^data:image/); assert.equal(await g.late(), null); const was = n; assert.match(await g.get(), /^data:image/); assert.equal(n, was);
+});
+test('ícone de um programa: sai no maior tamanho, e arquivo estranho não quebra', () => {
+  assert.equal(peIcon((a, n) => Buffer.alloc(n)), null); assert.equal(peIcon(() => Buffer.alloc(0)), null);
+  const f = [process.platform === 'win32' && process.execPath, path.join(__dirname, '../node_modules/electron-winstaller/vendor/Setup.exe')].find(x => x && fs.existsSync(x)); if (!f) return; const b = fromFile(f); assert.ok(b?.length > 1000); assert.equal(b.readUInt16LE(4), 1); assert.equal(b.length, 22 + b.readUInt32LE(14));
+});
+test('ícone do jogo de verdade: as perguntas ao Windows funcionam e, sem o jogo, não acham nada', real, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vcic-')), K = 'HKCU\\System\\GameConfigStore\\Children\\vct-teste', D = path.join(dir, 'Path of Exile 2'); t.after(() => { try { reg('delete', K, '/f'); } catch { /* já saiu */ } fs.rmSync(dir, { recursive: true, force: true }); });
+  const g = () => new GameIcon({ file: path.join(dir, 'i.ico'), log: () => '' }); assert.equal(await g().get(), null); assert.equal(await g().running(), null); fs.mkdirSync(D); fs.copyFileSync(process.execPath, path.join(D, 'PathOfExile.exe')); reg('add', K, '/v', 'MatchedExeFullPath', '/d', path.join(D, 'PathOfExile.exe'), '/f'); assert.match(await g().get(), /^data:image\/x-icon/);
+});
