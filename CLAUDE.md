@@ -36,6 +36,8 @@ Reply in the language of the owner's latest message (Portuguese or English).
 - `app/src/temple/`: Temple Solver by HonorCodes (MPL 2.0), shown in the Temple Builder tab. Copied by `app/tools/update-temple.mjs`; only `vct.css` and `vct.mjs` (receives the game capture) are edited by hand.
 - `server/`: Cloudflare Worker behind the Screenshare main tab (at the top, next to Path of Exile 2; `src/main/share.js`, `src/ui/share.js`). It only connects the apps; its address is in `app/src/data/share.json`. Deploy with `npx wrangler deploy` in `server/`. It also counts open apps, tells apps which saved codes are live (`src/main/online.js`) and reads this month's TURN usage for Settings. Secrets live only in Cloudflare: `GROUP_PASSWORD`, `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, `ANALYTICS_TOKEN` (read-only Account Analytics), `ACCOUNT_ID`.
 
+- Cleanup main tab (`core/cleanup.js`, `main/cleanup.js`, `main/cleanup.ps1`, `ui/cleanup.js`): only offer to delete something with proof that its program is gone. An unknown name is not proof. The registry script only reads.
+
 ## Text and translations
 
 Wrap interface text in `tr('English text {0}', value)`. Every text needs a translation in `app/src/data/pt.json` and the same content in `pt.js` (`window.PT = {...};`). A test fails if one is missing. Reuse an existing translation before adding a new one.
