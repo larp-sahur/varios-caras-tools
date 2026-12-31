@@ -22,4 +22,4 @@ npm run dist
 
 To release, raise `version` in `app/package.json`, add the changes at the top of `app/src/data/changelog.json` (English and Portuguese) and push to `main`. The number users see is one major version lower (`2.0.0` is shown as 1.0, `2.1.0` as 1.1), because the updater only accepts numbers that grow. GitHub Actions tests, builds and publishes the installer. More details in [LEIAME.md](app/LEIAME.md) (Portuguese) and credits in [LICENCAS.md](app/LICENCAS.md).
 
-Personal project, not affiliated with Grinding Gear Games, PoE Overlay or Craft of Exile.
+Personal project, not affiliated with Grinding Gear Games, PoE Overlay or Craft of Exile. The Path of Exile 2 logo belongs to Grinding Gear Games.

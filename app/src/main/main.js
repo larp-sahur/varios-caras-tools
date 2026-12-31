@@ -19,7 +19,7 @@ const Scan = require('./scan');
 const { Stash } = require('./stash');
 let share, online, live, boots, ritual, sales, chars, building, gauge, worth; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
 const { Updater } = require('./updater'); const { Share } = require('./share'), { Online, Live } = require('./online');
-let gameIcon; const { GameIcon } = require('./gameicon'); const { Cleanup } = require('./cleanup'), { Uninstaller } = require('./uninstall'); const Value = require('../core/value'); const Suggest = require('../core/suggest'); const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
+const { Cleanup } = require('./cleanup'), { Uninstaller } = require('./uninstall'); const Value = require('../core/value'); const Suggest = require('../core/suggest'); const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
 const DEV = !app.isPackaged;
 // Pasta e identificação sem acento: cabeçalhos HTTP e alguns caminhos do Windows só aceitam ASCII.
@@ -116,7 +116,7 @@ function setKeys(on) {
 let altWas = false, shiftWas = false;
 function pollGame() {
   if (!win32) return;
-  const t = win32.foregroundTitle(), was = gameActive; gameActive = t === GAME; if (gameActive !== was) { diag(gameActive ? 'jogo em foco' : 'jogo sem foco'); if (gameActive) gameIcon.late().then(u => { if (u) send(homeWin, 'gameIcon', u); }).catch(() => {}); }
+  const t = win32.foregroundTitle(), was = gameActive; gameActive = t === GAME; if (gameActive !== was) diag(gameActive ? 'jogo em foco' : 'jogo sem foco');
   setKeys(gameActive || popup.isFocused());
   const alt = popup.isVisible() && win32.altDown(); if (alt !== altWas) { altWas = alt; send(popup, 'alt', alt); }
   const shift = popup.isVisible() && win32.shiftDown(); if (shift !== shiftWas) { shiftWas = shift; send(popup, 'shift', shift); }
@@ -501,7 +501,6 @@ function ipc() {
   h('ritual', () => ritual.shot()); h('ritualFrom', async data => { const img = await pickImage(data); return !!img && !!(await readRitual(img, true)); }); h('ritualSet', (id, p) => ritual.set(id, p)); h('ritualAdd', (id, k) => ritual.add(id, k)); h('ritualMarket', (on, only) => ritual.market(on, only));
   h('icons', () => Scan.downloadIcons(path.join(store.dir, 'icones'), httpFetch, s => send(homeWin, 'icons', s)));
   // o ícone do jogo instalado, para a aba dele; sem o jogo no PC, a janela usa um desenho próprio
-  h('gameIcon', () => gameIcon.get());
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
   h('clean', cleanOp); h('uninst', uninstOp);
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
@@ -559,7 +558,7 @@ app.whenReady().then(async () => {
   live = new Live({ url: share.url, codes: () => share.view().saved.map(s => s.code), pass: () => share.pass, send: l => send(homeWin, 'live', l) });
   online = new Online({ url: DEV ? process.env.VC_SHARE : share.url, send: n => send(homeWin, 'online', n) }); setTimeout(() => online.set(S.online && !quitting), 4000); // em desenvolvimento não conta
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => { const p = share.pick; share.pick = null; try { cb(p?.id && req.frame === homeWin?.webContents.mainFrame ? { video: { id: p.id, name: '' }, ...(p.pid && { audio: 'applicationLoopback:' + p.pid }) } : null); } catch { /* pedido recusado */ } });
-  log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess(); gameIcon = new GameIcon({ file: path.join(store.dir, 'icone-jogo.ico'), log: () => S.logPath });
+  log = new LogTail(onLog); createWindows(); ipc(); if (!S.logPath) S.logPath = guess();
   makeTray();
   if (!process.argv.includes('--hidden')) { homeWin.once('ready-to-show', () => showHome()); setTimeout(() => { if (!homeWin.isVisible()) showHome(); }, 5000).unref?.(); }
   diag('início', app.getVersion(), process.platform, win32 ? 'win32 ok' : 'sem win32');
