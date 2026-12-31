@@ -19,7 +19,7 @@ const Scan = require('./scan');
 const { Stash } = require('./stash');
 let share, online, live, boots, ritual, sales, chars, building, gauge, worth; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
 const { Updater } = require('./updater'); const { Share } = require('./share'), { Online, Live } = require('./online');
-const { Cleanup } = require('./cleanup'); const Value = require('../core/value'); const Suggest = require('../core/suggest'); const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
+const { Cleanup } = require('./cleanup'), { Uninstaller } = require('./uninstall'); const Value = require('../core/value'); const Suggest = require('../core/suggest'); const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
 const DEV = !app.isPackaged;
 // Pasta e identificação sem acento: cabeçalhos HTTP e alguns caminhos do Windows só aceitam ASCII.
@@ -327,7 +327,7 @@ function applyLang() { setLang(S.language); for (const [w, f] of [[homeWin, 'hom
 function makeTray() { if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'data', 'tray.png')).resize({ width: 16, height: 16 })); tray.setToolTip('Vários Caras Tools'); tray.on('click', () => showHome()); } tray.setContextMenu(Menu.buildFromTemplate([{ label: tr('Open Vários Caras Tools'), click: () => showHome() }, { label: tr('App settings'), click: () => showHome('app') }, { type: 'separator' }, { label: tr('Quit'), click: () => app.quit() }])); }
 
 // ---------- stash por imagem
-let stash, profit, craft, updater, cleanup;
+let stash, profit, craft, updater, cleanup, uninst;
 /** Temple Builder: captura a tela inteira do jogo e manda para o planejador, que acha o tabuleiro, as cartas da esquerda e os medalhões da direita. */
 async function captureTemple() {
   try { hidePopup(); hideScan(); if (homeWin.isVisible() && homeWin.isFocused()) { homeWin.hide(); await new Promise(r => setTimeout(r, 300)); } else await new Promise(r => setTimeout(r, 40)); const png = (await Scan.capture(gameDisplay(), { x: 0, y: 0, w: 1, h: 1 })).toPNG(); showHome('temple'); send(homeWin, 'templeShot', { png }); } catch (e) { diag('temple', e.message); showHome('temple'); send(homeWin, 'templeShot', { error: e.message }); }
@@ -370,7 +370,26 @@ async function scanNode() {
 }
 
 // ---------- limpeza
-function makeCleanup() { const p = n => app.getPath(n), roaming = p('appData'), home = p('home'), low = path.join(home, 'AppData', 'LocalLow'); return new Cleanup({ dirs: { local: process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), roaming, low, documents: p('documents'), saved: path.join(home, 'Saved Games'), desktop: p('desktop'), menu: path.join(roaming, 'Microsoft', 'Windows', 'Start Menu') }, backups: path.join(p('userData'), 'copias-registro'), shortcut: f => shell.readShortcutLink(f).target, trash: f => shell.trashItem(f), diag }); }
+function makeCleanup(Kind = Cleanup) { const env = process.env, p = n => app.getPath(n), roaming = p('appData'), home = p('home'), low = path.join(home, 'AppData', 'LocalLow'); return new Kind({ hide: ['varioscarastools'], dirs: { home, windows: env.SystemRoot || 'C:\\Windows', files: env.ProgramW6432 || env.ProgramFiles, files86: env['ProgramFiles(x86)'], common: env.CommonProgramW6432 || env.CommonProgramFiles, common86: env['CommonProgramFiles(x86)'], programdata: env.ProgramData, pub: env.PUBLIC && path.join(env.PUBLIC, 'Desktop'), local: process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), roaming, low, documents: p('documents'), saved: path.join(home, 'Saved Games'), desktop: p('desktop'), menu: path.join(roaming, 'Microsoft', 'Windows', 'Start Menu') }, backups: path.join(p('userData'), 'copias-registro'), shortcut: f => shell.readShortcutLink(f).target, trash: f => shell.trashItem(f), diag }); }
+/** Aba Uninstall: listar, abrir o desinstalador do programa, procurar o que ficou e apagar os escolhidos (com confirmação). */
+async function uninstOp(op, a) {
+  if (process.platform !== 'win32' && !uninst) throw new Error(tr('Cleanup only works on Windows.')); uninst ||= makeCleanup(Uninstaller);
+  const run = async f => { try { return await f(); } catch (e) { if (e.message === 'busy') throw new Error(tr('A scan is already running.')); diag('desinstalar', e.stack || e); throw new Error(e.message === 'gone' ? tr('This program is no longer on the list. Refresh it.') : tr('Couldn’t read the list of installed programs. Try again.')); } };
+  const ask = async (yes, message, detail) => (await dialog.showMessageBox(homeWin, { type: 'warning', buttons: [tr('Cancel'), yes], defaultId: 0, cancelId: 0, noLink: true, title: tr('Uninstall'), message, detail })).response === 1;
+  if (op === 'list') return run(() => uninst.apps());
+  if (op === 'start') { const x = uninst.all?.find(q => q.key === a); if (!x) throw new Error(tr('This program is no longer on the list. Refresh it.')); if (!(await ask(tr('Uninstall'), tr('Uninstall {0}?', x.name), [require('../core/uninstall').shared(x) ? tr('Other programs may need this.') : '', tr('Its own uninstaller opens first. After that, you choose which leftovers to delete.')].filter(Boolean).join('\n\n')))) return null; return run(() => uninst.start(a)); }
+  if (op === 'present') return uninst.present();
+  if (op === 'force') return uninst.app ? ask(tr('Continue'), tr('Remove {0} without its uninstaller?', uninst.app.name), tr('Use this only if the uninstaller doesn’t work. Close the program first. You still choose what to delete on the next screen.')) : false;
+  if (op === 'scan') return run(() => uninst.scan());
+  if (op === 'open') { const f = uninst.pathOf(a); if (f) shell.showItemInFolder(f); return !!f; }
+  if (op === 'backup') { const e = await shell.openPath(uninst.backups); if (e) throw new Error(e); return true; }
+  if (op === 'run') {
+    const forever = a?.forever === true, ids = Array.isArray(a?.ids) ? a.ids.filter(x => typeof x === 'string') : [], l = (uninst.last?.items || []).filter(i => ids.includes(i.id)); if (!l.length) return null; const may = l.filter(i => i.group === 'maybe'), more = may.length - 8;
+    const ok = await ask(forever ? tr('Delete permanently') : tr('Delete'), tr('Delete {0} items?', l.length), [may.length ? tr('These may be shared with other programs or have files you want:') + '\n' + may.slice(0, 8).map(i => '• ' + (i.path || i.key)).join('\n') + (more > 0 ? '\n' + tr('and {0} more', more) : '') : '', forever ? tr('Everything selected is deleted permanently and can’t be restored, except registry entries, which are backed up first.') : tr('Files go to the Recycle Bin. Registry entries are backed up first.'), tr('Windows may ask for administrator permission.')].filter(Boolean).join('\n\n'));
+    return ok ? run(() => uninst.clean(l.map(i => i.id), forever)) : null;
+  }
+  return null;
+}
 /** Aba Cleanup: procurar, apagar os escolhidos (com confirmação), mostrar na pasta e abrir as cópias do registro. */
 async function cleanOp(op, a) {
   if (process.platform !== 'win32') throw new Error(tr('Cleanup only works on Windows.')); cleanup ||= makeCleanup(); const run = async f => { try { return await f(); } catch (e) { if (e.message === 'busy') throw new Error(tr('A scan is already running.')); diag('limpeza', e.stack || e); throw new Error(tr('Couldn’t read the list of installed programs. Try again.')); } };
@@ -483,7 +502,7 @@ function ipc() {
   // o ícone do jogo instalado, para a aba dele; sem o jogo no PC, a janela usa um desenho próprio
   h('gameIcon', async () => { const f = require('../core/log').gameExe(S.logPath, d => fs.readdirSync(d)); if (!f) return null; try { const i = await app.getFileIcon(f, { size: 'large' }); return i.isEmpty() ? null : i.toDataURL(); } catch { return null; } });
   h('pickLog', async () => { const r = await dialog.showOpenDialog(homeWin, { title: tr('Choose Client.txt'), filters: [{ name: 'Client.txt', extensions: ['txt'] }], properties: ['openFile'] }); return r.filePaths[0] || null; });
-  h('clean', cleanOp);
+  h('clean', cleanOp); h('uninst', uninstOp);
   h('open', url => { if (typeof url === 'string' && OPEN.some(o => url.startsWith(o))) return shell.openExternal(url); throw new Error(tr('Address not allowed.')); });
   h('share', async (op, a, b) => { // nas operações de uma sessão, "a" é a sessão (host, v1, v2...) e "b" o conteúdo
     if (op === 'view') return share.view(); if (op === 'turn') return share.turn(); if (op === 'setup') { const v = share.setup(a || {}); live.sync(); return v; } if (op === 'live') { live.sync({ tab: a === true, seen: homeWin.isVisible() && !homeWin.isMinimized() }); return null; } if (op === 'sources') return share.sources(); if (op === 'pick') { share.pick = { id: String(b?.id || ''), pid: b?.sound ? soundPid(String(b.id)) : 0 }; return !!share.pick.pid; }

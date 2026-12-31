@@ -1,10 +1,10 @@
 {
   "name": "varios-caras-tools",
-  "version": "2.35.0",
+  "version": "2.36.0",
   "description": "Overlay for Path of Exile 2",
   "main": "src/main/main.js",
   "scripts": {
-    "test": "node --test test/core.test.js test/cleanup.test.js",
+    "test": "node --test test/core.test.js test/cleanup.test.js test/uninstall.test.js",
     "start": "electron .",
     "dist": "electron-builder --win nsis --x64",
     "build:native": "x86_64-w64-mingw32-gcc -O2 -s -shared -static-libgcc native/janela.c -o src/main/janela.node -luser32"

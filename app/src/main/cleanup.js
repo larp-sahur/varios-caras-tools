@@ -163,11 +163,11 @@ class Cleanup {
 
   /** Guarda a chave num arquivo .reg e só então apaga. */
   async unreg(it, dir) {
-    const whole = it.kind === 'value' ? RUN : it.key, base = it.name.replace(/[^\w.-]/g, '_').slice(0, 80) + '-' + it.kind; await fs.promises.mkdir(dir, { recursive: true });
+    const whole = it.kind === 'value' ? it.key.replace(/\|.*$/s, '') : it.key, base = it.name.replace(/[^\w.-]/g, '_').slice(0, 80) + '-' + it.kind; await fs.promises.mkdir(dir, { recursive: true });
     // dois itens podem ter o mesmo nome: cada um guarda a sua cópia
     let file = path.join(dir, base + '.reg'); for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${base}-${n}.reg`);
     await this.reg('export', whole, file, '/y'); if (!(await fs.promises.stat(file)).size) throw new Error('backup');
-    await (it.kind === 'value' ? this.reg('delete', RUN, '/v', it.value, '/f') : this.reg('delete', it.key, '/f'));
+    await (it.kind === 'value' ? this.reg('delete', whole, '/v', it.value, '/f') : this.reg('delete', it.key, '/f'));
   }
   /** Apaga os escolhidos. Procura de novo antes: só sai o que continua sendo resto, no mesmo grupo em que foi mostrado. Uma pasta desconhecida que mudou nesse tempo está em uso, então fica. */
   clean(ids, forever = false) {

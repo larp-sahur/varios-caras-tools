@@ -30,3 +30,19 @@ jobs:
           sleep 6
           VC_DATA="$RUNNER_TEMP/vc" VC_MOCK=test/som/mock.js timeout 120 $E . 2>&1 | tee out.txt || true
           grep -q "^FIM 0" out.txt
+  # Limpeza e desinstalador no registro, nos servicos e nas tarefas de um Windows de verdade. Nao publica nada.
+  limpeza:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node --test --test-reporter=tap test/cleanup.test.js test/uninstall.test.js
