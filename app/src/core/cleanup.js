@@ -25,7 +25,13 @@ function belongs(folder, apps) {
   return apps.some(a => { const all = [a.name, a.publisher].map(tight); return t.length >= 3 && all.some(x => x.includes(t) || (x.length >= 5 && t.includes(x))) || String(a.location || '').toLowerCase().split(/[\\/]/).includes(folder.toLowerCase()); });
 }
 
+/** Chaves de HKCU\Software que são do Windows ou de drivers, e não de um programa. */
+const REGSYS = new Set(['appdatalow', 'classes', 'clients', 'registeredapplications', 'policies', 'wow6432node', 'odbc', 'khronos', 'realtek', 'valve', 'netscape', 'syncframework', 'typelib', 'chromium', 'dolby', 'wavesaudio', 'synaptics', 'logitech', 'improviders', 'localappwizardgeneratedapplications']);
+const regBelongs = (key, apps) => REGSYS.has(tight(key)) || belongs(key, apps);
+/** Nome de chave que pode ir para o reg.exe sem mudar de sentido. */
+const plainKey = k => typeof k === 'string' && k.trim() === k && k !== '' && !/["%\\\u0000-\u001f]/.test(k);
+
 /** Lê o texto de um arquivo VDF/ACF da Steam: todos os valores de uma chave. */
 const vdf = (text, key) => [...String(text).matchAll(new RegExp(`"${key}"\\s+"((?:[^"\\\\]|\\\\.)*)"`, 'gi'))].map(m => m[1].replace(/\\(.)/g, '$1'));
 
-module.exports = { norm, aliases, installed, goneGames, matchGone, exeOf, onlyLogs, belongs, vdf };
+module.exports = { norm, aliases, installed, goneGames, matchGone, exeOf, onlyLogs, belongs, regBelongs, plainKey, vdf };

@@ -1,7 +1,7 @@
 'use strict';
 // Aba Cleanup, com uma pasta de mentira no lugar do PC: nenhum teste toca em arquivos ou no registro de verdade.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), os = require('os'), path = require('path');
-const C = require('../src/core/cleanup'), { Cleanup } = require('../src/main/cleanup');
+const C = require('../src/core/cleanup'), { Cleanup, readFacts } = require('../src/main/cleanup');
 
 test('limpeza: jogo que saiu é reconhecido só pelo nome exato', () => {
   const games = [{ id: '1', name: 'Path of Exile 2' }, { id: '2', name: 'Dying Light 2: Reloaded Edition' }, { id: '3', name: 'Dead by Daylight' }, { id: '4', name: '' }, { id: '5', name: 'Halo: Reach' }, { id: '6', name: 'Halo: Infinite' }];
@@ -68,4 +68,34 @@ test('limpeza: desconhecidos saem só se escolhidos, avisam quando estão em uso
   const d = await c.scan(), id = n => d.items.find(i => i.name === n).id; assert.deepEqual(got(d, 'unknown'), ['unknown:Busy', 'unknown:Keep', 'unknown:Mystery', 'unknown:Tool']); assert.deepEqual(d.items.filter(i => i.used).map(i => [i.name, i.used]), [['Tool', 'Tool']]); assert.ok(d.items.every(i => i.at > 0));
   fs.utimesSync(put('Busy/a.txt', 'y'), new Date(), new Date(Date.now() + 5000)); const r = await c.clean([id('Mystery'), id('Busy'), 'path|' + path.join(root, 'fora')]);
   assert.deepEqual(r.done.map(x => [x.name, x.state]), [['Mystery', 'ok'], ['Busy', 'changed']]); assert.deepEqual(out, ['Mystery']); assert.ok(has('Keep/a.txt') && has('Busy/a.txt') && has('Tool/app/t.exe')); assert.ok(!r.items.some(i => i.name === 'Mystery'));
+});
+test('limpeza: temporários e caches de lugares conhecidos, sem tocar em logins, no que é novo nem em programa aberto', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vclimpa-')); t.after(() => fs.rmSync(root, { recursive: true, force: true })); const at = (...p) => path.join(root, ...p), put = (p, s = 'xx') => { fs.mkdirSync(path.dirname(at(p)), { recursive: true }); fs.writeFileSync(at(p), s); }, has = p => fs.existsSync(at(p));
+  const week = Date.now() + 8 * 864e5; put('local/Temp/old/a/b.tmp'); put('local/Temp/half/old.tmp'); put('local/Temp/half/new.tmp'); fs.utimesSync(at('local/Temp/half/new.tmp'), week / 1000, week / 1000); put('fora/save.dat'); fs.symlinkSync(at('fora'), at('local/Temp/atalho'), 'junction');
+  const B = 'local/BraveSoftware/Brave-Browser/User Data/'; for (const f of ['Default/Cache/Cache_Data/f_1', 'Profile 1/Code Cache/js/x', 'ShaderCache/y', 'Default/Network/Cookies', 'Default/Login Data', 'Default/History', 'Other/Cache/z']) put(B + f); put('roaming/discord/Cache/q'); put('roaming/discord/Local Storage/token'); put('roaming/Path of Exile 2/ShaderCacheD3D12/s'); put('roaming/Path of Exile 2/config.ini'); put('local/D3DSCache/k/v');
+  const facts = { ok: true, apps: [{ name: 'Brave', publisher: 'Brave Software', location: '' }, { name: 'Discord' }, { name: 'Path of Exile 2' }], procs: ['Discord'] }, c = new Cleanup({ dirs: { local: at('local'), roaming: at('roaming') }, backups: at('copias'), facts: async () => facts, now: () => new Date(week), trash: async () => assert.fail('cache não vai para a Lixeira') });
+  let d = await c.scan(), l = d.items.filter(i => i.group === 'cache'); const by = n => l.find(i => i.name === n); assert.deepEqual(l.map(i => i.name).sort(), ['Brave', 'DirectX', 'Discord', 'Path of Exile 2', 'Temp']); assert.equal(by('Brave').size, 6); assert.equal(by('Temp').size, 2); assert.equal(by('Discord').run, 'Discord'); assert.deepEqual(l.filter(i => i.ask).map(i => i.name).sort(), ['DirectX', 'Path of Exile 2']);
+  const r = await c.clean(l.map(i => i.id)); assert.deepEqual(r.done.filter(x => x.state !== 'ok').map(x => [x.name, x.state]), [['Discord', 'changed']]); assert.equal(r.done.find(x => x.name === 'Brave').size, 6);
+  for (const f of ['local/Temp/half/old.tmp', 'fora/save.dat', B + 'Default/Network/Cookies', B + 'Default/Login Data', B + 'Default/History', B + 'Other/Cache/z', B + 'Default/Cache', 'roaming/discord/Cache/q', 'roaming/discord/Local Storage/token', 'roaming/Path of Exile 2/config.ini', 'roaming/Path of Exile 2/ShaderCacheD3D12']) assert.ok(has(f), f);
+  for (const f of ['local/Temp/old', B + 'Default/Cache/Cache_Data', B + 'Profile 1/Code Cache/js', B + 'ShaderCache/y', 'roaming/Path of Exile 2/ShaderCacheD3D12/s', 'local/D3DSCache/k']) assert.ok(!has(f), f); assert.deepEqual(r.items.filter(i => i.group === 'cache').map(i => i.name), ['Discord']);
+});
+test('limpeza: o script do registro roda no Windows e devolve tudo o que a varredura usa', win, async () => {
+  const f = await readFacts(); assert.equal(f.ok, true); for (const k of ['apps', 'games', 'protocols', 'run', 'procs', 'dead', 'paths', 'openwith', 'software']) assert.ok(Array.isArray(f[k]), k); assert.ok(f.apps.length && f.procs.length && f.software.length); assert.ok(f.software.every(k => typeof k.name === 'string' && !/^(Classes|Microsoft)$/i.test(k.name)));
+});
+test('limpeza: ajustes no registro sem dono só são mostrados, e cada chave guarda a sua cópia', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vclimpa-')); t.after(() => fs.rmSync(root, { recursive: true, force: true })); const facts = { ok: true, apps: [{ name: 'Discord' }], software: [{ name: 'Discord', sub: [] }, { name: 'Valve', sub: ['Steam'] }, { name: 'Old Tool', sub: ['A'] }, { name: 'Old-Tool!', sub: [] }, { name: 'Old_Tool_', sub: [] }, { name: 'Ruim%PATH%', sub: [] }] }, log = [];
+  const c = new Cleanup({ dirs: {}, backups: path.join(root, 'copias'), facts: async () => facts, reg: async (...a) => { log.push(a.slice(0, 2)); if (a[0] === 'export') fs.writeFileSync(a[2], a[1]); else facts.software = facts.software.filter(k => !a[1].endsWith('\\' + k.name)); } });
+  const d = await c.scan(); assert.deepEqual(got(d, 'unknown'), ['unknownkey:Old Tool', 'unknownkey:Old-Tool!', 'unknownkey:Old_Tool_']); assert.deepEqual(got(d, 'safe'), []);
+  const r = await c.clean(d.items.filter(i => i.name !== 'Old Tool').map(i => i.id), true); assert.ok(r.done.every(x => x.state === 'ok' && x.reg && !x.forever)); assert.equal(fs.readdirSync(r.backup).length, 2); assert.deepEqual(log.map(x => x[0]), ['export', 'delete', 'export', 'delete']); assert.deepEqual(r.items.map(i => i.name), ['Old Tool']);
+});
+test('limpeza: apagar de vez não passa pela Lixeira, e o que falha fica como estava', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vclimpa-')); t.after(() => fs.rmSync(root, { recursive: true, force: true })); for (const n of ['A', 'B']) { fs.mkdirSync(path.join(root, n)); fs.writeFileSync(path.join(root, n, 'x'), '1'); }
+  let trashed = 0; const c = new Cleanup({ dirs: { local: root }, backups: root, facts: async () => ({ ok: true }), trash: async p => { trashed++; fs.rmSync(p, { recursive: true }); } }), d = await c.scan(), id = n => d.items.find(i => i.name === n).id;
+  const r = await c.clean([id('A')], true); assert.deepEqual([r.done[0].state, r.done[0].forever, trashed], ['ok', true, 0]); assert.deepEqual(fs.readdirSync(root), ['B']); await c.clean([id('B')]); assert.equal(trashed, 1);
+});
+test('limpeza: programas que sumiram saem da lista de instalados e do Abrir com', win, async t => {
+  const { c, at, facts, regs } = fake(t), here = at('Steam/steamapps/common/Here Game/a.exe'), no = at('nada/u.exe'); facts.dead = [{ key: 'Morto', name: 'Morto 1.0', command: '"' + no + '" /x', location: at('nada') }, { key: 'Meio', name: 'Meio', command: '"' + no + '"', location: at('local') }, { key: 'Msi', name: 'Msi', command: 'MsiExec.exe /X{1}', location: '' }, { key: 'Vivo', name: 'Vivo', command: '"' + here + '"', location: '' }];
+  facts.paths = [{ key: 'v.exe', command: no }, { key: 'w.exe', command: here }]; facts.openwith = [{ key: 'o.exe', command: '"' + no + '" "%1"' }]; facts.software = [{ name: 'Studio', sub: ['Gone Game', 'Here'] }];
+  const d = await c.scan(), k = w => d.items.filter(i => i.why === w).map(i => i.name); assert.deepEqual([k('uninstall'), k('apppath'), k('openwith'), k('gamekey'), k('unknownkey')], [['Morto 1.0'], ['v.exe'], ['o.exe'], ['Gone Game'], []]);
+  const r = await c.clean([d.items.find(i => i.why === 'uninstall').id]); assert.equal(r.done[0].state, 'ok'); assert.ok(regs.some(x => x[0] === 'delete' && x[1] === 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Morto'));
 });
