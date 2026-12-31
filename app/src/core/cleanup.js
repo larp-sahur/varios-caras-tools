@@ -1,6 +1,6 @@
 'use strict';
 // Regras da aba Cleanup, sem acesso a disco nem ao registro. Só vira "pode apagar" o que tem prova de que o programa saiu;
-// nome desconhecido não é prova, então vai para "unknown", que o app nunca apaga.
+// nome desconhecido não é prova, então vai para "unknown", que nunca vem marcado e só sai se o usuário escolher.
 
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const tight = s => norm(s).replace(/ /g, '');

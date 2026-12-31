@@ -81,28 +81,30 @@ class Cleanup {
       add({ kind: 'path', group: m.whole && !m.files.length ? 'safe' : 'saves', why: m.whole && !m.files.length ? 'empty' : 'gamedata', name: g.name, path: p, size: m.size });
     }
 
-    // demais pastas de dados: vazias podem sair; com conteúdo e sem dono conhecido, só são mostradas
-    for (const d of [D.local, D.roaming, D.low].filter(Boolean)) for (const e of await dirs(d)) {
-      const p = path.join(d, e.name); if (C.belongs(e.name, apps) || items.some(i => i.path && (i.path === p || i.path.startsWith(p + path.sep)))) continue;
-      const m = await measure(p); let at = 0; try { at = (await fs.promises.stat(p)).mtimeMs; } catch { continue; }
-      if (m.whole && !m.files.length) { if (this.now() - at > DAY) add({ kind: 'path', group: 'safe', why: 'empty', name: e.name, path: p, ask: true }); } else add({ kind: 'path', group: 'unknown', why: 'unknown', name: e.name, path: p, size: m.size });
-    }
-
     if (D.local) for (const e of await list(path.join(D.local, 'CrashDumps'))) if (e.isFile() && /\.dmp$/i.test(e.name)) { const p = path.join(D.local, 'CrashDumps', e.name); let s = 0; try { s = (await fs.promises.stat(p)).size; } catch { continue; } add({ kind: 'path', group: 'safe', why: 'dump', name: e.name, path: p, size: s }); }
 
     for (const x of await this.roblox(f)) add({ kind: 'path', group: 'safe', why: 'oldversion', ...x });
 
+    /** Programas para que um atalho, um link ou a inicialização do Windows ainda aponta. */
+    const live = [], uses = (name, exe) => { if (exe) live.push({ name, path: path.normalize(exe).toLowerCase() }); };
     // atalhos do usuário para programas que não existem mais
-    const links = async (d, deep) => { for (const e of await list(d)) { const p = path.join(d, e.name); if (e.isDirectory() && !e.isSymbolicLink()) { if (deep) await links(p, deep - 1); } else if (/\.lnk$/i.test(e.name)) { let t = ''; try { t = this.shortcut(p); } catch { continue; } if (t && await missing(t)) add({ kind: 'path', group: 'safe', why: 'shortcut', name: e.name.replace(/\.lnk$/i, ''), path: p, target: t }); } } };
+    const links = async (d, deep) => { for (const e of await list(d)) { const p = path.join(d, e.name); if (e.isDirectory() && !e.isSymbolicLink()) { if (deep) await links(p, deep - 1); } else if (/\.lnk$/i.test(e.name)) { let t = ''; try { t = this.shortcut(p); } catch { continue; } if (t && await missing(t)) add({ kind: 'path', group: 'safe', why: 'shortcut', name: e.name.replace(/\.lnk$/i, ''), path: p, target: t }); else uses(e.name.replace(/\.lnk$/i, ''), t); } } };
     if (D.menu) await links(D.menu, 4); if (D.desktop) await links(D.desktop, 0);
 
     // registro: só chaves do próprio usuário
     for (const k of f.protocols || []) {
       if (!/^[\w.+-]+$/.test(k.key)) continue; const exe = C.exeOf(k.command), id = /^discord-\d+$/.test(k.key) && /steam:\/\/run\/(\d+)/i.exec(k.command)?.[1];
-      if (exe && await missing(exe)) add({ kind: 'key', group: 'safe', why: 'protocol', name: k.key, key: CLASSES + k.key, target: exe });
+      const off = exe && await missing(exe); if (!off) uses(k.key, exe);
+      if (off) add({ kind: 'key', group: 'safe', why: 'protocol', name: k.key, key: CLASSES + k.key, target: exe });
       else if (id && st.sure && !st.have.has(id)) add({ kind: 'key', group: 'safe', why: 'protocol', name: games.find(g => String(g.id) === id)?.name || k.key, key: CLASSES + k.key });
     }
-    for (const r of f.run || []) { const exe = C.exeOf(r.command); if (exe && !/["%]/.test(r.name) && await missing(exe)) add({ kind: 'value', group: 'safe', why: 'startup', name: r.name, key: RUN + '|' + r.name, value: r.name, target: exe }); }
+    for (const r of f.run || []) { const exe = C.exeOf(r.command); if (exe && !/["%]/.test(r.name) && await missing(exe)) add({ kind: 'value', group: 'safe', why: 'startup', name: r.name, key: RUN + '|' + r.name, value: r.name, target: exe }); else uses(r.name, exe); }
+    // demais pastas de dados: vazias podem sair; com conteúdo e sem dono conhecido, entram em "unknown", que nunca vem marcado. `used` é o que ainda aponta para dentro da pasta
+    for (const d of [D.local, D.roaming, D.low].filter(Boolean)) for (const e of await dirs(d)) {
+      const p = path.join(d, e.name); if (C.belongs(e.name, apps) || items.some(i => i.path && (i.path === p || i.path.startsWith(p + path.sep)))) continue;
+      const m = await measure(p); let at = 0; try { at = (await fs.promises.stat(p)).mtimeMs; } catch { continue; }
+      if (m.whole && !m.files.length) { if (this.now() - at > DAY) add({ kind: 'path', group: 'safe', why: 'empty', name: e.name, path: p, ask: true }); } else add({ kind: 'path', group: 'unknown', why: 'unknown', name: e.name, path: p, size: m.size, at: m.at, used: live.find(x => x.path.startsWith(p.toLowerCase() + path.sep))?.name || '' });
+    }
     const by = { safe: 0, saves: 1, unknown: 2 }; return { items: items.sort((a, b) => by[a.group] - by[b.group] || b.size - a.size || a.name.localeCompare(b.name)), steam: st.sure || !f.steam };
   }
 
@@ -117,12 +119,12 @@ class Cleanup {
     await fs.promises.mkdir(dir, { recursive: true }); await this.reg('export', whole, file, '/y'); if (!(await fs.promises.stat(file)).size) throw new Error('backup');
     await (it.kind === 'value' ? this.reg('delete', RUN, '/v', it.value, '/f') : this.reg('delete', it.key, '/f'));
   }
-  /** Apaga os escolhidos. Procura de novo antes: só sai o que continua sendo resto, no mesmo grupo em que foi mostrado. */
+  /** Apaga os escolhidos. Procura de novo antes: só sai o que continua sendo resto, no mesmo grupo em que foi mostrado. Uma pasta desconhecida que mudou nesse tempo está em uso, então fica. */
   clean(ids) {
     return this.lock(async () => {
       const was = new Map((this.last?.items || []).map(i => [i.id, i])), now = new Map((await this.find()).items.map(i => [i.id, i])), done = []; const t = this.now().toISOString().replace(/[:T]/g, '-').slice(0, 19), dir = path.join(this.backups, t);
       for (const id of new Set(ids)) {
-        const a = was.get(id), b = now.get(id); if (!a) continue; if (!b || b.group === 'unknown' || a.group !== b.group) { done.push({ id, name: a.name, state: 'changed' }); continue; }
+        const a = was.get(id), b = now.get(id); if (!a) continue; if (!b || a.group !== b.group || (b.group === 'unknown' && (b.at !== a.at || b.used !== a.used))) { done.push({ id, name: a.name, state: 'changed' }); continue; }
         try { if (b.kind === 'path') { await this.trash(b.path); if (await exists(b.path)) throw new Error('still there'); } else await this.unreg(b, dir); done.push({ id, name: b.name, state: 'ok', size: b.size, reg: b.kind !== 'path' }); } catch (e) { this.diag('limpeza', id, e.message); done.push({ id, name: b.name, state: 'failed' }); }
       }
       this.last = await this.find(); return { ...this.last, done, backup: done.some(d => d.reg) ? dir : null };

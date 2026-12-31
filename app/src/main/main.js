@@ -378,8 +378,8 @@ async function cleanOp(op, a) {
   if (op === 'open') { const f = cleanup.pathOf(a); if (f) shell.showItemInFolder(f); return !!f; }
   if (op === 'backup') { const e = await shell.openPath(cleanup.backups); if (e) throw new Error(e); return true; }
   if (op === 'run') {
-    const ids = Array.isArray(a) ? a.filter(x => typeof x === 'string') : [], l = (cleanup.last?.items || []).filter(i => ids.includes(i.id) && i.group !== 'unknown'); if (!l.length) return null; const saves = l.filter(i => i.group === 'saves').length;
-    const r = await dialog.showMessageBox(homeWin, { type: 'warning', buttons: [tr('Cancel'), tr('Delete')], defaultId: 0, cancelId: 0, noLink: true, title: tr('Cleanup'), message: tr('Delete {0} items?', l.length), detail: [saves ? tr('{0} of them may have saves or settings.', saves) : '', tr('Files go to the Recycle Bin. Registry entries are backed up first.')].filter(Boolean).join('\n\n') });
+    const ids = Array.isArray(a) ? a.filter(x => typeof x === 'string') : [], l = (cleanup.last?.items || []).filter(i => ids.includes(i.id)); if (!l.length) return null; const saves = l.filter(i => i.group === 'saves').length, unk = l.filter(i => i.group === 'unknown'), more = unk.length - 8;
+    const r = await dialog.showMessageBox(homeWin, { type: 'warning', buttons: [tr('Cancel'), tr('Delete')], defaultId: 0, cancelId: 0, noLink: true, title: tr('Cleanup'), message: tr('Delete {0} items?', l.length), detail: [saves ? tr('{0} of them may have saves or settings.', saves) : '', unk.length ? tr('The app doesn’t know what these belong to. If an installed program uses one, it may lose its settings or stop working:') + '\n' + unk.slice(0, 8).map(i => '• ' + i.name + (i.used ? ' (' + tr('still used by {0}', i.used) + ')' : '')).join('\n') + (more > 0 ? '\n' + tr('and {0} more', more) : '') : '', tr('Files go to the Recycle Bin. Registry entries are backed up first.')].filter(Boolean).join('\n\n') });
     return r.response === 1 ? run(() => cleanup.clean(l.map(i => i.id))) : null;
   }
   return null;

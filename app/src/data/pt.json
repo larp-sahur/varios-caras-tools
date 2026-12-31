@@ -18,7 +18,6 @@
  "Old version, replaced by a newer one": "Versão antiga, trocada por uma mais nova",
  "May have saves or settings": "Pode ter saves ou ajustes",
  "The game isn’t installed, but you may want these if you play it again. Nothing here is selected for you.": "O jogo não está instalado, mas você pode querer isto se voltar a jogar. Nada aqui vem marcado.",
- "The app can’t tell what these belong to, and many are used by installed programs. It never deletes them.": "O app não sabe a quem isto pertence, e muitos são usados por programas instalados. Ele nunca apaga estes.",
  "Delete selected ({0})": "Apagar selecionados ({0})",
  "Show in folder": "Mostrar na pasta",
  "{0} items deleted.": "{0} itens apagados.",
@@ -2608,5 +2607,10 @@
  "This item is unidentified. Identify it to compare its modifiers.": "Este item não está identificado. Identifique-o para comparar os modificadores.",
  "Choose which imported character is yours.": "Escolha qual personagem importado é o seu.",
  "This item": "Este item",
- "Only equipment can be compared: weapons, armour, amulets, rings, belts, flasks and charms.": "Só dá para comparar equipamentos: armas, armaduras, amuletos, anéis, cintos, frascos e charms."
+ "Only equipment can be compared: weapons, armour, amulets, rings, belts, flasks and charms.": "Só dá para comparar equipamentos: armas, armaduras, amuletos, anéis, cintos, frascos e charms.",
+ "The app can’t tell what these belong to, and many are used by installed programs. Select only what you recognize and no longer need.": "O app não sabe a quem isto pertence, e muitos são usados por programas instalados. Marque só o que você reconhece e não precisa mais.",
+ "The app doesn’t know what these belong to. If an installed program uses one, it may lose its settings or stop working:": "O app não sabe a quem isto pertence. Se um programa instalado usar alguma destas pastas, ele pode perder os ajustes ou parar de funcionar:",
+ "still used by {0}": "ainda usado por {0}",
+ "Last changed {0}": "Última mudança em {0}",
+ "Probably in use: {0} runs from this folder.": "Provavelmente em uso: {0} roda a partir desta pasta."
 }
