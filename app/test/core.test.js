@@ -496,3 +496,13 @@ test('nada do Path of Exile 2 começa ao abrir o app, só pela aba dele', () => 
   const s = require('fs').readFileSync(require('path').join(__dirname, '../src/main/main.js'), 'utf8'), a = s.indexOf('function startPoe()'), b = s.indexOf("app.on('second-instance'"), boot = s.slice(s.indexOf('app.whenReady()')); assert.ok(a > 0 && b > a);
   for (const x of ['log.start(', 'alerts.start()', 'loadLeagues()', 'syncMarket()', 'pollGame', 'makeArt()']) { assert.ok(s.slice(a, b).includes(x), x); assert.ok(!boot.includes(x), x); }
 });
+
+test('atualizador: a cópia do instalador que sobra sai, e a que deixa o próximo download pequeno fica', async () => {
+  const { Updater, cacheDir, tidy } = require('../src/main/updater'), d = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vcup-')), c = path.join(d, 'varios-caras-tools-updater'), put = (...n) => { for (const x of n) { fs.mkdirSync(path.dirname(path.join(c, x)), { recursive: true }); fs.writeFileSync(path.join(c, x), 'x'); } }, left = () => fs.readdirSync(c, { recursive: true }).map(x => x.replace(/\\/g, '/')).sort();
+  try {
+    assert.equal(cacheDir(d, d), ''); fs.writeFileSync(path.join(d, 'app-update.yml'), 'owner: x\nprovider: github\nupdaterCacheDirName: varios-caras-tools-updater\n'); assert.equal(cacheDir(d, d), c); assert.equal(cacheDir(d, ''), ''); assert.equal(await tidy(c), true);
+    put('pending/Varios-Caras-Tools-Setup.exe', 'pending/update-info.json', 'pending/current.blockmap'); await tidy(c); assert.equal(left().length, 4); // ainda não instalada: fica
+    put('installer.exe', 'current.blockmap'); const u = new Updater({ cache: c, diag() {}, update() {}, app: {}, enabled: () => true }), wait = () => new Promise(r => setTimeout(r, 120)); u.st.state = 'loading'; u.sweep(1, 1); await wait(); assert.ok(left().includes('pending/Varios-Caras-Tools-Setup.exe'));
+    u.st.state = 'none'; u.sweep(1, 1); await wait(); assert.deepEqual(left(), ['current.blockmap', 'installer.exe', 'pending', 'pending/current.blockmap']);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

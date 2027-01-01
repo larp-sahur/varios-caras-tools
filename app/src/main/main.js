@@ -18,7 +18,7 @@ const { LogTail, guess } = require('./logtail');
 const Scan = require('./scan');
 const { Stash } = require('./stash');
 let share, online, live, boots, ritual, sales, chars, building, gauge, worth; const { Building } = require('./building'); const { Alerts } = require('../core/alerts'), { Characters } = require('../core/character'), unzip = b => new Promise((ok, no) => require('zlib').inflate(b, { maxOutputLength: 30e6 }, (e, r) => (e ? no(e) : ok(r.toString('utf8'))))); const { Sales } = require('../core/sales'); const { Boots } = require('./boots'); const { Profit } = require('./profit');
-const { Updater } = require('./updater'); const { Share } = require('./share'), { Online, Live } = require('./online');
+const { Updater, cacheDir } = require('./updater'); const { Share } = require('./share'), { Online, Live } = require('./online');
 const { Cleanup } = require('./cleanup'), { Uninstaller } = require('./uninstall'); const Value = require('../core/value'); const Suggest = require('../core/suggest'); const Remember = require('../core/remember'); const { Craft, dispatch } = require('./craftctl');
 
 const DEV = !app.isPackaged;
@@ -553,7 +553,7 @@ app.whenReady().then(async () => {
   boots = new Boots({ settings: () => S, builds: () => profit.stored(), read: l => store.read('lucro-' + l), write: (l, d) => store.later('lucro-' + l, () => d), exchange, trade, rateOf, diag, update: d => send(homeWin, 'boots', d) });
   craft = new Craft({ read: () => store.read('oficina'), write: d => store.write('oficina', d), exchange, parse: parseItem, update: d => send(homeWin, 'craft', d) });
   let au = null; if (app.isPackaged) try { au = require('electron-updater').autoUpdater; } catch (e) { diag('atualizador', e.message); }
-  updater = new Updater({ au, app, enabled: () => S.autoUpdate, diag, update: d => send(homeWin, 'update', d), notes: async v => { const r = await net.fetch(news.url(v), { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); } }); updater.start();
+  updater = new Updater({ cache: au && cacheDir(process.resourcesPath, process.env.LOCALAPPDATA), au, app, enabled: () => S.autoUpdate, diag, update: d => send(homeWin, 'update', d), notes: async v => { const r = await net.fetch(news.url(v), { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); } }); updater.start();
   share = new Share({ hidden: () => !S.shareLive, url: (DEV && process.env.VC_SHARE) || require('../data/share.json').url, read: () => store.read('tela'), write: d => store.write('tela', d), seal: s => safeStorage.encryptString(s).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')), send: m => { send(homeWin, 'share', m); if (m.t === 'ask' && !share.view().auto && (!homeWin.isFocused() || homeWin.isFullScreen()) && Notification.isSupported()) { const n = new Notification({ title: tr('{0} wants to watch', m.name || tr('Someone')), body: tr('Click to accept or decline.') }); n.on('click', () => showHome('tela')); n.show(); } }, sources: shareSources, fetch: (...a) => net.fetch(...a), diag });
   live = new Live({ url: share.url, codes: () => share.view().saved.map(s => s.code), pass: () => share.pass, send: l => send(homeWin, 'live', l) });
   online = new Online({ url: DEV ? process.env.VC_SHARE : share.url, send: n => send(homeWin, 'online', n) }); setTimeout(() => online.set(S.online && !quitting), 4000); // em desenvolvimento não conta
